@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.23.0 - 2026-12-02
+
 ### Features
 
 - [CLI] **The Docker image of `i18n-check` is published with each release again**: `ghcr.io/ibrahimdans/i18n-check`, with Java included.
