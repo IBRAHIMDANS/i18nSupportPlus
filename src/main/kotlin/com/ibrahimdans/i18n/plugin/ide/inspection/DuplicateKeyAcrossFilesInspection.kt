@@ -42,10 +42,17 @@ class DuplicateKeyAcrossFilesInspection : LocalInspectionTool() {
                 for (entry in TranslationPsi.allEntries(element)) {
                     if (entry.text == null) continue
                     val others = duplicates[TranslationFileKeys.keyOf(entry.keyElement)] ?: continue
-                    holder.registerProblem(entry.keyElement, PluginBundle.message("inspection.duplicate.key.files.message", others.joinToString(", ")))
+                    holder.registerProblem(entry.keyElement, messageOf(source.displayPath, others))
                 }
             }
         }
+    }
+
+    /** Names the other files, and the one whose value the tool window shows ([TranslationDataLoader.valueShownOf]). */
+    private fun messageOf(ownPath: String, others: List<String>): String {
+        val shown = TranslationDataLoader.valueShownOf(others + ownPath)
+        val key = if (shown == ownPath) "inspection.duplicate.key.files.message.shown.here" else "inspection.duplicate.key.files.message"
+        return PluginBundle.message(key, others.joinToString(", "), shown.orEmpty())
     }
 
     /** The keys of [file] — read as [source] — another file of its locale and namespace holds, with those files' paths. */

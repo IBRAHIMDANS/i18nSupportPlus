@@ -5,7 +5,7 @@
 ### Features
 
 - [Settings] **Two spellings of one locale are flagged**: when `zh_CN` and `zh-CN` (or `pt-br` and `pt-BR`) sit side by side, the settings page warns that the table, the stats and the inspections count them as two locales, each missing the other's keys.
-- [Inspections] **A key defined in two files of one locale is reported**: when `src/a/locales/en.json` and `src/b/locales/en.json` (or `en.json` and `en.yaml`) both hold `title`, only one value is used, and the warning names the other file.
+- [Inspections] **A key defined in two files of one locale is reported**: when `src/a/locales/en.json` and `src/b/locales/en.json` (or `en.json` and `en.yaml`) both hold `title`, only one value is used: the warning names the other file and the one whose value the tool window shows, now the same on every refresh.
 - [Setup] **The setup wizard finds the translations of your Nuxt layers**: it reads `extends` in `nuxt.config` and the `layers/` folder, and proposes one module per layer holding translations, so their keys resolve without declaring each layer by hand.
 - [Inspections] **A key that is both a value and a parent is reported**: `"user": "User"` beside `"user.name": "Name"` in one file, or `user` a text in one locale and an object in the reference locale. Only one of the two can be read once the keys are nested.
 
