@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.inspections
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.inspection.KeyLeafAndParentInspection
 import com.ibrahimdans.i18n.plugin.ide.inspection.MissingTranslationKeyInspection
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.lang.annotation.HighlightSeverity
@@ -17,7 +18,7 @@ class MissingTranslationKeyInspectionTest : PlatformBaseTest() {
         return myFixture.doHighlighting()
             .filter { it.severity == HighlightSeverity.WARNING }
             .mapNotNull { it.description }
-            .filter { it.startsWith("Key ") }
+            .filter { it.startsWith("Key ") && it.contains(" is missing here") }
     }
 
     // JSON
@@ -104,6 +105,37 @@ class MissingTranslationKeyInspectionTest : PlatformBaseTest() {
 
         val actual = myFixture.file.text.filterNot { it.isWhitespace() }
         Assertions.assertEquals("""{"title":"Titre","user":{"name":""}}""", actual)
+    }
+
+    /**
+     * `user` is a text here and an object in the reference: `user.name` cannot be added under it,
+     * and *Key both a value and a parent* already says so. One warning, not two.
+     */
+    @Test
+    fun aKeyBlockedByAValueOfThisFileIsLeftToTheLeafAndParentInspection() {
+        myFixture.enableInspections(KeyLeafAndParentInspection::class.java)
+        myFixture.addFileToProject("locales/en/common.json", """{"user": {"name": "Name"}, "title": "Title"}""")
+        val warnings = missingKeyWarnings("locales/fr/common.json", """{"user": "Utilisateur"}""")
+        Assertions.assertEquals(1, warnings.size, "$warnings")
+        assertTrue(warnings.single().contains("'title'"), "$warnings")
+    }
+
+    /** The same block written as a flat key of the reference: `"user.name"` lies under `user` too. */
+    @Test
+    fun aFlatReferenceKeyBlockedByAValueIsNotReported() {
+        myFixture.enableInspections(KeyLeafAndParentInspection::class.java)
+        myFixture.addFileToProject("locales/en/common.json", """{"user.name": "Name"}""")
+        val warnings = missingKeyWarnings("locales/fr/common.json", """{"user": "Utilisateur"}""")
+        assertTrue(warnings.isEmpty(), "$warnings")
+    }
+
+    /** *Key both a value and a parent* turned off: nothing else would say it, so the warning comes back. */
+    @Test
+    fun aBlockedKeyIsReportedWhenTheLeafAndParentInspectionIsOff() {
+        myFixture.addFileToProject("locales/en/common.json", """{"user": {"name": "Name"}}""")
+        val warnings = missingKeyWarnings("locales/fr/common.json", """{"user": "Utilisateur"}""")
+        Assertions.assertEquals(1, warnings.size, "$warnings")
+        assertTrue(warnings.single().contains("'user.name'"), "$warnings")
     }
 
     // YAML
