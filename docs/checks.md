@@ -30,6 +30,7 @@ The twenty-five inspections, under *Settings | Editor | Inspections | i18n Suppo
 | Final punctuation and whitespace across locales | A final `.`, `:` or `?`, or surrounding whitespace, present in one locale and not in the reference (off) |
 | Empty translation value | A key whose value is blank in a translation file (off) |
 | Duplicate translation value | Two keys of a file holding the same value (off) |
+| Translation key defined in two files of one locale | A key another file of the same locale and namespace holds too (`src/a/locales/en.json` and `src/b/locales/en.json`, or `en.json` beside `en.yaml`): only one of the two values is used; the warning names the other file. Files of two modules are never compared |
 | Stale translation: reviewed on a source that changed since | Where a module keeps reviews, a value still the one reviewed while the key's reference text changed since (weak warning) |
 | Key naming convention | A key not following the project's convention — camelCase, snake_case, kebab-case or a pattern of your own — segment by segment, plural suffixes aside; quick fix: rename it in every locale and call site (off) |
 

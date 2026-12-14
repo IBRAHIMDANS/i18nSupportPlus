@@ -203,6 +203,13 @@
             implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.DuplicateTranslationValueInspection"/>
         <localInspection
             groupName="i18n Support Plus"
+            key="inspection.duplicate.key.files.display.name"
+            shortName="I18nDuplicateKeyAcrossFiles"
+            enabledByDefault="true"
+            level="WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.DuplicateKeyAcrossFilesInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
             key="inspection.missing.key.display.name"
             shortName="I18nMissingKey"
             enabledByDefault="true"
