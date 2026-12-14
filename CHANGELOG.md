@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- [Search] **Opening a translation from Search Everywhere no longer throws an error** when the key's parent is a plain text in the locale's JSON file (`"a": "text"` while the key is `a.b`): the file opens on that value.
+
 ## 1.23.0 - 2026-12-02
 
 ### Features
