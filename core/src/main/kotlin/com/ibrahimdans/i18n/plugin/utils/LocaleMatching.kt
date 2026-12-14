@@ -10,8 +10,6 @@ package com.ibrahimdans.i18n.plugin.utils
  */
 object LocaleMatching {
 
-    private fun normalize(locale: String): String = locale.trim().lowercase().replace('_', '-')
-
     /**
      * The label among [labels] that [wanted] designates, or null when none does:
      *  1. the same locale, case and `-`/`_` aside (`en_gb` is `en-GB`);
@@ -20,13 +18,13 @@ object LocaleMatching {
      *  3. never the other way round: `en-GB` does not take `en-US`.
      */
     fun pick(wanted: String, labels: Collection<String>): String? {
-        val target = normalize(wanted)
+        val target = LocaleSpellings.normalize(wanted)
         if (target.isEmpty()) return null
-        labels.firstOrNull { normalize(it) == target }?.let { return it }
+        labels.firstOrNull { LocaleSpellings.normalize(it) == target }?.let { return it }
         if ('-' in target) return null
         return labels
-            .filter { normalize(it).let { label -> '-' in label && label.substringBefore('-') == target } }
-            .sortedWith(compareBy({ normalize(it) != "$target-$target" }, { normalize(it) }))
+            .filter { LocaleSpellings.normalize(it).let { label -> '-' in label && label.substringBefore('-') == target } }
+            .sortedWith(compareBy({ LocaleSpellings.normalize(it) != "$target-$target" }, { LocaleSpellings.normalize(it) }))
             .firstOrNull()
     }
 }
