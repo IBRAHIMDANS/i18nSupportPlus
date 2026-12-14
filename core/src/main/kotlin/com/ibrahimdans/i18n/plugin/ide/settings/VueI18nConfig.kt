@@ -13,7 +13,8 @@ package com.ibrahimdans.i18n.plugin.ide.settings
  * @param translationsRoot the folder holding the catalogues, project-relative
  * @param referenceLocale `defaultLocale` (Nuxt), else `fallbackLocale` then `locale` (vue-i18n)
  * @param localeFiles the catalogue file names the locales declare: their extension gives the format
- * @param layers the project-relative folders of the local Nuxt layers `extends` names ([localLayer])
+ * @param layers the project-relative folders of the local Nuxt layers `extends` names ([localLayer]);
+ *   the layers they extend in turn are reached through [layerFolders]
  */
 data class VueI18nConfig(
     val file: String,
@@ -101,6 +102,26 @@ data class VueI18nConfig(
             stated?.translationsRoot
                 ?: nuxtTranslationsRoot(null, null, null) { isDirectory(under(layer, it) ?: return@nuxtTranslationsRoot false) }
                     ?.let { under(layer, it) }
+
+        /**
+         * Every layer the project reaches from [direct], the layers its own `nuxt.config` names or
+         * Nuxt registers, then the layers each of them extends in turn ([extendsOf]), as Nuxt follows
+         * `extends` down every level. Breadth first, so a layer the application names comes before
+         * the ones it brings; each folder once, whatever the paths or cycles reaching it, and never
+         * the project's own folder.
+         *
+         * @param extendsOf the project-relative layers the `nuxt.config` of a layer folder names
+         */
+        fun layerFolders(direct: List<String>, extendsOf: (String) -> List<String>): List<String> {
+            val seen = linkedSetOf<String>()
+            val queue = ArrayDeque(direct)
+            while (queue.isNotEmpty()) {
+                val folder = queue.removeFirst().trim('/')
+                if (folder.isEmpty() || !seen.add(folder)) continue
+                queue.addAll(extendsOf(folder))
+            }
+            return seen.toList()
+        }
 
         /** [path], relative to the project folder [folder], made project-relative; see [join]. */
         fun under(folder: String, path: String): String? = join(folder, path)
