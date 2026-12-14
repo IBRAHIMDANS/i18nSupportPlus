@@ -22,6 +22,17 @@ object LeafAndParentCheck {
         if (separator.isEmpty()) path else path.flatMap { it.split(separator) }
 
     /**
+     * The groups of [paths] of one file that spell the same key twice once split on [separator]:
+     * `{"a": {"b": "x"}, "a.b": "y"}` holds `a` → `b` and `a.b`, both `a.b` to the code, of which
+     * only the nested one is read. Each group keeps its spellings in file order; a path repeated
+     * as is (a duplicate name, which the file format reports itself) is not a second spelling.
+     * Nothing without a [separator]: a dotted name is then a key of its own.
+     */
+    fun writtenTwice(paths: Collection<List<String>>, separator: String): List<List<List<String>>> =
+        if (separator.isEmpty()) emptyList()
+        else paths.distinct().groupBy { split(it, separator) }.values.filter { it.size > 1 }
+
+    /**
      * For each path of [keys] that is a value while a path of [others] lies under it, or that lies
      * under a value of [others], the conflict with the first such path, sorted by its spelling.
      * A path is never in conflict with itself: [keys] and [others] may be the same collection.

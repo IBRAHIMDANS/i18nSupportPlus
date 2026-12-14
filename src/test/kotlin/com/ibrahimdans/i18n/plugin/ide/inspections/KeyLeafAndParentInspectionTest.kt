@@ -67,4 +67,17 @@ class KeyLeafAndParentInspectionTest : PlatformBaseTest() {
         val warnings = warnings("package.json", """{"scripts": "x", "scripts.build": "y"}""")
         Assertions.assertTrue(warnings.isEmpty(), "$warnings")
     }
+
+    @Test
+    fun aKeyWrittenNestedAndFlatIsReportedOnBothSpellings() {
+        val warnings = warnings("locales/en/common.json", """{"user": {"name": "Name"}, "user.name": "Login", "title": "Title"}""")
+        val message = "Key 'user.name' is written twice in this file (user → name, user.name): only one of them is read"
+        Assertions.assertEquals(listOf(message, message), warnings)
+    }
+
+    @Test
+    fun aYamlKeyWrittenNestedAndFlatIsReported() {
+        val warnings = warnings("locales/en/common.yaml", "user:\n  name: Name\nuser.name: Login\n")
+        Assertions.assertEquals(2, warnings.size, "$warnings")
+    }
 }
