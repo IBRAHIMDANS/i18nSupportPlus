@@ -26,8 +26,9 @@ import com.intellij.psi.util.PsiTreeUtil
 class JsonElementTree(val element: PsiElement): Tree<PsiElement> {
     override fun value(): PsiElement = element
     override fun isTree(): Boolean = element is JsonObject
+    /** A string, number or array has no child: walking `a.b` where `a` is a text value stops there. */
     override fun findChild(name: String): Tree<PsiElement>? =
-        (element as JsonObject).findProperty(name)?.value?.let{ JsonElementTree(it) }
+        (element as? JsonObject)?.findProperty(name)?.value?.let{ JsonElementTree(it) }
     override fun findChildren(prefix: String): List<Tree<PsiElement>> =
         element
             .node
