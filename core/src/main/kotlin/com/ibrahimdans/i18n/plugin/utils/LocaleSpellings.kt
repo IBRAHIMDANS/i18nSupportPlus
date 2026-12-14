@@ -9,6 +9,9 @@ package com.ibrahimdans.i18n.plugin.utils
  */
 object LocaleSpellings {
 
+    /** The form two spellings of one locale share: trimmed, lower case, `_` read as `-` (`zh_CN` → `zh-cn`). */
+    fun normalize(locale: String): String = locale.trim().lowercase().replace('_', '-')
+
     /**
      * The groups of [labels] naming the same locale, case and `-`/`_` aside, each sorted and holding
      * at least two spellings, sorted by their first one. A language and one of its regions
@@ -16,7 +19,7 @@ object LocaleSpellings {
      */
     fun variants(labels: Collection<String>): List<List<String>> =
         labels.toSet()
-            .groupBy { it.trim().lowercase().replace('_', '-') }
+            .groupBy(::normalize)
             .values
             .filter { it.size > 1 }
             .map { it.sorted() }
