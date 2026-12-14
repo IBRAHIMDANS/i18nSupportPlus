@@ -85,4 +85,22 @@ class VueI18nConfigTest {
             VueI18nConfig.layerTranslationsRoot("layers/base", VueI18nConfig("layers/base/nuxt.config.ts")) { it == "layers/base/locales" },
         )
     }
+
+    @Test
+    fun `the layers a layer extends are followed every level down, breadth first`() {
+        val extends = mapOf("base" to listOf("theme"), "theme" to listOf("tokens"))
+        Assertions.assertEquals(
+            listOf("base", "layers/ui", "theme", "tokens"),
+            VueI18nConfig.layerFolders(listOf("base", "layers/ui")) { extends[it].orEmpty() },
+        )
+    }
+
+    @Test
+    fun `a cycle between layers, or one reached twice, gives each layer once and never the project`() {
+        val extends = mapOf("a" to listOf("b", "shared"), "b" to listOf("a", "shared", ""), "shared" to listOf("shared/"))
+        Assertions.assertEquals(
+            listOf("a", "b", "shared"),
+            VueI18nConfig.layerFolders(listOf("a", "b/")) { extends[it].orEmpty() },
+        )
+    }
 }
