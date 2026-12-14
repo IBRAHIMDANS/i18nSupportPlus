@@ -57,4 +57,32 @@ class VueI18nConfigTest {
         Assertions.assertNull(VueI18nConfig.commonFolder("src", listOf("./locales/en.json", "@acme/messages/fr.json")))
         Assertions.assertNull(VueI18nConfig.commonFolder("src", emptyList()))
     }
+
+    // -- Nuxt layers
+
+    @Test
+    fun `a relative extends entry is a local layer, resolved from the configuration's folder`() {
+        Assertions.assertEquals("layers/base", VueI18nConfig.localLayer("", "./layers/base"))
+        Assertions.assertEquals("shared", VueI18nConfig.localLayer("apps/web", "../../shared/"))
+    }
+
+    @Test
+    fun `a package, a remote source, an absolute path or one out of the project is no local layer`() {
+        Assertions.assertNull(VueI18nConfig.localLayer("", "@acme/theme"))
+        Assertions.assertNull(VueI18nConfig.localLayer("", "github:acme/theme#v1"))
+        Assertions.assertNull(VueI18nConfig.localLayer("", "https://example.com/theme.tar.gz"))
+        Assertions.assertNull(VueI18nConfig.localLayer("", "/srv/theme"))
+        Assertions.assertNull(VueI18nConfig.localLayer("", "../theme"))
+    }
+
+    @Test
+    fun `a layer's catalogues are where its own config says, else at the module's default under the layer`() {
+        val stated = VueI18nConfig("layers/base/nuxt.config.ts", translationsRoot = "layers/base/i18n/lang")
+        Assertions.assertEquals("layers/base/i18n/lang", VueI18nConfig.layerTranslationsRoot("layers/base", stated) { false })
+        Assertions.assertEquals("layers/base/i18n/locales", VueI18nConfig.layerTranslationsRoot("layers/base", null) { false })
+        Assertions.assertEquals(
+            "layers/base/locales",
+            VueI18nConfig.layerTranslationsRoot("layers/base", VueI18nConfig("layers/base/nuxt.config.ts")) { it == "layers/base/locales" },
+        )
+    }
 }

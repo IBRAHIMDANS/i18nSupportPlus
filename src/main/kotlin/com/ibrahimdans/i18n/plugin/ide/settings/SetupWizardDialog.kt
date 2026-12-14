@@ -69,6 +69,8 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
     private var cliConfig: I18nextCliConfig? = null
     /** The project's Nuxt or vue-i18n configuration; see [readVueConfig]. */
     private var vueConfig: VueI18nConfig? = null
+    /** The local Nuxt layers of the project, and their catalogues' folders; see [readNuxtLayers]. */
+    private var nuxtLayers: List<WizardPlan.Layer> = emptyList()
     /** The workspace packages' manifests, by project-relative folder; see [workspacePackagesIn]. */
     private var workspacePackages: Map<String, String> = emptyMap()
     private val fileListModel = DefaultListModel<String>()
@@ -190,6 +192,9 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
 
         /** The template module of [WizardPlan.Plan.template], ticked: unticked, the settings stay as they were. */
         private val templateBox = JBCheckBox()
+
+        /** One box per module of [WizardPlan.Plan.layers], ticked, in the plan's order. */
+        private val layerBoxes = mutableListOf<JBCheckBox>()
         private val keySeparatorField = JBTextField(6)
         private val nsSeparatorField = JBTextField(6)
         private val applyBoxes = mutableMapOf<WizardPlan.Field, JBCheckBox>()
@@ -215,7 +220,7 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
         override fun getPreferredFocusedComponent(): JComponent = rootField
 
         override fun _init() {
-            val plan = WizardPlan.of(foundFiles, selectedFrameworks(), cliConfig, vueConfig)
+            val plan = WizardPlan.of(foundFiles, selectedFrameworks(), cliConfig, vueConfig, nuxtLayers)
             if (plan == shownPlan) return
             shownPlan = plan
             rebuild(plan)
@@ -274,6 +279,10 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
             plan.template?.let { template ->
                 templateBox.text = PluginBundle.message("wizard.summary.template", template.module.pathTemplate)
                 templateBox.isSelected = true
+            }
+            layerBoxes.clear()
+            plan.layers.mapTo(layerBoxes) { layer ->
+                JBCheckBox(PluginBundle.message("wizard.summary.layer", layer.module.name, layer.module.pathTemplate), true)
             }
             // A previous plan may have left the root field disabled behind a split that no longer
             // applies; the two must be reset together or the root becomes uneditable.
@@ -370,6 +379,9 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
                             ?: PluginBundle.message("wizard.summary.template.deduced")
                     )
                 }
+            }
+            plan.layers.zip(layerBoxes).forEach { (layer, box) ->
+                row("") { cell(box).comment(PluginBundle.message("wizard.summary.layer.origin", layer.origin.orEmpty())) }
             }
 
             for (deduction in plan.deductions) {
@@ -476,7 +488,8 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
                 referenceLocale = chosenValue(WizardPlan.Field.REFERENCE_LOCALE),
                 keySeparator = keySeparatorField.text.takeUnless { form?.keySeparator?.held == true },
                 nsSeparator = nsSeparatorField.text.takeUnless { form?.nsSeparator?.held == true },
-                templateModule = plan.template?.module?.takeIf { templateBox.isSelected }
+                templateModule = plan.template?.module?.takeIf { templateBox.isSelected },
+                layerModules = plan.layers.zip(layerBoxes).filter { (_, box) -> box.isSelected }.map { (layer, _) -> layer.module },
             )
         }
 
@@ -574,10 +587,33 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
             .filter { File(base, it).isFile }
             .mapNotNull { name -> LocalFileSystem.getInstance().findFileByIoFile(File(base, name))?.let { name to it } }
         vueConfig = runReadAction {
-            files.firstNotNullOfOrNull { (name, file) ->
-                PsiManager.getInstance(project).findFile(file)?.let { psi ->
-                    CodeSettingsReader.all().firstNotNullOfOrNull { reader -> reader.wizardVueConfig(psi, name) { File(base, it).isDirectory } }
-                }
+            files.firstNotNullOfOrNull { (name, file) -> readVueFile(base, name, file) }
+        }
+        if (files.any { (name, _) -> name in VueI18nConfig.NUXT_FILE_NAMES }) readNuxtLayers(base)
+    }
+
+    private fun readVueFile(base: File, name: String, file: VirtualFile): VueI18nConfig? =
+        PsiManager.getInstance(project).findFile(file)?.let { psi ->
+            CodeSettingsReader.all().firstNotNullOfOrNull { reader -> reader.wizardVueConfig(psi, name) { File(base, it).isDirectory } }
+        }
+
+    /**
+     * The layers of a Nuxt project: the local ones `extends` names, and the folders under `layers/`,
+     * which Nuxt registers without being named. Each layer's own `nuxt.config`, when it has one, gives
+     * its catalogues' folder; the module's default folder otherwise ([VueI18nConfig.layerTranslationsRoot]).
+     */
+    private fun readNuxtLayers(base: File) {
+        val auto = File(base, VueI18nConfig.AUTO_LAYERS_DIR).listFiles { file -> file.isDirectory }.orEmpty()
+            .map { "${VueI18nConfig.AUTO_LAYERS_DIR}/${it.name}" }.sorted()
+        val folders = (vueConfig?.layers.orEmpty() + auto).distinct()
+        nuxtLayers = runReadAction {
+            folders.mapNotNull { folder ->
+                val configName = VueI18nConfig.NUXT_FILE_NAMES.map { "$folder/$it" }.firstOrNull { File(base, it).isFile }
+                val stated = configName
+                    ?.let { LocalFileSystem.getInstance().findFileByIoFile(File(base, it)) }
+                    ?.let { readVueFile(base, configName, it) }
+                VueI18nConfig.layerTranslationsRoot(folder, stated) { File(base, it).isDirectory }
+                    ?.let { WizardPlan.Layer(it, configName ?: folder) }
             }
         }
     }
