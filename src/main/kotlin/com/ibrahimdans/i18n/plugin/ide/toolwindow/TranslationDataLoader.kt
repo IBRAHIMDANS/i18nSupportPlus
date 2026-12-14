@@ -54,7 +54,7 @@ object TranslationDataLoader {
         // batch is bounded by the number of locale files, and the walk only reads PSI, so it
         // holds the lock no longer than the work it replaces.
         ReadAction.run<RuntimeException> {
-            for (source in sources) {
+            for (source in inValueOrder(sources)) {
                 val locale = extractLocale(source)
                 val namespace = extractNamespace(source, defaultNamespace)
                 val nsPrefix = if (namespace in defaultNamespaces) "" else namespace + KeySpelling.NAMESPACE_SEPARATOR
@@ -68,6 +68,19 @@ object TranslationDataLoader {
         }
         return result
     }
+
+    /**
+     * [sources] in the order their values are written: when two files of one locale and namespace
+     * hold the same key, the last one wins ([valueShownOf]). Sorted by path, so the table shows the
+     * same value on every load; the file index hands sources out in no stable order, which made the
+     * shown value change from one refresh to the next. Which value the app keeps depends on how its
+     * own code merges the files (i18next's `addResourceBundle`, vue-i18n's `mergeLocaleMessage`),
+     * which the plugin does not read.
+     */
+    internal fun inValueOrder(sources: List<LocalizationSource>): List<LocalizationSource> = sources.sortedBy { it.displayPath }
+
+    /** Of the [paths] of files defining one key, the one whose value the table shows (see [inValueOrder]). */
+    internal fun valueShownOf(paths: Collection<String>): String? = paths.maxOrNull()
 
     /**
      * Discovers all locales available in the project (or in a specific module when [moduleConfig] is non-null).

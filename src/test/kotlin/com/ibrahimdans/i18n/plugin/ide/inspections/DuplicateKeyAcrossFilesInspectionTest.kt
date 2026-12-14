@@ -33,6 +33,19 @@ class DuplicateKeyAcrossFilesInspectionTest : PlatformBaseTest() {
     }
 
     @Test
+    fun theMessageNamesTheFileWhoseValueTheToolWindowShows() {
+        val inA = warnings(
+            "src/a/locales/en.json",
+            "src/a/locales/en.json" to """{"title": "From A"}""",
+            "src/b/locales/en.json" to """{"title": "From B"}""",
+        ).single()
+        assertTrue(Regex("""shows the value of \S*b/locales/en\.json;""").containsMatchIn(inA), inA)
+
+        val inB = warnings("src/b/locales/en.json").single()
+        assertTrue(inB.contains("shows the value of this file"), inB)
+    }
+
+    @Test
     fun aNestedKeyIsComparedByItsWholePath() {
         val warnings = warnings(
             "src/a/locales/en.json",
