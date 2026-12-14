@@ -27,7 +27,9 @@ data class WizardChoices(
     val keySeparator: String? = null,
     val nsSeparator: String? = null,
     /** The module carrying the catalogues' template ([WizardPlan.TemplatePlan]), added beside the root. */
-    val templateModule: ModuleConfig? = null
+    val templateModule: ModuleConfig? = null,
+    /** The modules of the Nuxt layers' catalogues ([WizardPlan.Plan.layers]), added beside the root. */
+    val layerModules: List<ModuleConfig> = emptyList(),
 ) {
 
     /**
@@ -42,14 +44,14 @@ data class WizardChoices(
      *
      * [templateModule] is no alternative to the root: it has no root directory and only tells how
      * the files under the root are laid out. It is skipped when a module already resolves the same
-     * template.
+     * template. So are [layerModules], which tell where the Nuxt layers' catalogues are.
      */
     fun applyTo(store: ConfigStore) {
         val config = store.config()
         val configured = config.modules.map { it.rootDirectory.trim().trim('/') }.toSet()
         val templates = config.modules.map { ModuleTemplateResolver.combine(it) }.toSet()
         val added = modules.filterNot { it.rootDirectory.trim().trim('/') in configured } +
-            listOfNotNull(templateModule?.takeUnless { ModuleTemplateResolver.combine(it) in templates })
+            (listOfNotNull(templateModule) + layerModules).filterNot { ModuleTemplateResolver.combine(it) in templates }
         store.setConfig(
             config.copy(
                 modules = config.modules + added,

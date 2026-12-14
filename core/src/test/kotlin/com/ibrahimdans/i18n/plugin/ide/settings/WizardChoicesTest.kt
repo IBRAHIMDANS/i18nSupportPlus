@@ -169,4 +169,16 @@ class WizardChoicesTest {
 
         Assertions.assertEquals(1, store.config().modules.size)
     }
+
+    @Test
+    fun `the Nuxt layers' modules are added beside the root, once`() {
+        val layer = ModuleConfig(name = "base", pathTemplate = "layers/base/i18n/locales/{lang}.json")
+        val store = InMemoryStore()
+
+        WizardChoices(translationsRoot = "i18n/locales", layerModules = listOf(layer)).applyTo(store)
+        WizardChoices(layerModules = listOf(layer)).applyTo(store)
+
+        Assertions.assertEquals("i18n/locales", store.config().translationsRoot)
+        Assertions.assertEquals(listOf(layer), store.config().modules)
+    }
 }

@@ -45,6 +45,7 @@ Also ready to open: [flutter-arb](../examples/flutter-arb/README.md) (Flutter AR
 - Needs the **Vue.js** plugin (optional dependency). In a `.vue` file, the `<script>` blocks and the template's `{{ }}` and bound attributes are read.
 - Projects writing the namespace as the first segment of the key (`common.save` for `common.json`) set **First component as namespace** in the settings.
 - A plural `a | b` with fewer branches than the locale's language has forms is reported by the *vue-i18n plural* inspection.
+- Nuxt layers: the setup wizard proposes a module for the translations of each local layer (`extends`, `layers/`); see [Setup Wizard](configuration.md#setup-wizard).
 
 ### next-intl
 

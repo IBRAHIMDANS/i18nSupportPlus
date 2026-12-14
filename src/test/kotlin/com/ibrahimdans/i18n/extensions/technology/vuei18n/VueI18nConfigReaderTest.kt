@@ -126,4 +126,37 @@ class VueI18nConfigReaderTest : PlatformBaseTest() {
     fun `a file without createI18n states nothing`() {
         assertNull(read("src/main.ts", "import { createApp } from 'vue'\ncreateApp({}).mount('#app')"))
     }
+
+    @Test
+    fun `the local layers of extends are listed, packages, remote sources and folders out of the project left out`() {
+        val config = read(
+            "nuxt.config.ts",
+            """
+                export default defineNuxtConfig({
+                  extends: ['./layers/base', ['../shared', { install: true }], '@acme/theme', 'github:acme/ui#v2'],
+                  modules: ['@nuxtjs/i18n'],
+                })
+            """.trimIndent()
+        )
+
+        assertEquals(VueI18nConfig("nuxt.config.ts", "i18n/locales", layers = listOf("layers/base")), config)
+    }
+
+    @Test
+    fun `a single extends string is a layer, even without i18n options of the application's own`() {
+        val config = read("nuxt.config.ts", "export default defineNuxtConfig({ extends: './base' })")
+
+        assertEquals(VueI18nConfig("nuxt.config.ts", layers = listOf("base")), config)
+    }
+
+    @Test
+    fun `a layer's own config is resolved from the layer's folder`() {
+        val config = read(
+            "layers/base/nuxt.config.ts",
+            "export default defineNuxtConfig({ i18n: { langDir: 'lang', defaultLocale: 'en' } })",
+            folders = setOf("layers/base/i18n/lang"),
+        )
+
+        assertEquals(VueI18nConfig("layers/base/nuxt.config.ts", "layers/base/i18n/lang", "en"), config)
+    }
 }
