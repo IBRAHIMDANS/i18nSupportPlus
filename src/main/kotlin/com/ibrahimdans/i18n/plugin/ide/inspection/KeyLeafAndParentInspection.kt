@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.check.LeafAndParent
 import com.ibrahimdans.i18n.plugin.check.LeafAndParentCheck
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.TranslationEntry
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.codeInspection.LocalInspectionTool
@@ -17,7 +18,8 @@ import com.intellij.psi.PsiFile
  * Flags a key that is both a value and a parent ([LeafAndParentCheck]), on both sides:
  * - in one file, `"a": "x"` beside `"a.b": "y"` — the value and the key under it are reported;
  * - against the reference locale's file for the same namespace, `a` a text here and an object
- *   there, or the reverse.
+ *   there, or the reverse;
+ * - in one file, one key written twice, nested and flat: `{"a": {"b": "x"}, "a.b": "y"}`.
  *
  * The plugin resolves `a.b` by walking `a`, which stops at its text, and turning flat keys into
  * nested ones keeps only one of the two. Read on JSON and YAML files; a `.properties` bundle, whose
@@ -42,10 +44,10 @@ class KeyLeafAndParentInspection : LocalInspectionTool() {
     private fun checkFile(file: PsiFile, holder: ProblemsHolder) {
         val config = Settings.getInstance(file.project).config()
         val separator = config.keySeparator
-        val entries = TranslationPsi.allEntries(file)
-            .filter { it.text != null }
-            .associateBy { LeafAndParentCheck.split(TranslationFileKeys.pathOf(it.keyElement), separator) }
-        if (entries.isEmpty()) return
+        val leaves = TranslationPsi.allEntries(file).filter { it.text != null }
+        if (leaves.isEmpty()) return
+        reportWrittenTwice(leaves.groupBy { TranslationFileKeys.pathOf(it.keyElement) }, separator, holder)
+        val entries = leaves.associateBy { LeafAndParentCheck.split(TranslationFileKeys.pathOf(it.keyElement), separator) }
 
         val reported = HashSet<List<String>>()
         for (conflict in LeafAndParentCheck.run(entries.keys, entries.keys)) {
@@ -61,6 +63,16 @@ class KeyLeafAndParentInspection : LocalInspectionTool() {
         for (conflict in LeafAndParentCheck.run(entries.keys, referenceKeys)) {
             if (conflict.key in reported) continue
             holder.registerProblem(entries.getValue(conflict.key).keyElement, messageOf(conflict, referenceLocale))
+        }
+    }
+
+    /** `{"a": {"b": "x"}, "a.b": "y"}`: every spelling of the key is reported, naming them all. */
+    private fun reportWrittenTwice(byPath: Map<List<String>, List<TranslationEntry>>, separator: String, holder: ProblemsHolder) {
+        for (spellings in LeafAndParentCheck.writtenTwice(byPath.keys, separator)) {
+            val key = LeafAndParentCheck.split(spellings.first(), separator).joinToString(".")
+            val written = spellings.joinToString(", ") { it.joinToString(" → ") }
+            val message = PluginBundle.message("inspection.keyLeafAndParent.twice.message", key, written)
+            for (path in spellings) byPath.getValue(path).forEach { holder.registerProblem(it.keyElement, message) }
         }
     }
 
