@@ -22,6 +22,18 @@ class TranslationDataLoaderTest {
         localization = mockk<Localization<*>>() as Localization<com.intellij.psi.PsiElement>
     )
 
+    // ---- inValueOrder / valueShownOf ----
+
+    @Test
+    fun `sources are walked by path whatever order the index hands them out in, the last path wins`() {
+        val a = source("en.json", "src/a/locales")
+        val b = source("en.json", "src/b/locales")
+
+        assertEquals(listOf(a, b), TranslationDataLoader.inValueOrder(listOf(b, a)))
+        assertEquals(listOf(a, b), TranslationDataLoader.inValueOrder(listOf(a, b)))
+        assertEquals("src/b/locales/en.json", TranslationDataLoader.valueShownOf(listOf("src/b/locales/en.json", "src/a/locales/en.json")))
+    }
+
     // ---- projectPathOf ----
 
     @Test
