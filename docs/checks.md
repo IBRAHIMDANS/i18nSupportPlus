@@ -6,7 +6,7 @@ The checks the IDE runs on translations and code, and how to run them in CI, wit
 
 ## Inspections
 
-The twenty-six inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
+The twenty-eight inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
 
 | Inspection | Reports |
 |------------|---------|

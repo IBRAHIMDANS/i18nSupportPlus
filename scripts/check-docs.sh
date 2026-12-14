@@ -3,7 +3,8 @@
 #   1. every relative link of the guides points to a file of the repository;
 #   2. every image of docs/img is shown by a .md (the screenshot checklist aside) or a .html; a UI
 #      screenshot scenario (src/uiTest) that produces an image is not a use of it;
-#   3. no install instruction pins a release of the plugin (zip name, Action tag, image tag, download URL).
+#   3. no install instruction pins a release of the plugin (zip name, Action tag, image tag, download URL);
+#   4. the number of inspections written in the guides is the number the plugin declares.
 # Only tracked files are read. Exits 1 on the first run that finds anything, naming each finding.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -106,6 +107,28 @@ while IFS= read -r doc; do
     error "$doc" "$line" "pinned plugin release in an install instruction: $match (write <version> and link the latest release)"
   done < <(grep -noE '(i18n-check-|i18n-check:|@v|releases/download/v|releases/tag/v)[0-9]+\.[0-9]+\.[0-9]+' "$doc")
 done < <(git ls-files -- 'README.md' 'CONTRIBUTING.md' 'docs/*.md' ':!docs/COMPARISON.md' ':!docs/spikes/*')
+
+# --- 4. Number of inspections -------------------------------------------------------------------
+# One inspection per distinct shortName declared under META-INF, a language-specific variant included
+# (the hard-coded text of JSX and of a Vue template are two). The guides write the number in words.
+declared=$(git ls-files -- 'src/main/resources/META-INF/*.xml' \
+  | xargs grep -ohE 'shortName="I18n[^"]+"' | sort -u | wc -l)
+units=(zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen
+  sixteen seventeen eighteen nineteen)
+tens=([2]=twenty [3]=thirty [4]=forty [5]=fifty)
+if [ "$declared" -lt 20 ]; then
+  word=${units[$declared]}
+else
+  word=${tens[$((declared / 10))]}
+  [ $((declared % 10)) -gt 0 ] && word="$word-${units[$((declared % 10))]}"
+fi
+while IFS= read -r doc; do
+  while IFS=: read -r line match; do
+    written=$(echo "${match% *}" | tr '[:upper:]' '[:lower:]')
+    [ "$written" = "$word" ] || error "$doc" "$line" "says $match, the plugin declares $declared ($word inspections)"
+  done < <(grep -noiE '\b[a-z]+(-[a-z]+)? inspections\b' "$doc" \
+    | grep -iE ':(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty)(-[a-z]+)? inspections$')
+done < <(git ls-files -- 'README.md' 'docs/*.md' ':!docs/COMPARISON.md' ':!docs/spikes/*')
 
 if [ "$problems" -gt 0 ]; then
   echo "check-docs: $problems problem(s)"
