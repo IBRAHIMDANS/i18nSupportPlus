@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Features
+
+- [Settings] **Two spellings of one locale are flagged**: when `zh_CN` and `zh-CN` (or `pt-br` and `pt-BR`) sit side by side, the settings page warns that the table, the stats and the inspections count them as two locales, each missing the other's keys.
+
 ### Fixes
 
 - [Search] **Opening a translation from Search Everywhere no longer throws an error** when the key's parent is a plain text in the locale's JSON file (`"a": "text"` while the key is `a.b`): the file opens on that value.

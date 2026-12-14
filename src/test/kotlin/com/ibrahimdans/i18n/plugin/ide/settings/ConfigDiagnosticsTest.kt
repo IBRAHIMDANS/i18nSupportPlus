@@ -241,4 +241,29 @@ class ConfigDiagnosticsTest {
 
         assertEquals(emptyList<ConfigDiagnostic>(), ConfigDiagnostics.inspect(config, probe("apps/web" to DirectoryState.OK)))
     }
+
+    @Test
+    fun `two spellings of one locale are reported with both names`() {
+        val diagnostics = ConfigDiagnostics.inspect(
+            Config(translationsRoot = "locales"),
+            healthy,
+            NamespaceFacts(locales = setOf("en", "zh_CN", "zh-CN", "zh"))
+        )
+
+        assertEquals(
+            listOf(ConfigDiagnostic(ConfigIssue.LOCALE_SPELLING_VARIANTS, path = "zh-CN, zh_CN")),
+            diagnostics.filter { it.issue == ConfigIssue.LOCALE_SPELLING_VARIANTS }
+        )
+    }
+
+    @Test
+    fun `distinct locales are not reported`() {
+        val diagnostics = ConfigDiagnostics.inspect(
+            Config(translationsRoot = "locales"),
+            healthy,
+            NamespaceFacts(locales = setOf("en", "en-GB", "zh-CN"))
+        )
+
+        assertTrue(diagnostics.none { it.issue == ConfigIssue.LOCALE_SPELLING_VARIANTS })
+    }
 }

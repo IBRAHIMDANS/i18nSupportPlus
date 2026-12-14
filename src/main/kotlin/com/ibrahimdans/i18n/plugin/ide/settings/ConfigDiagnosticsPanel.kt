@@ -2,8 +2,10 @@ package com.ibrahimdans.i18n.plugin.ide.settings
 
 import com.ibrahimdans.i18n.plugin.ide.preview.EditorRefresh
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.hasRecognizedLocale
 import com.ibrahimdans.i18n.plugin.utils.isLocaleNamedFile
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.openapi.application.ReadAction
@@ -51,7 +53,10 @@ enum class ConfigIssue {
     DEFAULT_NS_NO_FILE,
 
     /** Not a problem: the blank default namespace is read from the project's i18next initialisation. */
-    DEFAULT_NS_FROM_CODE
+    DEFAULT_NS_FROM_CODE,
+
+    /** Two spellings of one locale (`zh_CN` and `zh-CN`): counted as two locales, each missing the other's keys. */
+    LOCALE_SPELLING_VARIANTS
 }
 
 /**
@@ -76,10 +81,12 @@ data class ConfigDiagnostic(
  * default namespace checks: [byLocale], the namespaces each locale has a file for; [holdsDefaultByName],
  * whether a file named after its locale (`en.json`) holds the default namespace whatever it is called;
  * [code], what the i18next initialisation states; [readFromCode], whether the default namespace in use
- * was read from it, the setting being blank. Empty when unknown: nothing is then reported.
+ * was read from it, the setting being blank; [locales], the locale labels of the translation files.
+ * Empty when unknown: nothing is then reported.
  */
 data class NamespaceFacts(
     val byLocale: Map<String, Set<String>> = emptyMap(),
+    val locales: Set<String> = emptySet(),
     val holdsDefaultByName: Boolean = false,
     val code: CodeDefaults? = null,
     val readFromCode: Boolean = false
@@ -115,6 +122,9 @@ object ConfigDiagnostics {
             add(ConfigDiagnostic(ConfigIssue.DEFAULT_NS_EMPTY))
         }
         defaultNamespaceWithoutFile(config, facts)?.let(::add)
+        LocaleSpellings.variants(facts.locales).forEach {
+            add(ConfigDiagnostic(ConfigIssue.LOCALE_SPELLING_VARIANTS, path = it.joinToString(", ")))
+        }
         // The empty key separator keeps its own issue: it is a choice some flat-key projects make,
         // and its banner says what the plugin does with it rather than refusing it.
         SeparatorRules.check(config.nsSeparator, config.keySeparator, config.pluralSeparator).forEach { problem ->
@@ -175,6 +185,7 @@ internal fun ConfigDiagnostic.text(): String = when (issue) {
     ConfigIssue.SEPARATOR_INVALID -> separator?.text() ?: PluginBundle.message("settings.separator.refused.comment")
     ConfigIssue.DEFAULT_NS_NO_FILE -> PluginBundle.message("settings.diagnostics.defaultNs.noFile", path)
     ConfigIssue.DEFAULT_NS_FROM_CODE -> PluginBundle.message("settings.diagnostics.defaultNs.fromCode", path, origin.orEmpty())
+    ConfigIssue.LOCALE_SPELLING_VARIANTS -> PluginBundle.message("settings.diagnostics.locale.spellingVariants", path)
 }
 
 /** The setting's label, as the settings page shows it: the subject of every separator message. */
@@ -220,6 +231,7 @@ fun namespaceFacts(project: Project, config: Config): NamespaceFacts {
             val applied = settings.codeDefaults()?.takeIf { settings.defaultNs.isBlank() && it.defaultNs.isNotEmpty() }
             NamespaceFacts(
                 byLocale = byLocale,
+                locales = sources.filter { it.hasRecognizedLocale() }.map { it.localeLabel() }.toSet(),
                 holdsDefaultByName = sources.any { it.namespace == null && it.isLocaleNamedFile() },
                 code = applied ?: code,
                 readFromCode = applied != null
@@ -327,7 +339,8 @@ class ConfigDiagnosticsPanel(
                 }
             }
 
-            ConfigIssue.DEFAULT_NS_EMPTY, ConfigIssue.KEY_SEPARATOR_EMPTY, ConfigIssue.SEPARATOR_INVALID, ConfigIssue.DEFAULT_NS_FROM_CODE -> Unit
+            ConfigIssue.DEFAULT_NS_EMPTY, ConfigIssue.KEY_SEPARATOR_EMPTY, ConfigIssue.SEPARATOR_INVALID, ConfigIssue.DEFAULT_NS_FROM_CODE,
+            ConfigIssue.LOCALE_SPELLING_VARIANTS -> Unit
         }
         return banner
     }
