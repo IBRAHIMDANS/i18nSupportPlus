@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.inspection
 
+import com.ibrahimdans.i18n.plugin.check.LeafAndParentCheck
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
@@ -39,6 +40,10 @@ import com.intellij.psi.util.PsiTreeUtil
  *
  * A regional file inherits from its language's ([com.ibrahimdans.i18n.plugin.ide.settings.Config.parentLocale]):
  * `en-GB/common.json` lacks nothing `en/common.json` holds.
+ *
+ * A key whose path runs into a value of this file (`user` a text here, `user.name` in the
+ * reference) is left to [KeyLeafAndParentInspection], which says why it cannot be added: both
+ * inspections warning on `user` told the same story twice, this one without the reason.
  */
 class MissingTranslationKeyInspection : LocalInspectionTool() {
 
@@ -71,7 +76,12 @@ class MissingTranslationKeyInspection : LocalInspectionTool() {
             ?.let { TranslationFileKeys.translationLeaves(it).keys }
             .orEmpty()
 
-        for (path in missingPaths(referenceLeaves, TranslationFileKeys.translationLeaves(file).keys + inherited)) {
+        val ownLeaves = TranslationFileKeys.translationLeaves(file).keys
+        val separator = config.keySeparator
+        val ownPaths = ownLeaves.map { LeafAndParentCheck.split(it, separator) }
+
+        for (path in missingPaths(referenceLeaves, ownLeaves + inherited)) {
+            if (LeafAndParentCheck.run(listOf(LeafAndParentCheck.split(path, separator)), ownPaths).isNotEmpty()) continue
             val anchor = anchorOf(root, path) ?: continue
             val key = path.joinToString(".")
             val message = PluginBundle.message("inspection.missing.key.message", key, referenceLocale)

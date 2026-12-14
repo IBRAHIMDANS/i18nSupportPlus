@@ -106,6 +106,26 @@ class MissingTranslationKeyInspectionTest : PlatformBaseTest() {
         Assertions.assertEquals("""{"title":"Titre","user":{"name":""}}""", actual)
     }
 
+    /**
+     * `user` is a text here and an object in the reference: `user.name` cannot be added under it,
+     * and *Key both a value and a parent* already says so. One warning, not two.
+     */
+    @Test
+    fun aKeyBlockedByAValueOfThisFileIsLeftToTheLeafAndParentInspection() {
+        myFixture.addFileToProject("locales/en/common.json", """{"user": {"name": "Name"}, "title": "Title"}""")
+        val warnings = missingKeyWarnings("locales/fr/common.json", """{"user": "Utilisateur"}""")
+        Assertions.assertEquals(1, warnings.size, "$warnings")
+        assertTrue(warnings.single().contains("'title'"), "$warnings")
+    }
+
+    /** The same block written as a flat key of the reference: `"user.name"` lies under `user` too. */
+    @Test
+    fun aFlatReferenceKeyBlockedByAValueIsNotReported() {
+        myFixture.addFileToProject("locales/en/common.json", """{"user.name": "Name"}""")
+        val warnings = missingKeyWarnings("locales/fr/common.json", """{"user": "Utilisateur"}""")
+        assertTrue(warnings.isEmpty(), "$warnings")
+    }
+
     // YAML
 
     @Test
