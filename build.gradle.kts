@@ -57,7 +57,7 @@ plugins {
     id("org.jetbrains.changelog") version "2.5.0"
     id("org.gradle.test-retry") version "1.6.6"
     // 2.0 is the first line built on Kotlin 2.4: 1.23 parses with Kotlin 2.0 and refuses to run beside 2.4.
-    id("dev.detekt") version "2.0.0-alpha.6"
+    id("dev.detekt") version "2.0.0-alpha.7"
     id("jacoco")
 }
 
