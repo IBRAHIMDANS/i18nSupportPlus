@@ -14,7 +14,7 @@ dependencies {
     implementation(project(":core"))
     // `--code`: the key usages of the i18next code, read with tree-sitter.
     implementation(project(":core-treesitter"))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     // `core` declares them compileOnly, the IDE providing them: outside it, the CLI ships them.
     // Same versions as `core` compiles against, except jackson-core: the IDE's 2.19.0 has DoS fixes
     // only from 2.21.7 / 2.22.3 on (GHSA-7hhh-6rmp-j9qf, GHSA-p6pp-m3f8-5c89), and the CLI ships its own.

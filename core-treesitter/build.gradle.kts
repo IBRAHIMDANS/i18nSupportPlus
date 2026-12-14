@@ -12,7 +12,7 @@ repositories {
 
 dependencies {
     implementation(project(":core"))
-    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.4.21")
+    implementation("org.jetbrains.kotlin:kotlin-stdlib:2.5.0")
     // The JNI binding, its native libraries bundled for Linux/macOS x64+arm64 and Windows x64,
     // and the TSX grammar, which parses JavaScript, TypeScript and JSX alike.
     implementation("io.github.bonede:tree-sitter:0.26.6")
