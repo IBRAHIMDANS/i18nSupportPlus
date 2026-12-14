@@ -175,6 +175,13 @@
             implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.KeyNamingInspection"/>
         <localInspection
             groupName="i18n Support Plus"
+            key="inspection.keyLeafAndParent.display.name"
+            shortName="I18nKeyLeafAndParent"
+            enabledByDefault="true"
+            level="WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.KeyLeafAndParentInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
             key="inspection.icu.display.name"
             shortName="I18nIcuFormat"
             enabledByDefault="true"

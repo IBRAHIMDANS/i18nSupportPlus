@@ -1,0 +1,9 @@
+<html>
+<body>
+<p>Reports a translation key that is both a value and the parent of another key.</p>
+<p>Example: <code>"user": "User"</code> beside <code>"user.name": "Name"</code> in one file, or <code>user</code> a text in <code>fr.json</code> while it holds <code>user.name</code> in the reference locale's file.</p>
+<p>A nested file can hold only one of the two: <code>user.name</code> is looked up through <code>user</code>, which is a text. Both keys are reported in one file; against the reference locale, the key of this file. Keys are split on the key separator of the settings: a project without one is not concerned by its flat keys.</p>
+<!-- tooltip end -->
+<p>JSON and YAML files only. Runs in the editor and headless, in Qodana or <code>inspect.sh</code>.</p>
+</body>
+</html>
