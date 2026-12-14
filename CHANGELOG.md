@@ -5,6 +5,7 @@
 ### Features
 
 - [Settings] **Two spellings of one locale are flagged**: when `zh_CN` and `zh-CN` (or `pt-br` and `pt-BR`) sit side by side, the settings page warns that the table, the stats and the inspections count them as two locales, each missing the other's keys.
+- [Inspections] **A key defined in two files of one locale is reported**: when `src/a/locales/en.json` and `src/b/locales/en.json` (or `en.json` and `en.yaml`) both hold `title`, only one value is used, and the warning names the other file.
 
 ### Fixes
 

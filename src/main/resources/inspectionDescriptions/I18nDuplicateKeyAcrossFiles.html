@@ -1,0 +1,9 @@
+<html>
+<body>
+<p>Reports a translation key that another file of the same locale and namespace defines too.</p>
+<p>Example: <code>src/a/locales/en.json</code> and <code>src/b/locales/en.json</code> both hold <code>"title"</code>, or <code>locales/en.json</code> sits beside <code>locales/en.yaml</code>. The framework merges the two files and only one value is used. The message names the other file.</p>
+<p>Files of distinct namespaces (<code>en/common.json</code>, <code>en/admin.json</code>) and files of two modules are never compared.</p>
+<!-- tooltip end -->
+<p>Runs in the editor and headless, in Qodana or <code>inspect.sh</code>.</p>
+</body>
+</html>
