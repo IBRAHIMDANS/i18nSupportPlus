@@ -62,4 +62,30 @@ class LeafAndParentCheckTest {
     fun `the same shape on both sides is no conflict`() {
         assertEquals(emptyList<LeafAndParent>(), LeafAndParentCheck.run(keys("a.b", "c"), keys("a.b", "a.c", "c")))
     }
+
+    @Test
+    fun `a nested key and its flat spelling are one key written twice`() {
+        // `{"a": {"b": "x"}, "a.b": "y", "c": "z"}`
+        val file = listOf(listOf("a", "b"), listOf("a.b"), listOf("c"))
+        assertEquals(listOf(listOf(listOf("a", "b"), listOf("a.b"))), LeafAndParentCheck.writtenTwice(file, "."))
+    }
+
+    @Test
+    fun `a partly flat spelling is the same key too`() {
+        // `{"a": {"b.c": "x"}, "a.b": {"c": "y"}}`
+        val file = listOf(listOf("a", "b.c"), listOf("a.b", "c"))
+        assertEquals(1, LeafAndParentCheck.writtenTwice(file, ".").size)
+    }
+
+    @Test
+    fun `no key separator never finds a key written twice`() {
+        val file = listOf(listOf("a", "b"), listOf("a.b"))
+        assertEquals(emptyList<List<List<String>>>(), LeafAndParentCheck.writtenTwice(file, ""))
+    }
+
+    @Test
+    fun `the same path repeated is not a second spelling`() {
+        val file = listOf(listOf("a.b"), listOf("a.b"), listOf("a", "c"))
+        assertEquals(emptyList<List<List<String>>>(), LeafAndParentCheck.writtenTwice(file, "."))
+    }
 }
