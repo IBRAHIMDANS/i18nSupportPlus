@@ -39,18 +39,21 @@ object VueI18nConfigReader {
 
     private fun readNuxt(file: PsiFile, relativePath: String, isDirectory: (String) -> Boolean): VueI18nConfig? {
         val config = PsiTreeUtil.findChildrenOfType(file, JSObjectLiteralExpression::class.java)
-            .firstOrNull { it.findProperty(I18N) != null || it.findProperty(MODULES) != null }
+            .firstOrNull { it.findProperty(I18N) != null || it.findProperty(MODULES) != null || it.findProperty(EXTENDS) != null }
             ?: return null
+        // A layer's configuration sits in the layer's folder: its paths are resolved from there.
+        val folder = relativePath.substringBeforeLast('/', "")
+        val layers = layersOf(config, folder)
         val modules = (config.findProperty(MODULES)?.value as? JSArrayLiteralExpression)?.expressions.orEmpty()
         val entry = modules.firstOrNull { module ->
             module.quoted() == NUXT_MODULE ||
                 (module as? JSArrayLiteralExpression)?.expressions?.firstOrNull()?.quoted() == NUXT_MODULE
         }
         val i18n = config.findProperty(I18N)
-        if (i18n == null && entry == null) return null
+        if (i18n == null && entry == null) return if (layers.isEmpty()) null else VueI18nConfig(relativePath, layers = layers)
         // Listed with no options at all, the module runs on its defaults: `i18n/locales`.
         val options = i18n?.value ?: (entry as? JSArrayLiteralExpression)?.expressions?.getOrNull(1)
-        if (options != null && options !is JSObjectLiteralExpression) return VueI18nConfig(relativePath)
+        if (options != null && options !is JSObjectLiteralExpression) return VueI18nConfig(relativePath, layers = layers)
         val stated = options as? JSObjectLiteralExpression
         val computed = config.isComputed(SRC_DIR) ||
             stated != null && (stated.isComputed(LANG_DIR) || stated.isComputed(RESTRUCTURE_DIR, allowFalse = true))
@@ -59,14 +62,28 @@ object VueI18nConfigReader {
                 langDir = stated.string(LANG_DIR),
                 restructureDir = if (stated?.isFalse(RESTRUCTURE_DIR) == true) "" else stated.string(RESTRUCTURE_DIR),
                 srcDir = config.string(SRC_DIR),
-                isDirectory = isDirectory,
-            )
+                isDirectory = { isDirectory(VueI18nConfig.under(folder, it) ?: return@nuxtTranslationsRoot false) },
+            )?.let { VueI18nConfig.under(folder, it) }
         return VueI18nConfig(
             file = relativePath,
             translationsRoot = root,
             referenceLocale = stated.string(DEFAULT_LOCALE),
             localeFiles = stated?.let(::localeFiles).orEmpty(),
+            layers = layers,
         )
+    }
+
+    /**
+     * The local layers `extends` names, project-relative: a string, or an array of strings and of
+     * `[source, options]` tuples. Remote and package layers are left out ([VueI18nConfig.localLayer]).
+     */
+    private fun layersOf(config: JSObjectLiteralExpression, folder: String): List<String> {
+        val value = config.findProperty(EXTENDS)?.value ?: return emptyList()
+        val entries = (value as? JSArrayLiteralExpression)?.expressions?.toList() ?: listOf(value)
+        return entries.mapNotNull { entry ->
+            val source = entry.quoted() ?: (entry as? JSArrayLiteralExpression)?.expressions?.firstOrNull()?.quoted()
+            source?.let { VueI18nConfig.localLayer(folder, it) }
+        }.distinct()
     }
 
     /** The catalogue names the locale objects declare: `file: 'en.json'`, `file: { path }`, `files: [ … ]`. */
@@ -123,6 +140,7 @@ object VueI18nConfigReader {
     private const val I18N = "i18n"
     private const val NUXT_MODULE = "@nuxtjs/i18n"
     private const val MODULES = "modules"
+    private const val EXTENDS = "extends"
     private const val SRC_DIR = "srcDir"
     private const val LANG_DIR = "langDir"
     private const val RESTRUCTURE_DIR = "restructureDir"

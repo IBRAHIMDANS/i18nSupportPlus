@@ -509,4 +509,58 @@ class WizardPlanTest {
             )
         }
     }
+
+    // -- Nuxt layers
+
+    private val nuxtApp = VueI18nConfig("nuxt.config.ts", translationsRoot = "i18n/locales")
+    private val layered = listOf(
+        "i18n/locales/en.json", "i18n/locales/fr.json",
+        "layers/base/i18n/locales/en.json", "layers/base/i18n/locales/fr.json",
+        "layers/shop/locales/en.yaml",
+    )
+
+    @Test
+    fun `each Nuxt layer with catalogues is a module of its template alone, beside the application's root`() {
+        val plan = WizardPlan.of(
+            layered, setOf("vue-i18n"), vueConfig = nuxtApp,
+            layers = listOf(
+                WizardPlan.Layer("layers/base/i18n/locales", "layers/base/nuxt.config.ts"),
+                WizardPlan.Layer("layers/shop/locales", "layers/shop"),
+            ),
+        )
+
+        Assertions.assertEquals("i18n/locales", plan.root.detected)
+        Assertions.assertFalse(plan.root.widened)
+        Assertions.assertEquals(
+            listOf(
+                WizardPlan.TemplatePlan(ModuleConfig(name = "base", pathTemplate = "layers/base/i18n/locales/{lang}.json"), "layers/base/nuxt.config.ts"),
+                WizardPlan.TemplatePlan(ModuleConfig(name = "shop", pathTemplate = "layers/shop/locales/{lang}.yaml"), "layers/shop"),
+            ),
+            plan.layers,
+        )
+        // No root directory: Nuxt merges a layer's messages into the application's.
+        Assertions.assertTrue(plan.layers.all { it.module.rootDirectory.isEmpty() })
+    }
+
+    @Test
+    fun `a layer without catalogues proposes nothing`() {
+        val plan = WizardPlan.of(
+            listOf("i18n/locales/en.json"), emptySet(), vueConfig = nuxtApp,
+            layers = listOf(WizardPlan.Layer("layers/ui/i18n/locales", "layers/ui")),
+        )
+
+        Assertions.assertEquals(emptyList<WizardPlan.TemplatePlan>(), plan.layers)
+    }
+
+    @Test
+    fun `without a stated root, the layers' catalogues do not widen the application's`() {
+        val plan = WizardPlan.of(
+            layered.filterNot { it.startsWith("layers/shop") }, emptySet(),
+            layers = listOf(WizardPlan.Layer("layers/base/i18n/locales", "layers/base")),
+        )
+
+        Assertions.assertEquals("i18n/locales", plan.root.detected)
+        Assertions.assertFalse(plan.root.widened)
+        Assertions.assertEquals(1, plan.layers.size)
+    }
 }

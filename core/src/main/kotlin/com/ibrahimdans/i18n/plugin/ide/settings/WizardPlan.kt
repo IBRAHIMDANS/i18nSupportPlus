@@ -77,11 +77,26 @@ object WizardPlan {
      */
     data class TemplatePlan(val module: ModuleConfig, val origin: String?)
 
+    /**
+     * A local Nuxt layer the project extends, and the folder holding its catalogues.
+     *
+     * @param root the layer's translations folder, project-relative ([VueI18nConfig.layerTranslationsRoot])
+     * @param origin the layer's `nuxt.config`, else its folder: what the summary names
+     */
+    data class Layer(val root: String, val origin: String)
+
+    /**
+     * [layers] holds one module per Nuxt layer with catalogues, for its template alone, as [template]
+     * does: Nuxt merges a layer's messages into the application's, so its module has no root
+     * directory, and every key stays resolvable from the whole project. [TemplatePlan.origin] is
+     * the layer's [Layer.origin].
+     */
     data class Plan(
         val root: RootPlan,
         val deductions: List<Deduction>,
         val separators: Separators? = null,
         val template: TemplatePlan? = null,
+        val layers: List<TemplatePlan> = emptyList(),
     )
 
     /**
@@ -90,16 +105,22 @@ object WizardPlan {
      * An i18next-cli configuration [cliConfig], or a Nuxt / vue-i18n one [vueConfig], wins over the
      * scan for what it states: it is what the project wrote down, where the scan only infers from
      * the files' names. The i18next one comes first when both state a setting.
+     *
+     * The catalogues of the Nuxt [layers] are set aside from the root: they are proposed as a
+     * module each ([Plan.layers]), not as applications widening the root.
      */
     fun of(
         relativeFilePaths: List<String>,
         frameworks: Set<String>,
         cliConfig: I18nextCliConfig? = null,
         vueConfig: VueI18nConfig? = null,
+        layers: List<Layer> = emptyList(),
     ): Plan {
         val configRoot = cliConfig?.translationsRoot?.let { it to cliConfig.file }
             ?: vueConfig?.translationsRoot?.let { it to vueConfig.file }
-        val namespaceFolders = if (configRoot == null) namespaceFoldersOf(relativeFilePaths) else null
+        val layerPlans = layers.filter { it.root != configRoot?.first }.mapNotNull { layerPlanOf(it, relativeFilePaths) }
+        val appFiles = relativeFilePaths.filterNot { path -> layerPlans.any { (_, layer) -> path.isUnder(layer.root) } }
+        val namespaceFolders = if (configRoot == null) namespaceFoldersOf(appFiles) else null
         val root = when {
             configRoot != null -> RootPlan(configRoot.first, listOf(configRoot.first), configRoot.second)
             // One folder per namespace is one catalogue, not one application per folder: the
@@ -107,8 +128,8 @@ object WizardPlan {
             // `locales/auth` as two roots and offer to split them into modules.
             namespaceFolders != null -> RootPlan(namespaceFolders.first, listOf(namespaceFolders.first))
             else -> RootPlan(
-                detected = TranslationRootDetector.detect(relativeFilePaths),
-                candidates = TranslationRootDetector.candidates(relativeFilePaths)
+                detected = TranslationRootDetector.detect(appFiles),
+                candidates = TranslationRootDetector.candidates(appFiles)
             )
         }
         val template = when {
@@ -129,8 +150,19 @@ object WizardPlan {
         val separators = cliConfig
             ?.takeIf { it.keySeparator != null || it.nsSeparator != null }
             ?.let { Separators(it.keySeparator, it.nsSeparator, it.file) }
-        return Plan(root, deductions, separators, template)
+        return Plan(root, deductions, separators, template, layerPlans.map { it.first })
     }
+
+    /**
+     * The module of [layer], for the template its scanned files follow below its root, or null when
+     * none of [paths] lies there: a layer without catalogues adds nothing to propose.
+     */
+    private fun layerPlanOf(layer: Layer, paths: List<String>): Pair<TemplatePlan, Layer>? {
+        val template = pathTemplateOf(layer.root, paths).ifEmpty { return null }
+        return TemplatePlan(templateModule(layer.root, template), layer.origin) to layer
+    }
+
+    private fun String.isUnder(folder: String): Boolean = normalizeSeparators().startsWith("$folder/")
 
     /**
      * How the summary offers a deduction.
