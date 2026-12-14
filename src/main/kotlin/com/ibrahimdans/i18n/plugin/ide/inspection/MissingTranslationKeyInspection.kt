@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
+import com.intellij.codeInsight.daemon.HighlightDisplayKey
 import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.LocalQuickFix
@@ -21,6 +22,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.profile.codeInspection.InspectionProjectProfileManager
 
 /**
  * Flags, in a locale file, every key of the reference locale's file for the same namespace that
@@ -43,7 +45,8 @@ import com.intellij.psi.util.PsiTreeUtil
  *
  * A key whose path runs into a value of this file (`user` a text here, `user.name` in the
  * reference) is left to [KeyLeafAndParentInspection], which says why it cannot be added: both
- * inspections warning on `user` told the same story twice, this one without the reason.
+ * inspections warning on `user` told the same story twice, this one without the reason. Only while
+ * that inspection is on for the file: turned off, this one warns again, so the key is never silent.
  */
 class MissingTranslationKeyInspection : LocalInspectionTool() {
 
@@ -79,9 +82,10 @@ class MissingTranslationKeyInspection : LocalInspectionTool() {
         val ownLeaves = TranslationFileKeys.translationLeaves(file).keys
         val separator = config.keySeparator
         val ownPaths = ownLeaves.map { LeafAndParentCheck.split(it, separator) }
+        val leftToLeafAndParent = isLeafAndParentEnabled(file)
 
         for (path in missingPaths(referenceLeaves, ownLeaves + inherited)) {
-            if (LeafAndParentCheck.run(listOf(LeafAndParentCheck.split(path, separator)), ownPaths).isNotEmpty()) continue
+            if (leftToLeafAndParent && LeafAndParentCheck.run(listOf(LeafAndParentCheck.split(path, separator)), ownPaths).isNotEmpty()) continue
             val anchor = anchorOf(root, path) ?: continue
             val key = path.joinToString(".")
             val message = PluginBundle.message("inspection.missing.key.message", key, referenceLocale)
@@ -93,6 +97,12 @@ class MissingTranslationKeyInspection : LocalInspectionTool() {
                 holder.registerProblem(anchor.element, message)
             }
         }
+    }
+
+    /** Whether *Key both a value and a parent* reports on [file] in the project's inspection profile. */
+    private fun isLeafAndParentEnabled(file: PsiFile): Boolean {
+        val key = HighlightDisplayKey.find(LEAF_AND_PARENT_SHORT_NAME) ?: return false
+        return InspectionProjectProfileManager.getInstance(file.project).currentProfile.isToolEnabled(key, file)
     }
 
     /** Where a missing key is reported, and whether a key can be inserted there. */
@@ -124,6 +134,9 @@ class MissingTranslationKeyInspection : LocalInspectionTool() {
         if (root is JsonObject) root.firstChild ?: root else PsiTreeUtil.getDeepestFirst(root)
 
     internal companion object {
+
+        /** [KeyLeafAndParentInspection]'s short name: the inspection this one leaves blocked paths to. */
+        private const val LEAF_AND_PARENT_SHORT_NAME = "I18nKeyLeafAndParent"
 
         /**
          * The paths of [referenceLeaves] that [currentLeaves] lacks, plural groups compared as a
