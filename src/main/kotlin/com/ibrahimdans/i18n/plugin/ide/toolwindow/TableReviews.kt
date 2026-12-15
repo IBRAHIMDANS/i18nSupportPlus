@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.review.Review
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
@@ -40,9 +41,24 @@ class TableReviews(
      * `other` form ([ReviewSources]). Read at each call, so that it follows the rows of the day.
      */
     private val rowOf: (String) -> TranslationRow? = { null },
+    /**
+     * The translations git history says are stale, by locale then by key as the table spells it
+     * (see `GitStaleKeys`): independent of the reviews, so [OFF]-like instances can hold some too.
+     */
+    private val gitStale: Map<String, Map<String, KeyFreshness>> = emptyMap(),
 ) {
     /** Per key, the source text last hashed and its [ReviewSource]: one hash per key and text. */
     private val sources = ConcurrentHashMap<String, Pair<String, ReviewSource>>()
+
+    /** True when git history found a stale translation somewhere in the module: the filter is offered. */
+    val hasGitStale: Boolean get() = gitStale.values.any { it.isNotEmpty() }
+
+    /**
+     * The git state of [key] in [locale] when its translation is stale and still the value the history
+     * was read on — a value edited since the last commit is the update, not a stale one — else null.
+     */
+    fun gitStaleOf(key: String, locale: String, raw: String?): KeyFreshness? =
+        gitStale[locale]?.get(key)?.takeIf { it.value == raw }
 
     /** The review of [key] (spelled as the table spells it) in [locale], or null. */
     fun reviewOf(key: String, locale: String): Review? =

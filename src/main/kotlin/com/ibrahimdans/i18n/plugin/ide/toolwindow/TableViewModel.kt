@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.DuplicateTranslationValueInspection
@@ -119,12 +120,15 @@ class TableViewModel {
             StatusFilter.TO_REVIEW -> rows.filter(anyReview(TableReviews.TO_REVIEW_STATES))
             StatusFilter.SOURCE_CHANGED -> rows.filter(anyReview(setOf(ShownReview.SOURCE_CHANGED)))
             StatusFilter.CHANGES_REQUESTED -> rows.filter(anyReview(setOf(ShownReview.CHANGES_REQUESTED)))
+            StatusFilter.STALE_IN_GIT -> rows.filter { row ->
+                shownLocales.any { reviews.gitStaleOf(row.key, it, row.values[it]) != null }
+            }
         }
     }
 
     /** The entries the status combo offers: the review filters only where [reviews] are on. */
     fun statusFilters(reviews: TableReviews): List<StatusFilter> =
-        StatusFilter.entries.filter { reviews.enabled || !it.readsReviews }
+        StatusFilter.entries.filter { (reviews.enabled || !it.readsReviews) && (reviews.hasGitStale || it != StatusFilter.STALE_IN_GIT) }
 
     private fun duplicatedKeys(rows: List<TranslationRow>, shownLocales: List<String>): Set<String> {
         val byNamespace = rows.groupBy { namespaceOf(it.key) }.values
@@ -168,14 +172,15 @@ class TableViewModel {
      */
     fun loadReviews(
         project: Project, root: VirtualFile?, locales: List<String>, config: Config, moduleConfig: ModuleConfig? = null,
+        gitStale: Map<String, Map<String, KeyFreshness>> = emptyMap(),
         rowOf: (String) -> TranslationRow? = { null },
     ): TableReviews {
-        if (root == null) return TableReviews.OFF
         val store = ReviewStore.getInstance(project)
-        if (!store.isEnabled(root)) return TableReviews.OFF
+        if (root == null || !store.isEnabled(root)) return if (gitStale.isEmpty()) TableReviews.OFF else TableReviews(emptyMap(), "", enabled = false, gitStale = gitStale)
         return TableReviews(
             locales.associateWith { store.reviews(root, it) }, config.defaultNamespaces().first(),
             referenceLocale = ReferenceLocale.of(moduleConfig, config, locales), pluralSeparator = config.pluralSeparator, rowOf = rowOf,
+            gitStale = gitStale,
         )
     }
 

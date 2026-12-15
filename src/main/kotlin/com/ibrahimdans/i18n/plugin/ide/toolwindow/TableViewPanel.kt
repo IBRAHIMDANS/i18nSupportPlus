@@ -1,5 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -133,6 +135,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
     /** The reviews of the loaded locales; [TableReviews.OFF] while the module has no reviews folder. */
     private var reviews: TableReviews = TableReviews.OFF
+
+    /** What git history found stale at the last load, kept when only the reviews are read again. */
+    @Volatile
+    private var gitStaleCells: Map<String, Map<String, KeyFreshness>> = emptyMap()
 
     /** Listens to [ReviewStore.CHANGED] while the panel is on screen, see [addNotify]. */
     private var reviewConnection: MessageBusConnection? = null
@@ -306,8 +312,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         locales = discovered
         val namespaces = viewModel.namespaceFilters(rows)
         val root = resolveReviewRoot()
-        val loadedReviews = viewModel.loadReviews(project, root, discovered, config, moduleConfig) { rowsByKey[it] }
         val loadedSources = TranslationDataLoader.findSources(project, moduleConfig)
+        val gitStale = GitStaleKeys.staleByLocale(project, loadedSources)
+        gitStaleCells = gitStale
+        val loadedReviews = viewModel.loadReviews(project, root, discovered, config, moduleConfig, gitStale) { rowsByKey[it] }
 
         ApplicationManager.getApplication().invokeLater {
             sources = loadedSources
@@ -424,7 +432,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
      */
     internal fun reloadReviews() {
         if (project.isDisposed) return
-        reviews = viewModel.loadReviews(project, reviewRoot, locales, config, moduleConfig) { rowsByKey[it] }
+        reviews = viewModel.loadReviews(project, reviewRoot, locales, config, moduleConfig, gitStaleCells) { rowsByKey[it] }
         filters.updateStatusEntries(reviews)
         if (filters.status.readsReviews) applyFilters() else table.repaint()
     }

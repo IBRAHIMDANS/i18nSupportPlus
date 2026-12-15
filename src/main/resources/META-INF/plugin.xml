@@ -240,6 +240,13 @@
             enabledByDefault="true"
             level="WEAK WARNING"
             implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.StaleTranslationInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
+            key="inspection.stale.git.display.name"
+            shortName="I18nGitStaleTranslation"
+            enabledByDefault="true"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.GitStaleTranslationInspection"/>
     </extensions>
     <actions>
         <!-- One family per section: configuration, keys, machine translation, exchange, generation;
