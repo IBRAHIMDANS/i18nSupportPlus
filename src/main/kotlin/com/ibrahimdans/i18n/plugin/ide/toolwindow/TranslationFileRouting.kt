@@ -32,7 +32,7 @@ object TranslationFileRouting {
      * better skipped than written into a namespace it is not part of.
      */
     fun fileFor(key: String, locale: String, sources: List<LocalizationSource>, defaultNamespaces: List<String>): LocalizationSource? {
-        val ofLocale = sources.filter { TranslationDataLoader.extractLocale(it) == locale }
+        val ofLocale = sources.filter { TranslationDataLoader.isOfLocale(it, locale) }
         val fallback = if (KeySpelling.namespaceOf(key) == null) ofLocale.singleOrNull() else null
         return filesOf(key, ofLocale, defaultNamespaces).firstOrNull() ?: fallback
     }

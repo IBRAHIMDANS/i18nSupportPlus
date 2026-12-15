@@ -48,4 +48,14 @@ class RegionalPartialTranslationTest : PlatformBaseTest() {
             myFixture.addFileToProject("fr/test.json", """{"root": {"color": "Couleur", "save": "Enregistrer"}}""")
             assertTrue(partialWarningOn("test:root.save"), "neither en nor en-GB holds root.save")
         }
+
+    /** `zh_CN` beside `zh-CN` is one locale: a key either spelling holds is translated there. */
+    @Test
+    fun aKeyHeldByAnotherSpellingOfTheLocaleIsNotPartiallyTranslated() =
+        myFixture.runWithConfig(Config(partialTranslationInspectionEnabled = true)) {
+            myFixture.addFileToProject("en/test.json", """{"root": {"save": "Save"}}""")
+            myFixture.addFileToProject("zh-CN/test.json", """{"root": {"save": "保存"}}""")
+            myFixture.addFileToProject("zh_CN/test.json", """{"root": {"other": "其他"}}""")
+            assertFalse(partialWarningOn("test:root.save"), "zh-CN holds root.save for zh_CN too")
+        }
 }

@@ -40,6 +40,25 @@ class MissingTranslationKeyInspectionTest : PlatformBaseTest() {
         assertTrue(warnings.any { it.contains("'bye'") && it.contains("'en-US'") }, "$warnings")
     }
 
+    /** `zh_CN.json` beside `zh-CN.json` is one locale: a key either file holds is not missing from the other. */
+    @Test
+    fun aKeyHeldByAnotherSpellingOfTheLocaleIsNotMissing() {
+        myFixture.addFileToProject("locales/en.json", """{"a": "A", "b": "B", "c": "C"}""")
+        myFixture.addFileToProject("locales/zh-CN.json", """{"b": "乙"}""")
+        val warnings = missingKeyWarnings("locales/zh_CN.json", """{"a": "甲"}""")
+        Assertions.assertEquals(1, warnings.size, "$warnings")
+        assertTrue(warnings.single().contains("'c'"), "$warnings")
+    }
+
+    /** Only spellings of one locale are merged: `zh-TW` does not fill `zh-CN`. */
+    @Test
+    fun anotherRegionDoesNotFillTheLocale() {
+        myFixture.addFileToProject("locales/en.json", """{"a": "A", "b": "B"}""")
+        myFixture.addFileToProject("locales/zh-TW.json", """{"b": "乙"}""")
+        val warnings = missingKeyWarnings("locales/zh-CN.json", """{"a": "甲"}""")
+        assertTrue(warnings.any { it.contains("'b'") }, "$warnings")
+    }
+
     @Test
     fun theReferenceFileIsNeverReported() {
         myFixture.addFileToProject("locales/fr/common.json", """{"onlyInFrench": "Seulement"}""")

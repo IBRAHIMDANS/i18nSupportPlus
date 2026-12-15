@@ -32,4 +32,28 @@ class LocaleSpellingsTest {
             LocaleSpellings.variants(listOf("zh_cn", "pt_BR", "zh-CN", "pt-BR", "zh_CN"))
         )
     }
+
+    @Test
+    fun `two spellings of one locale share the column most files use`() {
+        assertEquals(
+            mapOf("zh_CN" to "zh_CN", "zh-CN" to "zh_CN", "en" to "en"),
+            LocaleSpellings.columns(listOf("zh_CN", "zh_CN", "zh-CN", "en")),
+        )
+    }
+
+    @Test
+    fun `a tie between two spellings goes to the first in sorted order`() {
+        assertEquals(mapOf("zh_CN" to "zh-CN", "zh-CN" to "zh-CN"), LocaleSpellings.columns(listOf("zh_CN", "zh-CN")))
+    }
+
+    @Test
+    fun `a language and one of its regions keep two columns`() {
+        assertEquals(mapOf("zh" to "zh", "zh-CN" to "zh-CN"), LocaleSpellings.columns(listOf("zh", "zh-CN")))
+    }
+
+    @Test
+    fun `same ignores case and the separator only`() {
+        assertEquals(true, LocaleSpellings.same("zh_CN", "zh-cn"))
+        assertEquals(false, LocaleSpellings.same("zh", "zh-CN"))
+    }
 }
