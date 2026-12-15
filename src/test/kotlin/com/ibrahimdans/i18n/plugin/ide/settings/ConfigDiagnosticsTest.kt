@@ -280,4 +280,15 @@ class ConfigDiagnosticsTest {
             diagnostics.filter { it.issue == ConfigIssue.LOCALE_SPELLING_VARIANTS }
         )
     }
+
+    @Test
+    fun `a locale whose files are merged says so`() {
+        val diagnostics = ConfigDiagnostics.inspect(
+            Config(translationsRoot = "locales"),
+            healthy,
+            NamespaceFacts(locales = setOf("zh_CN", "zh-CN"), localeRenames = mapOf("zh-cn" to "zh-CN"), localeMerges = setOf("zh-cn"))
+        )
+
+        assertTrue(diagnostics.single { it.issue == ConfigIssue.LOCALE_SPELLING_VARIANTS }.merge)
+    }
 }
