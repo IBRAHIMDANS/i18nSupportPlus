@@ -20,7 +20,14 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementVisitor
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
+import com.intellij.psi.search.GlobalSearchScope
+import com.intellij.psi.search.PsiSearchHelper
+import com.intellij.psi.search.UsageSearchContext
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.xml.XmlTag
 
 /**
  * Flags `t('admin:title')` in a component whose `useTranslation(...)` does not name `admin`, when the
@@ -34,6 +41,10 @@ import com.intellij.psi.util.PsiTreeUtil
  * Silence wins over a guess. Nothing is reported without such an initialisation, when the hook's
  * argument or the init's `ns` is not made of string literals, when the call passes its own `ns`
  * option, when the hook has a `keyPrefix`, or when the namespace separator is not a literal.
+ *
+ * A namespace the project loads elsewhere is not reported: `i18n.loadNamespaces('admin')`,
+ * `withTranslation('admin')(Component)` or `<Translation ns="admin">`. One of them with a computed
+ * argument may load any namespace, so the inspection then says nothing at all.
  */
 class NamespaceNotLoadedInspection : LocalInspectionTool() {
 
@@ -64,6 +75,8 @@ class NamespaceNotLoadedInspection : LocalInspectionTool() {
         val options = I18nextInitReader.readOptions(init)
         // A property written but not read (`ns: NAMESPACES`) may well list the namespace.
         if (INIT_LISTS.any { (name, read) -> init.findProperty(name) != null && read(options).isEmpty() }) return
+        val loadedElsewhere = ProjectLoads.of(call.project) ?: return
+        if (namespace in loadedElsewhere) return
         if (namespace in loadedByHook || namespace in options.ns + options.defaultNs + options.fallbackNs) return
         // A hook without argument loads the default namespace alone: no argument to extend.
         val fix = if (hook.arguments.isNotEmpty()) AddNamespaceToHookFix(namespace) else null
@@ -99,6 +112,54 @@ class NamespaceNotLoadedInspection : LocalInspectionTool() {
     private fun separatorOf(init: JSObjectLiteralExpression): String? {
         val property = init.findProperty("nsSeparator") ?: return ":"
         return ((property.value as? JSLiteralExpression)?.takeIf { it.isQuotedLiteral })?.stringValue?.takeIf { it.isNotEmpty() }
+    }
+
+    /** The namespaces `loadNamespaces`, `withTranslation` and `<Translation ns>` name in the project. */
+    private object ProjectLoads {
+        private val LOADERS = listOf("loadNamespaces", "withTranslation", "Translation")
+        private val QUOTED = Regex("""(['"`])([^'"`]*)\1""")
+
+        /** The literal namespaces, or null when one of those loads has an argument that is not a literal. */
+        fun of(project: Project): Set<String>? = CachedValuesManager.getManager(project).getCachedValue(project) {
+            CachedValueProvider.Result.create(collect(project), PsiModificationTracker.getInstance(project))
+        }.takeIf { it.known }?.names
+
+        private class Loads(val names: Set<String>, val known: Boolean)
+
+        private fun collect(project: Project): Loads {
+            val names = mutableSetOf<String>()
+            var known = true
+            val helper = PsiSearchHelper.getInstance(project)
+            for (word in LOADERS) {
+                helper.processElementsWithWord({ leaf, _ ->
+                    val argument = argumentOf(leaf, word)
+                    if (argument != null) {
+                        val text = argument.trim()
+                        val literal = text.startsWith("'") || text.startsWith("\"") || text.startsWith("`") || text.startsWith("[")
+                        val found = QUOTED.findAll(text).map { it.groupValues[2] }.toList()
+                        // `['a', b]` or `ns` alone: something besides literals may be named.
+                        if (!literal || text.removePrefix("[").removeSuffix("]").split(',').any { part -> QUOTED.matchEntire(part.trim()) == null && part.isNotBlank() }) known = false
+                        names += found
+                    }
+                    true
+                }, GlobalSearchScope.projectScope(project), word, UsageSearchContext.IN_CODE, true)
+            }
+            return Loads(names, known)
+        }
+
+        /** The text of the namespaces [leaf] names for [word], or null when [leaf] is not such a call or tag. */
+        private fun argumentOf(leaf: PsiElement, word: String): String? {
+            if (word == "Translation") {
+                val tag = PsiTreeUtil.getParentOfType(leaf, XmlTag::class.java, false)?.takeIf { it.name == word } ?: return null
+                val ns = tag.getAttribute("ns") ?: return null
+                return ns.value?.let { "'$it'" } ?: ns.text.substringAfter('=', "").trim().removePrefix("{").removeSuffix("}")
+            }
+            val reference = leaf.parent as? JSReferenceExpression ?: return null
+            if (reference.referenceName != word) return null
+            val call = reference.parent as? JSCallExpression ?: return null
+            if (call.methodExpression != reference) return null
+            return call.arguments.firstOrNull()?.text
+        }
     }
 
     private companion object {

@@ -21,6 +21,11 @@ class LinguiTransMsgidExtractorTest {
     }
 
     @Test
+    fun `a react-i18next Trans naming its key is no Lingui message`() {
+        assertEquals(emptyList<String>(), msgids("<Trans i18nKey=\"far\">Hello <strong>bold</strong></Trans>"))
+    }
+
+    @Test
     fun `an identifier keeps its name, other expressions are numbered`() {
         assertEquals(listOf("Hello {name}, total {0} of {1}!"), msgids("<Trans>Hello {name}, total {formatPrice(42)} of {user.total}!</Trans>"))
     }

@@ -49,7 +49,8 @@ class LinguiTransKeyExtractor : KeyExtractor {
 
     override fun canExtract(element: PsiElement): Boolean {
         if (element !is XmlTag) return false
-        return element.name == "Trans" && buildMsgid(element).isNotEmpty()
+        // react-i18next's `<Trans i18nKey="…">` holds its key in the attribute: its content is only the default text.
+        return element.name == "Trans" && element.getAttribute("i18nKey") == null && buildMsgid(element).isNotEmpty()
     }
 
     override fun extract(element: PsiElement): RawKey {
