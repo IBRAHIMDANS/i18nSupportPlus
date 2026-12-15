@@ -27,11 +27,17 @@ class LinguiTransMsgidExtractor : CodeKeyExtractor {
 
     override fun extract(node: CodeNode): RawKey? {
         if (node.type != TsxGrammar.JSX_ELEMENT || tagNameOf(node) != TRANS) return null
+        // react-i18next's `<Trans i18nKey="…">` names its key: its content is no Lingui message.
+        if (hasI18nKey(node)) return null
         val msgid = MessageBuilder().apply { appendContent(node) }.toString()
         if (msgid.isEmpty()) return null
         // The msgid is the source text: a key created for it must not be flagged as an explicit id.
         return RawKey(listOf(KeyElement.literal(msgid)), sourceText = true)
     }
+
+    private fun hasI18nKey(element: CodeNode): Boolean =
+        element.children.firstOrNull()?.takeIf { it.type == TsxGrammar.JSX_OPENING_ELEMENT }?.children.orEmpty()
+            .any { it.type == TsxGrammar.JSX_ATTRIBUTE && it.children.firstOrNull()?.text == I18N_KEY }
 
     private fun tagNameOf(element: CodeNode): String? =
         element.children.firstOrNull()?.takeIf { it.type == TsxGrammar.JSX_OPENING_ELEMENT }
@@ -122,6 +128,7 @@ class LinguiTransMsgidExtractor : CodeKeyExtractor {
 
     private companion object {
         const val TRANS = "Trans"
+        private const val I18N_KEY = "i18nKey"
         const val PH = "ph"
         const val COMMENT = "comment"
         const val AS_EXPRESSION = "as_expression"

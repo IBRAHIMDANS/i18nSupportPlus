@@ -6,6 +6,7 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlTag
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Test
 
 /**
@@ -22,6 +23,13 @@ class LinguiTransPlaceholderTest : PlatformBaseTest() {
         val extractor = LinguiTransKeyExtractor()
         check(extractor.canExtract(tag as PsiElement)) { "the tag must be extractable" }
         return extractor.extract(tag).keyElements.joinToString("") { it.text }
+    }
+
+    @Test
+    fun aTransWithAnI18nKeyIsNotALinguiMessage() {
+        myFixture.configureByText("test.tsx", """const C = () => (<Trans i18nKey="far">Hello <strong>bold</strong></Trans>);""")
+        val tag = PsiTreeUtil.findChildrenOfType(myFixture.file, XmlTag::class.java).first { it.name == "Trans" }
+        assertFalse(LinguiTransKeyExtractor().canExtract(tag as PsiElement))
     }
 
     @Test
