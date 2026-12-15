@@ -20,6 +20,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.unQuote
 import com.intellij.codeInspection.LocalInspectionTool
+import com.intellij.codeInspection.LocalQuickFix
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.lang.javascript.psi.JSCallExpression
 import com.intellij.lang.javascript.psi.JSEmbeddedContent
@@ -149,16 +150,71 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
 
     private fun checkCall(call: JSCallExpression, holder: ProblemsHolder) {
         val (keyLiteral, supplied) = readCall(call) ?: return
-        val expected = expectedVariables(keyLiteral, interpolatesSingleBraces(call, keyLiteral)) ?: return
-        report(keyLiteral, expected - supplied, holder)
+        val singleBraces = interpolatesSingleBraces(call, keyLiteral)
+        val expected = expectedVariables(keyLiteral, singleBraces) ?: return
+        val options = plainOptionsOf(call, keyLiteral)
+        val missing = expected - supplied
+        val fix = if (options != null || takesNewOptions(call, keyLiteral)) AddMissingVariablesFix(missing.sorted()) else null
+        report(keyLiteral, missing, holder, fix)
+        if (options != null) reportUnknown(keyLiteral, options, singleBraces, holder)
     }
 
-    private fun report(key: PsiElement, missing: Set<String>, holder: ProblemsHolder) {
+    private fun report(key: PsiElement, missing: Set<String>, holder: ProblemsHolder, fix: LocalQuickFix? = null) {
         if (missing.isEmpty()) return
         holder.registerProblem(
             key,
-            PluginBundle.message("inspection.interpolation.arguments.message", missing.sorted().joinToString(", "))
+            PluginBundle.message("inspection.interpolation.arguments.message", missing.sorted().joinToString(", ")),
+            *listOfNotNull(fix).toTypedArray()
         )
+    }
+
+    /**
+     * A property of [options] no value of the key uses, in any locale: `{ nme: user }` for `{{name}}`
+     * leaves `{{name}}` on screen. i18next's own options ([I18NEXT_OPTIONS]) are not variables, and a
+     * value nesting another key (`$t(…)`) may hand the variable on: then nothing is reported.
+     */
+    private fun reportUnknown(keyLiteral: JSLiteralExpression, options: JSObjectLiteralExpression, singleBraces: Boolean, holder: ProblemsHolder) {
+        val used = expectedVariables(keyLiteral, singleBraces, allLocales = true) ?: return
+        val properties = options.properties.toList() +
+            options.properties.filter { it.name == "replace" }.flatMap { (it.value as? JSObjectLiteralExpression)?.properties?.toList().orEmpty() }
+        for (property in properties) {
+            val name = property.name ?: continue
+            if (name in used || isI18nextOption(name)) continue
+            val anchor = property.nameIdentifier ?: property
+            holder.registerProblem(anchor, PluginBundle.message("inspection.interpolation.arguments.unknown", name))
+        }
+    }
+
+    /**
+     * The object of `t('key', { … })` or `t('key', 'Default', { … })` written inline, or null for any other
+     * shape (vue-i18n's `$tc`, svelte-i18n, react-intl's descriptor), whose options are read differently.
+     */
+    internal fun plainOptionsOf(call: JSCallExpression, keyLiteral: JSLiteralExpression): JSObjectLiteralExpression? {
+        if (call.arguments.firstOrNull() !== keyLiteral || isTc(call) || SvelteI18nExtractor().canExtract(keyLiteral)) return null
+        val arguments = call.arguments
+        val options = when {
+            arguments.size >= 2 && arguments[1] is JSObjectLiteralExpression -> arguments[1]
+            arguments.size >= 3 && isStringLiteral(arguments[1]) -> arguments[2]
+            else -> return null
+        }
+        return (options as? JSObjectLiteralExpression)?.takeUnless(::hasUnknownShape)
+    }
+
+    /** `t('key')` or `t('key', 'Default')`: an options object can be added after the last argument. */
+    private fun takesNewOptions(call: JSCallExpression, keyLiteral: JSLiteralExpression): Boolean {
+        val arguments = call.arguments
+        if (arguments.firstOrNull() !== keyLiteral || isTc(call) || SvelteI18nExtractor().canExtract(keyLiteral)) return false
+        return arguments.size == 1 || (arguments.size == 2 && isStringLiteral(arguments[1]))
+    }
+
+    /**
+     * The variables the value of [call]'s key uses, for the completion in its options object; null when
+     * the call is not a plain `t('key', { … })` or the value cannot be read.
+     */
+    internal fun variablesFor(call: JSCallExpression): Set<String>? {
+        val keyLiteral = call.arguments.firstOrNull() as? JSLiteralExpression ?: return null
+        if (!keyLiteral.isQuotedLiteral || plainOptionsOf(call, keyLiteral) == null) return null
+        return expectedVariables(keyLiteral, interpolatesSingleBraces(call, keyLiteral), allLocales = true)
     }
 
     /**
@@ -213,7 +269,9 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
      * The variables the value of the key written in [keyLiteral] — a JS literal or a JSX attribute
      * value — uses in the reference locale, or null when that value cannot be read with certainty.
      */
-    private fun expectedVariables(keyLiteral: PsiElement, singleBraces: Boolean, knownKey: RawKey? = null): Set<String>? {
+    private fun expectedVariables(
+        keyLiteral: PsiElement, singleBraces: Boolean, knownKey: RawKey? = null, allLocales: Boolean = false,
+    ): Set<String>? {
         val project = keyLiteral.project
         val rawKey = knownKey ?: run {
             val translationFunctionNames = Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }
@@ -231,7 +289,7 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
 
         val pluralSeparator = Settings.getInstance(project).config().pluralSeparator
         val resolved = sources
-            .filter { LocaleSpellings.same(it.localeLabel(), locale) }
+            .filter { allLocales || LocaleSpellings.same(it.localeLabel(), locale) }
             .flatMap { resolve(fullKey, it, pluralSeparator) }
             .filter { it.unresolved.isEmpty() }
         if (resolved.isEmpty()) return null
@@ -239,6 +297,8 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
         val variables = mutableSetOf<String>()
         for (reference in resolved) {
             val values = valuesOf(reference.element) ?: return null
+            // Read across the locales, a value nesting another key may hand any variable on to it.
+            if (allLocales && values.any { NESTING in it }) return null
             values.forEach { variables += namedVariables(it, singleBraces) }
         }
         return variables
@@ -329,6 +389,19 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
     internal companion object {
 
         private const val SVELTE_I18N = "svelte-i18n"
+
+        /** i18next's nesting: `$t(other.key, { … })` inside a value. */
+        private const val NESTING = "\$t("
+
+        /** The options i18next reads itself from `t`'s second argument: never variables of the value. */
+        private val I18NEXT_OPTIONS = setOf(
+            "count", "context", "ns", "defaultValue", "lng", "lngs", "fallbackLng", "keyPrefix", "returnObjects",
+            "returnDetails", "joinArrays", "postProcess", "interpolation", "skipInterpolation", "replace", "ordinal",
+            "nsSeparator", "keySeparator", "appendNamespaceToMissingKey", "appendNamespaceToCIMode",
+        )
+
+        /** True for an i18next option, `defaultValue_one` and its plural forms included. */
+        internal fun isI18nextOption(name: String): Boolean = name in I18NEXT_OPTIONS || name.startsWith("defaultValue_")
 
         /** vue-i18n's plural function, and the variables it always passes. */
         private const val TC = "\$tc"
