@@ -6,12 +6,18 @@ import com.ibrahimdans.i18n.plugin.ide.actions.GenerateI18nTypesAction.Target
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
+import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.TestDialog
 import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.PlatformTestUtil
@@ -131,5 +137,94 @@ class GenerateI18nTypesActionTest : PlatformBaseTest() {
                 "no declaration in the project"
             )
         }
+    }
+}
+
+/** The regeneration of an existing `i18next.d.ts` when the reference locale is saved. */
+class I18nTypesRegenerationTest : PlatformBaseTest() {
+
+    private val en = """{"actions": {"save": "Save"}}"""
+
+    // The generated file lives on disk under the project's base path; the translations, in the fixture's memory VFS.
+    private val target get() = Target(null, project.basePath!!)
+
+    // The base path is shared by the tests of the class: a file left on disk would be the next test's.
+    @AfterEach
+    fun removeGenerated() {
+        val file = LocalFileSystem.getInstance().findFileByPath(GenerateI18nTypesAction.targetFileOf(target)) ?: return
+        WriteAction.runAndWait<Throwable> { file.delete(this) }
+    }
+
+    private fun outdated(): List<Pair<String, String>> {
+        var result: List<Pair<String, String>> = emptyList()
+        myFixture.runWithConfig(Config()) {
+            read {
+                result = GenerateI18nTypesAction.outdatedDeclarations(project, listOf(target), listOf("${project.basePath}/locales/en/common.json"))
+            }
+        }
+        return result
+    }
+
+    private fun declaration(): String {
+        var text = ""
+        myFixture.runWithConfig(Config()) {
+            read { text = (GenerateI18nTypesAction.readReference(project, target) as Reading.Declaration).text }
+        }
+        return text
+    }
+
+    private fun writeGenerated(text: String): String {
+        val path = GenerateI18nTypesAction.targetFileOf(target)
+        WriteAction.runAndWait<Throwable> {
+            val directory = VfsUtil.createDirectoryIfMissing(path.substringBeforeLast('/'))!!
+            VfsUtil.saveText(directory.findChild(GenerateI18nTypesAction.FILE_NAME) ?: directory.createChildData(this, GenerateI18nTypesAction.FILE_NAME), text)
+        }
+        return path
+    }
+
+    @Test
+    fun `a key added to the reference locale is declared again`() {
+        val file = addFileToProject("locales/en/common.json", en).virtualFile
+        val path = writeGenerated(declaration())
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            FileDocumentManager.getInstance().getDocument(file)!!.setText("""{"actions": {"save": "Save", "cancel": "Cancel"}}""")
+            PsiDocumentManager.getInstance(project).commitAllDocuments()
+        }
+        val declarations = outdated()
+
+        assertEquals(listOf(path), declarations.map { it.first })
+        assertTrue("cancel: string;" in declarations.single().second)
+        WriteAction.runAndWait<Throwable> { GenerateI18nTypesAction.writeDeclarations(declarations) }
+        assertTrue("cancel: string;" in VfsUtilCore.loadText(LocalFileSystem.getInstance().refreshAndFindFileByPath(path)!!))
+        assertTrue(outdated().isEmpty(), "once written, nothing left to write")
+    }
+
+    @Test
+    fun `nothing is written when the declaration does not change`() {
+        addFileToProject("locales/en/common.json", en)
+        writeGenerated(declaration())
+
+        assertTrue(outdated().isEmpty())
+    }
+
+    @Test
+    fun `nothing is written without a generated file`() {
+        addFileToProject("locales/en/common.json", en)
+
+        assertTrue(outdated().isEmpty())
+    }
+
+    @Test
+    fun `a hand-written declaration is left alone`() {
+        addFileToProject("locales/en/common.json", en)
+        writeGenerated("// mine\n")
+
+        assertTrue(outdated().isEmpty())
+    }
+
+    @Test
+    fun `the option is on by default`() {
+        assertTrue(I18nTypesSettings.getInstance(project).autoRegenerate)
     }
 }
