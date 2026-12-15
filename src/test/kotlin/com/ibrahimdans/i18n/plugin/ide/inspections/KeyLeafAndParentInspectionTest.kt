@@ -80,4 +80,40 @@ class KeyLeafAndParentInspectionTest : PlatformBaseTest() {
         val warnings = warnings("locales/en/common.yaml", "user:\n  name: Name\nuser.name: Login\n")
         Assertions.assertEquals(2, warnings.size, "$warnings")
     }
+
+    private fun applyRemoveFix(path: String, content: String, at: String): String {
+        warnings(path, content)
+        myFixture.editor.caretModel.moveToOffset(content.indexOf(at) + 1)
+        myFixture.launchAction(myFixture.findSingleIntention("Remove this spelling of the key"))
+        return myFixture.file.text.lines().filter { it.isNotBlank() }.joinToString("\n").replace(Regex("\\{\\s+"), "{") + "\n"
+    }
+
+    @Test
+    fun theFlatSpellingIsRemovedAndNothingElseTouched() {
+        val text = applyRemoveFix(
+            "locales/en/common.json", """{"user": {"name": "Name"}, "user.name": "Login", "title": "Title"}""", "\"user.name\"",
+        )
+        Assertions.assertEquals("""{"user": {"name": "Name"}, "title": "Title"}""" + "\n", text)
+    }
+
+    @Test
+    fun theFlatSpellingWrittenFirstIsRemovedToo() {
+        val text = applyRemoveFix(
+            "locales/en/common.json", """{"user.name": "Login", "user": {"name": "Name"}}""", "\"user.name\"",
+        )
+        Assertions.assertEquals("""{"user": {"name": "Name"}}""" + "\n", text)
+    }
+
+    @Test
+    fun theNestedSpellingOffersNoRemoval() {
+        warnings("locales/en/common.json", """{"user": {"name": "Name"}, "user.name": "Login"}""")
+        myFixture.editor.caretModel.moveToOffset("""{"user": {"name": "Name"}""".length - 10)
+        Assertions.assertTrue(myFixture.filterAvailableIntentions("Remove this spelling of the key").isEmpty())
+    }
+
+    @Test
+    fun theFlatSpellingIsRemovedInYaml() {
+        val text = applyRemoveFix("locales/en/common.yaml", "user:\n  name: Name\nuser.name: Login\ntitle: T\n", "user.name")
+        Assertions.assertEquals("user:\n  name: Name\ntitle: T\n", text)
+    }
 }
