@@ -89,6 +89,34 @@ class NamespaceNotLoadedInspectionTest : PlatformBaseTest() {
         assertTrue(run(init(), "useTranslation('common', { keyPrefix: 'a' })", "t('admin:title')").isEmpty(), "keyPrefix")
     }
 
+    private fun withOtherFile(code: String): List<String> {
+        myFixture.findFileInTempDir("src/loader.tsx")?.let { WriteAction.runAndWait<java.io.IOException> { it.delete(null) } }
+        myFixture.addFileToProject("src/loader.tsx", code)
+        return run(init(), "useTranslation('common')", "t('admin:title')")
+    }
+
+    @Test
+    fun aNamespaceLoadedByLoadNamespacesIsNotReported() {
+        assertTrue(withOtherFile("import i18n from 'i18next';\ni18n.loadNamespaces('admin');").isEmpty())
+        assertTrue(withOtherFile("import i18n from 'i18next';\ni18n.loadNamespaces(['common', 'admin']);").isEmpty())
+    }
+
+    @Test
+    fun aComputedLoadNamespacesArgumentSilencesTheInspection() {
+        assertTrue(withOtherFile("import i18n from 'i18next';\ni18n.loadNamespaces(names);").isEmpty())
+    }
+
+    @Test
+    fun aNamespaceLoadedForAnotherNameIsStillReported() {
+        assertEquals(1, withOtherFile("import i18n from 'i18next';\ni18n.loadNamespaces('billing');").size)
+    }
+
+    @Test
+    fun withTranslationAndTheTranslationComponentLoadTheirNamespace() {
+        assertTrue(withOtherFile("export default withTranslation('admin')(Page);").isEmpty())
+        assertTrue(withOtherFile("export const P = () => <Translation ns=\"admin\">{(t) => t('x')}</Translation>;").isEmpty())
+    }
+
     @Test
     fun theQuickFixTurnsAStringIntoAnArray() {
         run(init(), "useTranslation('common')", "t('admin:title')") {
