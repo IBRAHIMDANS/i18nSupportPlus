@@ -266,4 +266,29 @@ class ConfigDiagnosticsTest {
 
         assertTrue(diagnostics.none { it.issue == ConfigIssue.LOCALE_SPELLING_VARIANTS })
     }
+
+    @Test
+    fun `a locale that can be renamed to one spelling carries the spelling it would get`() {
+        val diagnostics = ConfigDiagnostics.inspect(
+            Config(translationsRoot = "locales"),
+            healthy,
+            NamespaceFacts(locales = setOf("zh_CN", "zh-CN"), localeRenames = mapOf("zh-cn" to "zh-CN"))
+        )
+
+        assertEquals(
+            listOf(ConfigDiagnostic(ConfigIssue.LOCALE_SPELLING_VARIANTS, path = "zh-CN, zh_CN", suggestion = "zh-CN")),
+            diagnostics.filter { it.issue == ConfigIssue.LOCALE_SPELLING_VARIANTS }
+        )
+    }
+
+    @Test
+    fun `a locale whose files are merged says so`() {
+        val diagnostics = ConfigDiagnostics.inspect(
+            Config(translationsRoot = "locales"),
+            healthy,
+            NamespaceFacts(locales = setOf("zh_CN", "zh-CN"), localeRenames = mapOf("zh-cn" to "zh-CN"), localeMerges = setOf("zh-cn"))
+        )
+
+        assertTrue(diagnostics.single { it.issue == ConfigIssue.LOCALE_SPELLING_VARIANTS }.merge)
+    }
 }
