@@ -47,13 +47,27 @@ internal object GitStaleKeys {
         return service.cachedFreshness(pair.translation, pair.reference)?.let { spelled(project, pair, it) }
     }
 
-    /** Every pair of [sources] with its stale keys only: locale to row key to state. Off the EDT. */
-    fun staleByLocale(project: Project, sources: List<LocalizationSource>): Map<String, Map<String, KeyFreshness>> {
+    /** Every pair of [sources] with its stale keys only: locale to row key to state. May run `git`: off the EDT. */
+    fun staleByLocale(project: Project, sources: List<LocalizationSource>): Map<String, Map<String, KeyFreshness>> =
+        staleByLocale(project, sources) { rowKeys(project, it) }
+
+    /**
+     * As [staleByLocale], from what is already known: a pair whose history is being read counts as
+     * nothing stale until [GitStaleTranslations.READ]. Never runs `git`; off the EDT for the read action.
+     */
+    fun cachedStaleByLocale(project: Project, sources: List<LocalizationSource>): Map<String, Map<String, KeyFreshness>> =
+        staleByLocale(project, sources) { cachedRowKeys(project, it).orEmpty() }
+
+    private fun staleByLocale(
+        project: Project,
+        sources: List<LocalizationSource>,
+        keysOf: (FilePair) -> Map<String, KeyFreshness>,
+    ): Map<String, Map<String, KeyFreshness>> {
         if (GitStaleTranslations.of(project) == null) return emptyMap()
         val pairs = ReadAction.compute<List<FilePair>, RuntimeException> { pairsOf(sources) }
         val result = linkedMapOf<String, MutableMap<String, KeyFreshness>>()
         for (pair in pairs) {
-            val stale = rowKeys(project, pair).filterValues { it.status == Freshness.STALE }
+            val stale = keysOf(pair).filterValues { it.status == Freshness.STALE }
             if (stale.isNotEmpty()) result.getOrPut(pair.locale) { linkedMapOf() } += stale
         }
         return result

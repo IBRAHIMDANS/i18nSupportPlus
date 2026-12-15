@@ -1,6 +1,10 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.history.Freshness
+import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
+import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewSource
@@ -245,5 +249,29 @@ class TableViewPanelReviewTest : PlatformBaseTest() {
         val (panel, _) = panel(root(enabled = false), home = "Home page")
 
         assertFalse(StatusFilter.SOURCE_CHANGED in panel.statusFilterEntries())
+    }
+
+    @Test
+    fun theOpenTableLoadsAgainWhenGitHistoryHasBeenRead() {
+        mockkObject(GitStaleKeys)
+        var stale = emptyMap<String, Map<String, KeyFreshness>>()
+        every { GitStaleKeys.cachedStaleByLocale(project, any()) } answers { stale }
+        val (panel, _) = panel(root(enabled = false))
+        panel.addNotify()
+        try {
+            assertFalse(StatusFilter.STALE_IN_GIT in panel.statusFilterEntries(), "history not read yet")
+
+            stale = mapOf("fr" to mapOf("menu.home" to KeyFreshness(Freshness.STALE, "abc", "Home", "Home page", "Accueil")))
+            project.messageBus.syncPublisher(GitStaleTranslations.READ).historyRead()
+
+            val deadline = System.currentTimeMillis() + 15_000
+            while (StatusFilter.STALE_IN_GIT !in panel.statusFilterEntries() && System.currentTimeMillis() < deadline) {
+                PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+                Thread.sleep(20)
+            }
+            assertTrue(StatusFilter.STALE_IN_GIT in panel.statusFilterEntries(), "reloaded with the stale translation")
+        } finally {
+            panel.removeNotify()
+        }
     }
 }
