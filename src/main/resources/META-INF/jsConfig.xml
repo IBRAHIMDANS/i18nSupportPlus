@@ -61,6 +61,14 @@
         <localInspection
             language="JavaScript"
             groupName="i18n Support Plus"
+            key="inspection.namespace.not.loaded.display.name"
+            shortName="I18nNamespaceNotLoaded"
+            enabledByDefault="true"
+            level="WARNING"
+            implementationClass="com.ibrahimdans.i18n.extensions.lang.js.NamespaceNotLoadedInspection"/>
+        <localInspection
+            language="JavaScript"
+            groupName="i18n Support Plus"
             key="inspection.hardcoded.jsx.text.display.name"
             shortName="I18nHardcodedJsxText"
             enabledByDefault="false"

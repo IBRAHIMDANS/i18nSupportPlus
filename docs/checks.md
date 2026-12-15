@@ -6,7 +6,7 @@ The checks the IDE runs on translations and code, and how to run them in CI, wit
 
 ## Inspections
 
-The twenty-eight inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
+The twenty-nine inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
 
 | Inspection | Reports |
 |------------|---------|
@@ -20,6 +20,7 @@ The twenty-eight inspections, under *Settings | Editor | Inspections | i18n Supp
 | Translation key absent from the reference locale | A key of a locale that the reference locale's file does not hold — renamed in the reference only, or mistyped — plural forms compared as a group; quick fixes: remove it from the locale, or add it empty to the reference (off) |
 | Plural forms missing for the language of the locale | An i18next plural group lacking a category its language needs (`ru`: `item_few`, `item_many`); none is missing when the bare key `item` stands beside the group, i18next's fallback for any form |
 | vue-i18n plural with fewer branches than the language has forms | A vue-i18n plural `a \| b` with fewer branches than its locale's language has forms for an integer (`ru`: `one`, `few`, `many`); only in a vue-i18n module, or a project without modules depending on vue-i18n |
+| Translation namespace not loaded by the component | `t('admin:title')` in a component whose `useTranslation(...)` omits `admin`, where the i18next init loads on demand (`i18next-http-backend`, `resourcesToBackend`) and does not preload it in `ns`: the raw key shows; quick fix: add it to `useTranslation([...])`. Silent when the init bundles `resources` |
 | Translation variables not passed to the call | A call that does not pass a variable its message needs: `t('greeting')` for `Hello {{name}}` |
 | Placeholder consistency across locales | A `{name}` or `%s` placeholder present in one locale and not in another, or an unbalanced brace |
 | Markup consistency across locales | A translation whose tags differ from the reference's, which breaks react-i18next's `<Trans>`; tags may be reordered |
