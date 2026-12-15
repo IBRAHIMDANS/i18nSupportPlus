@@ -73,7 +73,9 @@ data class ConfigDiagnostic(
     val suggestion: String? = null,
     val origin: String? = null,
     /** The problem a [ConfigIssue.SEPARATOR_INVALID] reports, null for every other issue. */
-    val separator: SeparatorRules.Problem? = null
+    val separator: SeparatorRules.Problem? = null,
+    /** For [ConfigIssue.LOCALE_SPELLING_VARIANTS]: whether reaching [suggestion] merges files, not only renames them. */
+    val merge: Boolean = false
 )
 
 /**
@@ -81,15 +83,19 @@ data class ConfigDiagnostic(
  * default namespace checks: [byLocale], the namespaces each locale has a file for; [holdsDefaultByName],
  * whether a file named after its locale (`en.json`) holds the default namespace whatever it is called;
  * [code], what the i18next initialisation states; [readFromCode], whether the default namespace in use
- * was read from it, the setting being blank; [locales], the locale labels of the translation files.
- * Empty when unknown: nothing is then reported.
+ * was read from it, the setting being blank; [locales], the locale labels of the translation files;
+ * [localeRenames], for a locale spelled two ways that can safely be brought to one, its normalized form
+ * to the spelling it would get ([LocaleSpellingRename]); [localeMerges], those of them whose files are
+ * merged or moved rather than only renamed. Empty when unknown: nothing is then reported.
  */
 data class NamespaceFacts(
     val byLocale: Map<String, Set<String>> = emptyMap(),
     val locales: Set<String> = emptySet(),
     val holdsDefaultByName: Boolean = false,
     val code: CodeDefaults? = null,
-    val readFromCode: Boolean = false
+    val readFromCode: Boolean = false,
+    val localeRenames: Map<String, String> = emptyMap(),
+    val localeMerges: Set<String> = emptySet()
 )
 
 /**
@@ -123,7 +129,11 @@ object ConfigDiagnostics {
         }
         defaultNamespaceWithoutFile(config, facts)?.let(::add)
         LocaleSpellings.variants(facts.locales).forEach {
-            add(ConfigDiagnostic(ConfigIssue.LOCALE_SPELLING_VARIANTS, path = it.joinToString(", ")))
+            val locale = LocaleSpellings.normalize(it.first())
+            add(ConfigDiagnostic(
+                ConfigIssue.LOCALE_SPELLING_VARIANTS, path = it.joinToString(", "),
+                suggestion = facts.localeRenames[locale], merge = locale in facts.localeMerges
+            ))
         }
         // The empty key separator keeps its own issue: it is a choice some flat-key projects make,
         // and its banner says what the plugin does with it rather than refusing it.
@@ -229,9 +239,13 @@ fun namespaceFacts(project: Project, config: Config): NamespaceFacts {
             val code = CodeSettingsReader.codeDefaults(project, config)
             val settings = Settings.getInstance(project)
             val applied = settings.codeDefaults()?.takeIf { settings.defaultNs.isBlank() && it.defaultNs.isNotEmpty() }
+            val recognized = sources.filter { it.hasRecognizedLocale() }
+            val plans = LocaleSpellingRename.plans(recognized)
             NamespaceFacts(
                 byLocale = byLocale,
-                locales = sources.filter { it.hasRecognizedLocale() }.map { it.localeLabel() }.toSet(),
+                locales = recognized.map { it.localeLabel() }.toSet(),
+                localeRenames = plans.mapValues { it.value.target },
+                localeMerges = plans.filterValues { it.merges }.keys,
                 holdsDefaultByName = sources.any { it.namespace == null && it.isLocaleNamedFile() },
                 code = applied ?: code,
                 readFromCode = applied != null
@@ -250,6 +264,19 @@ fun useDefaultNamespace(project: Project, namespace: String) {
     val settings = Settings.getInstance(project)
     settings.setConfig(settings.config().copy(defaultNs = namespace))
     EditorRefresh.afterSettingsChange(project)
+}
+
+/**
+ * Renames the files or folders of the locale [target] is one spelling of to [target], when that is still
+ * safe — the files may have changed since the banner was built ([LocaleSpellingRename]).
+ */
+fun renameLocaleSpelling(project: Project, target: String) {
+    if (project.isDisposed || DumbService.isDumb(project)) return
+    val plan = ReadAction.compute<LocaleSpellingRename.Plan?, RuntimeException> {
+        val sources = project.service<LocalizationSourceService>().findAllSources(project).filter { it.hasRecognizedLocale() }
+        LocaleSpellingRename.plans(sources)[LocaleSpellings.normalize(target)]?.takeIf { it.target == target }
+    } ?: return
+    LocaleSpellingRename.apply(project, plan)
 }
 
 /**
@@ -273,10 +300,14 @@ class ConfigDiagnosticsPanel(
     private val onRemoveModule: ((String) -> Unit)? = null,
     private val onRunWizard: (() -> Unit)? = { SetupWizardDialog(project).show() },
     private val onUseDefaultNamespace: ((String) -> Unit)? = null,
+    private val onRenameLocale: ((String) -> Unit)? = { renameLocaleSpelling(project, it) },
     private val facts: (Config) -> NamespaceFacts = { namespaceFacts(project, it) }
 ) : JPanel() {
 
     private val probe = DirectoryProbe { path -> inspect(path) }
+
+    /** The config the banners were last built for, rebuilt after a rename changed the files. */
+    private var lastConfig: Config? = null
 
     init {
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -288,6 +319,7 @@ class ConfigDiagnosticsPanel(
      * Runs all diagnostic checks against [config] and rebuilds the banners.
      */
     fun refresh(config: Config) {
+        lastConfig = config
         removeAll()
 
         val diagnostics = ConfigDiagnostics.inspect(config, probe, facts(config))
@@ -339,8 +371,18 @@ class ConfigDiagnosticsPanel(
                 }
             }
 
-            ConfigIssue.DEFAULT_NS_EMPTY, ConfigIssue.KEY_SEPARATOR_EMPTY, ConfigIssue.SEPARATOR_INVALID, ConfigIssue.DEFAULT_NS_FROM_CODE,
-            ConfigIssue.LOCALE_SPELLING_VARIANTS -> Unit
+            ConfigIssue.LOCALE_SPELLING_VARIANTS -> {
+                val target = diagnostic.suggestion
+                if (target != null) onRenameLocale?.let { rename ->
+                    val label = if (diagnostic.merge) "settings.diagnostics.action.mergeLocale" else "settings.diagnostics.action.renameLocale"
+                    banner.addAction(PluginBundle.message(label, target), Runnable {
+                        rename(target)
+                        lastConfig?.let(::refresh)
+                    })
+                }
+            }
+
+            ConfigIssue.DEFAULT_NS_EMPTY, ConfigIssue.KEY_SEPARATOR_EMPTY, ConfigIssue.SEPARATOR_INVALID, ConfigIssue.DEFAULT_NS_FROM_CODE -> Unit
         }
         return banner
     }
