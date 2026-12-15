@@ -3,6 +3,9 @@
         <!-- Who signs a review when no name is configured: the repository's user.name / user.email. -->
         <projectService serviceInterface="com.ibrahimdans.i18n.plugin.review.VcsReviewerIdentity"
                         serviceImplementation="com.ibrahimdans.i18n.plugin.review.git.GitReviewerIdentity"/>
+        <!-- Stale translations: the reference value changed in a commit after the translation's last change. -->
+        <projectService serviceInterface="com.ibrahimdans.i18n.plugin.history.GitStaleTranslations"
+                        serviceImplementation="com.ibrahimdans.i18n.plugin.history.git.GitStaleTranslationService"/>
         <!-- Commit option: warn when the locales do not follow the reference keys this commit changes. -->
         <checkinHandlerFactory implementation="com.ibrahimdans.i18n.plugin.ide.diff.git.TranslationCheckinHandlerFactory"/>
     </extensions>

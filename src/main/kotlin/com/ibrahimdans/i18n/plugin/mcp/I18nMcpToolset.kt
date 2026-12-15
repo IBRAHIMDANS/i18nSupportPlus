@@ -57,17 +57,21 @@ class I18nMcpToolset : McpToolset {
     @McpTool(name = "i18n_stale_translations")
     @McpDescription(
         description = "Lists the stale translations of a locale, sorted by key: values still the ones reviewed while the " +
-            "reference text of their key changed since. Each item gives 'source', the reference text as it reads now, " +
-            "to translate again, and 'current', the value it would replace. Write the new values with " +
-            "i18n_write_translations. Refused in a module without reviews (see i18n_list_modules): staleness is read " +
-            "from the source each review recorded. Items with 'skipped' (an ICU form the plugin does not handle) cannot " +
-            "be written."
+            "reference text of their key changed since, and values whose reference text changed in a git commit made " +
+            "after the value was last changed. Each item gives 'source', the reference text as it reads now, " +
+            "to translate again, and 'current', the value it would replace; when git says it, 'previousSource' is the " +
+            "text the value was translated from and 'commit' the commit that changed it. Write the new values with " +
+            "i18n_write_translations. Refused when the module has no reviews (see i18n_list_modules) and git history " +
+            "shows nothing stale. Items with 'skipped' (an ICU form the plugin does not handle) cannot be written."
     )
     suspend fun i18n_stale_translations(
         @McpDescription(description = "Locale to check, as listed by i18n_list_modules, e.g. 'de'") locale: String,
         @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
         @McpDescription(description = "At most this many keys; 'total' tells how many are stale in all") limit: Int = 100,
-    ): String = call { tools, _ -> readAction { tools.stale(module, locale, limit) } }
+    ): String = call { tools, _ ->
+        val gitStale = tools.gitStaleFor(module)
+        readAction { tools.stale(module, locale, limit, gitStale) }
+    }
 
     @McpTool(name = "i18n_write_translations")
     @McpDescription(
@@ -87,7 +91,8 @@ class I18nMcpToolset : McpToolset {
         @McpDescription(description = "Key to translated text, keys as returned by i18n_missing_translations or i18n_stale_translations") values: Map<String, String>,
         @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
     ): String = call { tools, client ->
-        val plan = readAction { tools.planWrite(module, locale, values, client) }
+        val gitStale = tools.gitStaleFor(module)
+        val plan = readAction { tools.planWrite(module, locale, values, client, gitStale) }
         withContext(Dispatchers.EDT) { tools.applyWrite(plan) }
     }
 

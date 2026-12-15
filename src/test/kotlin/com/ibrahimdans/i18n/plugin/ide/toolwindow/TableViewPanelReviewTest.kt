@@ -105,7 +105,7 @@ class TableViewPanelReviewTest : PlatformBaseTest() {
         val (panel, table) = panel(root(enabled = true))
 
         assertEquals(4, table.columnCount, "reviews add no column")
-        assertEquals(StatusFilter.entries.toList(), panel.statusFilterEntries())
+        assertEquals(StatusFilter.entries - StatusFilter.STALE_IN_GIT, panel.statusFilterEntries())
 
         // Sorted by key: row 0 is menu.about (approved on "A propos", holds "À propos"), row 1 menu.home.
         val renderer = table.columnModel.getColumn(2).cellRenderer

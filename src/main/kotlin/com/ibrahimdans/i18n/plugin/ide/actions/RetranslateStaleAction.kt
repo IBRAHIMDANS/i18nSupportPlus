@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
@@ -19,9 +20,11 @@ import com.intellij.openapi.ui.Messages
  * reference locale, previewed next to the value they replace, then written and marked to review on
  * the new source in one command ([MachineFill.retranslate]).
  *
+ * The values git history says are stale — the reference text changed in a later commit than the value —
+ * are taken too, with no reviews needed ([TableReviews.gitStaleOf]).
+ *
  * The module and the locales are chosen as *Fill Missing Translations* chooses them. Only offered
- * where reviews are on somewhere in the project: without reviews, nothing records the source a value
- * was translated from, and nothing can be stale.
+ * where reviews are on somewhere in the project or where the Git plugin can read the history.
  */
 class RetranslateStaleAction : AnAction() {
 
@@ -29,7 +32,7 @@ class RetranslateStaleAction : AnAction() {
 
     override fun update(e: AnActionEvent) {
         val project = e.project
-        e.presentation.isEnabledAndVisible = project != null && reviewsOn(project)
+        e.presentation.isEnabledAndVisible = project != null && (reviewsOn(project) || GitStaleTranslations.of(project) != null)
     }
 
     override fun actionPerformed(e: AnActionEvent) {
@@ -41,7 +44,7 @@ class RetranslateStaleAction : AnAction() {
         }
         val scope = chooseModuleScope(project, title) ?: return
         val root = ReviewLocation.rootOf(project, scope.config)
-        if (root == null || !ReviewStore.getInstance(project).isEnabled(root)) {
+        if ((root == null || !ReviewStore.getInstance(project).isEnabled(root)) && GitStaleTranslations.of(project) == null) {
             Messages.showInfoMessage(project, PluginBundle.message("action.retranslate.noReviews"), title)
             return
         }

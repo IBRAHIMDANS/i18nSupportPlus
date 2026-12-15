@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.dialog.MachineTranslationPreviewDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
@@ -173,7 +174,8 @@ internal object MachineFill {
         val config = Settings.getInstance(project).config()
         // Read in the background, once for all the targets.
         val reviews by lazy {
-            TableViewModel().loadReviews(project, ReviewLocation.rootOf(project, module), (listOf(source) + targets).distinct(), config, module)
+            val gitStale = GitStaleKeys.staleByLocale(project, TranslationDataLoader.findSources(project, module))
+            TableViewModel().loadReviews(project, ReviewLocation.rootOf(project, module), (listOf(source) + targets).distinct(), config, module, gitStale)
         }
         return preview(project, module, source, targets, provider, Pass.RETRANSLATE, onWritten) { translations, target ->
             staleItemsOf(translations, reviews, target)
@@ -356,21 +358,23 @@ internal object MachineFill {
      * The stale translations of [target] in [translations] (`key -> locale -> value`), sorted: each
      * key whose [target] value is the one its review was decided on while its source — the key it is
      * translated from in [reviews]' reference locale, see [ReviewSources] — changed since
-     * ([ShownReview.SOURCE_CHANGED], as the table shows it). Each one is translated again from that
+     * ([ShownReview.SOURCE_CHANGED], as the table shows it) or, where git history says so, whose reference
+     * text changed in a later commit than the value's own ([TableReviews.gitStaleOf]). Each one is translated again from that
      * source, the value it replaces kept as [Item.current]; an ICU plural is rebuilt for [target], as
-     * *Fill* does ([itemOf]). None where reviews are off, nor in the reference locale itself.
+     * *Fill* does ([itemOf]). None where neither reviews nor git history say anything, nor in the reference locale itself.
      *
      * A plural form the source lacks (`item_few` against an English `item_one` / `item_other`) is
      * translated again from the source's `other`, and [needs review][Item.needsReview] as *Fill* has it.
      */
     fun staleItemsOf(translations: Map<String, Map<String, String>>, reviews: TableReviews, target: String): List<Item> {
         val reference = reviews.referenceLocale
-        if (!reviews.enabled || reference == null || reference == target) return emptyList()
+        if ((!reviews.enabled && !reviews.hasGitStale) || reference == null || reference == target) return emptyList()
         return translations.mapNotNull { (key, values) ->
             val current = values[target]?.takeIf { it.isNotEmpty() } ?: return@mapNotNull null
             val source = ReviewSources.sourceTextOf(key, reviews.pluralSeparator) { translations[it]?.get(reference) }
                 ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
-            if (reviews.shownOf(key, target, current, source) != ShownReview.SOURCE_CHANGED) return@mapNotNull null
+            val reviewStale = reviews.shownOf(key, target, current, source) == ShownReview.SOURCE_CHANGED
+            if (!reviewStale && reviews.gitStaleOf(key, target, current) == null) return@mapNotNull null
             itemOf(key, source, target, current, needsReview = values[reference].isNullOrEmpty())
         }.sortedBy { it.key }
     }

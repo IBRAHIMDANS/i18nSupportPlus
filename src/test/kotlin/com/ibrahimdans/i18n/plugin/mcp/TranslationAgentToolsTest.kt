@@ -1,6 +1,8 @@
 package com.ibrahimdans.i18n.plugin.mcp
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.history.Freshness
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
@@ -300,6 +302,28 @@ class TranslationAgentToolsTest : PlatformBaseTest() {
 
         Assertions.assertEquals(TranslationAgentTools.REVIEWS_OFF, refused.message)
     }
+
+    /** `title` of `de` stale per git: its source read `Title` when it was written, and `Title!` now. */
+    private val gitTitle = mapOf(
+        "de" to mapOf("common:title" to KeyFreshness(Freshness.STALE, "abc1234", "Title", "Title!", "Titel"))
+    )
+
+    @Test
+    fun `git history alone lists a stale translation, with the source it was written from and the commit`() = myFixture.runWithConfig(config) {
+        val de = seed()
+        edit(myFixture.findFileInTempDir("locales/en/common.json").let { myFixture.psiManager.findFile(it)!! }, "\"Title\"" to "\"Title!\"")
+        val noReviews = myFixture.tempDirFixture.findOrCreateDir("app")
+
+        val page = tools(noReviews).stale(null, "de", 100, gitTitle)
+
+        Assertions.assertEquals(listOf(TranslationAgentTools.Stale("common:title", "Title!", "Titel", null, "Title", "abc1234")), page.items)
+
+        val result = applyWrite(readOffEdt { tools(noReviews).planWrite(null, "de", mapOf("common:title" to "Titel!"), "codex", gitTitle) })
+        Assertions.assertEquals(listOf("common:title"), result.written, result.rejected.toString())
+        Assertions.assertTrue("\"Titel!\"" in text(de), text(de))
+    }
+
+    private fun applyWrite(plan: TranslationAgentTools.WritePlan) = tools().applyWrite(plan)
 
     @Test
     fun `a value stale when written is replaced and marked to review on the new source, a filled one is not`() = myFixture.runWithConfig(config) {

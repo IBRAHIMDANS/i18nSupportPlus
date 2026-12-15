@@ -1,5 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.plugin.history.Freshness
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.review.Review
 import com.ibrahimdans.i18n.plugin.review.ReviewHash
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
@@ -108,7 +110,7 @@ class TableViewModelReviewTest {
 
     @Test
     fun `with reviews the combo adds the three review filters at the end`() {
-        assertEquals(StatusFilter.entries.toList(), viewModel.statusFilters(reviews))
+        assertEquals(StatusFilter.entries - StatusFilter.STALE_IN_GIT, viewModel.statusFilters(reviews))
         assertEquals(
             listOf(StatusFilter.TO_REVIEW, StatusFilter.SOURCE_CHANGED, StatusFilter.CHANGES_REQUESTED),
             StatusFilter.entries.filter { it.readsReviews }
@@ -297,5 +299,27 @@ class TableViewModelReviewTest {
         assertFalse(StatusFilter.SOURCE_CHANGED in viewModel.statusFilters(TableReviews.OFF))
         assertEquals(ShownReview.NONE, TableReviews.OFF.shownOf(homeRow, "fr"))
         assertNull(TableReviews.OFF.sourceOf("menu.home", "Home page"))
+    }
+
+    @Test
+    fun `git stale cells are a filter of their own, offered only when history found some`() {
+        val stale = KeyFreshness(Freshness.STALE, "abc", "Home", "Home page", "Accueil")
+        val withGit = TableReviews(emptyMap(), "", enabled = false, gitStale = mapOf("fr" to mapOf("menu.home" to stale)))
+
+        assertFalse(StatusFilter.STALE_IN_GIT in viewModel.statusFilters(TableReviews.OFF))
+        assertFalse(StatusFilter.STALE_IN_GIT in viewModel.statusFilters(reviews))
+        assertTrue(StatusFilter.STALE_IN_GIT in viewModel.statusFilters(withGit))
+        assertFalse(StatusFilter.TO_REVIEW in viewModel.statusFilters(withGit), "no reviews, no review filter")
+        assertEquals(listOf("menu.home"), viewModel.filterByStatus(StatusFilter.STALE_IN_GIT, rows, listOf("fr", "de"), withGit).map { it.key })
+        assertTrue(viewModel.filterByStatus(StatusFilter.STALE_IN_GIT, rows, listOf("de"), withGit).isEmpty())
+    }
+
+    @Test
+    fun `a value edited since the history was read is not stale any more`() {
+        val stale = KeyFreshness(Freshness.STALE, "abc", "Home", "Home page", "Accueil")
+        val withGit = TableReviews(emptyMap(), "", enabled = false, gitStale = mapOf("fr" to mapOf("menu.home" to stale)))
+        val edited = rows.map { if (it.key == "menu.home") it.copy(values = it.values + ("fr" to "Page d'accueil")) else it }
+
+        assertTrue(viewModel.filterByStatus(StatusFilter.STALE_IN_GIT, edited, listOf("fr"), withGit).isEmpty())
     }
 }

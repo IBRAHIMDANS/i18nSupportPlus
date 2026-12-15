@@ -1,5 +1,7 @@
 package com.ibrahimdans.i18n.plugin.mcp
 
+import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -17,6 +19,9 @@ import com.ibrahimdans.i18n.plugin.utils.IcuPluralRewriter
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
+
+/** What git history says is stale, `locale -> key as the table spells it -> state`; see [TranslationAgentTools.gitStaleFor]. */
+typealias GitStale = Map<String, Map<String, KeyFreshness>>
 
 /**
  * What an AI agent may do with a project's translations, apart from the protocol it is asked through:
@@ -62,7 +67,13 @@ class TranslationAgentTools(private val project: Project) {
         val examples: Map<String, String>? = null,
     )
 
-    data class Stale(val key: String, val source: String, val current: String, val skipped: String?)
+    data class Stale(
+        val key: String, val source: String, val current: String, val skipped: String?,
+        /** The reference text the value was translated from, when git history says it: the one before [commit]'s change. */
+        val previousSource: String? = null,
+        /** The commit that changed the reference text after the value was last changed, when git history says it. */
+        val commit: String? = null,
+    )
 
     data class StalePage(val module: String, val sourceLocale: String, val locale: String, val total: Int, val items: List<Stale>)
 
@@ -102,16 +113,21 @@ class TranslationAgentTools(private val project: Project) {
 
     /**
      * The first [limit] translations of [locale] in [moduleName] that are stale — still the value
-     * reviewed while the key's text in the reference locale changed since —, with that text as it
-     * reads now and the value it would replace. Refused where the module keeps no reviews: the
-     * source a translation was reviewed on is what tells it stale.
+     * reviewed while the key's text in the reference locale changed since — or, per [gitStale] (see
+     * [gitStaleFor]), older than a git commit that changed that text —, with the text as it reads now
+     * and the value it would replace. Refused where the module keeps no reviews and git history found
+     * nothing: the source a translation was reviewed on, or the commit that changed it, tells it stale.
      */
-    fun stale(moduleName: String?, locale: String, limit: Int): StalePage {
+    fun stale(moduleName: String?, locale: String, limit: Int, gitStale: GitStale = emptyMap()): StalePage {
         val (name, module) = scopes.named(moduleName)
         val (source, translations, _) = snapshot(module, locale)
-        val root = reviewsOn(module) ?: throw Refused(REVIEWS_OFF)
-        val items = staleOf(root, module, source, locale, translations)
-        val page = items.take(limit.coerceAtLeast(1)).map { Stale(it.key, it.sent, it.current.orEmpty(), it.skipped) }
+        val root = reviewsOn(module)
+        if (root == null && gitStale.isEmpty()) throw Refused(REVIEWS_OFF)
+        val items = staleOf(root, module, source, locale, translations, gitStale)
+        val page = items.take(limit.coerceAtLeast(1)).map {
+            val git = gitStale[locale]?.get(it.key)
+            Stale(it.key, it.sent, it.current.orEmpty(), it.skipped, git?.oldSource, git?.commit)
+        }
         return StalePage(name, source, locale, items.size, page)
     }
 
@@ -122,12 +138,12 @@ class TranslationAgentTools(private val project: Project) {
      * when the module keeps reviews, with the source text the agent was given — none for a plural
      * form read from `other`. Needs a read action, off the EDT: [applyWrite] writes it.
      */
-    internal fun planWrite(moduleName: String?, locale: String, values: Map<String, String>, client: String): WritePlan {
+    internal fun planWrite(moduleName: String?, locale: String, values: Map<String, String>, client: String, gitStale: GitStale = emptyMap()): WritePlan {
         val (_, module) = scopes.named(moduleName)
         val (source, translations, items) = snapshot(module, locale)
         val root = reviewsOn(module)
         val missing = items.associateBy { it.key }
-        val stale = root?.let { staleOf(it, module, source, locale, translations) }.orEmpty().associateBy { it.key }
+        val stale = staleOf(root, module, source, locale, translations, gitStale).associateBy { it.key }
         val rejected = sortedMapOf<String, String>()
         val accepted = sortedMapOf<String, String>()
         for ((key, text) in values) {
@@ -207,12 +223,25 @@ class TranslationAgentTools(private val project: Project) {
         return mismatches.takeIf { it.isNotEmpty() }?.let { "$ICU_BRANCHES ${it.joinToString("; ")}. Source: ${item.sent}" }
     }
 
-    /** The stale translations of [locale] read from the reviews under [root], as *Retranslate Stale Translations* finds them. */
+    /**
+     * The stale translations of [locale] read from the reviews under [root] — none when null — and from
+     * [gitStale], as *Retranslate Stale Translations* finds them.
+     */
     private fun staleOf(
-        root: VirtualFile, module: ModuleConfig?, source: String, locale: String, translations: Map<String, Map<String, String>>,
+        root: VirtualFile?, module: ModuleConfig?, source: String, locale: String, translations: Map<String, Map<String, String>>, gitStale: GitStale,
     ): List<MachineFill.Item> {
-        val reviews = TableViewModel().loadReviews(project, root, listOf(source, locale), Settings.getInstance(project).config(), module)
+        val reviews = TableViewModel().loadReviews(project, root, listOf(source, locale), Settings.getInstance(project).config(), module, gitStale)
         return MachineFill.staleItemsOf(translations, reviews, locale)
+    }
+
+    /**
+     * What git history says is stale in [moduleName], `locale -> key -> state`, to hand to [stale] and
+     * [planWrite]. Empty without the Git plugin or a repository. Runs `git` the first time: off the EDT
+     * and outside a read action.
+     */
+    fun gitStaleFor(moduleName: String?): GitStale {
+        val (_, module) = scopes.named(moduleName)
+        return GitStaleKeys.staleByLocale(project, TranslationDataLoader.findSources(project, module))
     }
 
     /** [module]'s source locale and translations (`key -> locale -> value`), and what [locale] lacks, sorted by key. */
@@ -241,8 +270,9 @@ class TranslationAgentTools(private val project: Project) {
         const val EMPTY = "Empty value"
         const val ALREADY_FILLED = "Already filled and not stale: only a stale value is replaced"
         const val CHANGED = "Changed since it was read: left as it is, list it again"
-        const val REVIEWS_OFF = "Reviews are off in this module: a translation is stale against the source it was reviewed on, " +
-            "and only a module with a .i18n-reviews folder keeps one. Turn reviews on in the IDE to find stale translations"
+        const val REVIEWS_OFF = "Nothing to tell stale translations by: reviews are off in this module (a translation is stale " +
+            "against the source it was reviewed on, and only a module with a .i18n-reviews folder keeps one) and no git history " +
+            "shows a reference text changed after its translation. Turn reviews on in the IDE, or commit in a git repository"
         const val NOT_MISSING = "Not a missing key of this locale"
         const val ICU = "ICU plural nested more than one level deep, without an 'other' branch, or in a plural group: " +
             "not filled by the plugin, edit it in the file"
