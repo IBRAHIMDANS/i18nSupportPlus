@@ -69,6 +69,14 @@
         <localInspection
             language="JavaScript"
             groupName="i18n Support Plus"
+            key="inspection.trans.tag.indices.display.name"
+            shortName="I18nTransTagIndices"
+            enabledByDefault="true"
+            level="WARNING"
+            implementationClass="com.ibrahimdans.i18n.extensions.lang.js.TransTagIndicesInspection"/>
+        <localInspection
+            language="JavaScript"
+            groupName="i18n Support Plus"
             key="inspection.hardcoded.jsx.text.display.name"
             shortName="I18nHardcodedJsxText"
             enabledByDefault="false"

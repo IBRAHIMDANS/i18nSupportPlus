@@ -6,7 +6,7 @@ The checks the IDE runs on translations and code, and how to run them in CI, wit
 
 ## Inspections
 
-The twenty-nine inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
+The thirty inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
 
 | Inspection | Reports |
 |------------|---------|
@@ -22,6 +22,7 @@ The twenty-nine inspections, under *Settings | Editor | Inspections | i18n Suppo
 | vue-i18n plural with fewer branches than the language has forms | A vue-i18n plural `a \| b` with fewer branches than its locale's language has forms for an integer (`ru`: `one`, `few`, `many`); only in a vue-i18n module, or a project without modules depending on vue-i18n |
 | Translation namespace not loaded by the component | `t('admin:title')` in a component whose `useTranslation(...)` omits `admin`, where the i18next init loads on demand (`i18next-http-backend`, `resourcesToBackend`) and does not preload it in `ns`: the raw key shows; quick fix: add it to `useTranslation([...])`. Silent when the init bundles `resources` |
 | Translation variables not passed to the call | A call that does not pass a variable its message needs: `t('greeting')` for `Hello {{name}}` |
+| Translation tags not matching a `<Trans>` | A tag of the value, `<3>…</3>` or `<bold>…</bold>`, that the react-i18next `<Trans>` has no child or `components` entry for, and a `components` entry the value never uses |
 | Placeholder consistency across locales | A `{name}` or `%s` placeholder present in one locale and not in another, or an unbalanced brace |
 | Markup consistency across locales | A translation whose tags differ from the reference's, which breaks react-i18next's `<Trans>`; tags may be reordered |
 | ICU message format validation | Unbalanced braces, a `plural` block without `one`/`other`, … |
