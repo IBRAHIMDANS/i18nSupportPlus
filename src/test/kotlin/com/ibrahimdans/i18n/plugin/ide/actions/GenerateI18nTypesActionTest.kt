@@ -228,3 +228,82 @@ class I18nTypesRegenerationTest : PlatformBaseTest() {
         assertTrue(I18nTypesSettings.getInstance(project).autoRegenerate)
     }
 }
+
+/** Which saved, deleted or renamed files make [I18nTypesRegenerationListener] read the reference again. */
+class I18nTypesRegenerationListenerTest : PlatformBaseTest() {
+
+    private val en = """{"actions": {"save": "Save"}}"""
+    private val target get() = Target(null, project.basePath!!)
+
+    private fun relevant(changes: I18nTypesRegenerationListener.Companion.Changes): List<String> {
+        var result: List<String> = emptyList()
+        myFixture.runWithConfig(Config()) {
+            read { result = I18nTypesRegenerationListener.relevantPaths(project, listOf(target), changes) }
+        }
+        return result
+    }
+
+    @Test
+    fun `a saved package json is not a reason to read the reference`() {
+        addFileToProject("locales/en/common.json", en)
+        val packageJson = "${project.basePath}/package.json"
+
+        assertTrue(relevant(I18nTypesRegenerationListener.Companion.Changes(listOf(packageJson), emptyList())).isEmpty())
+    }
+
+    @Test
+    fun `a saved file of another locale is not a reason either`() {
+        addFileToProject("locales/en/common.json", en)
+        addFileToProject("locales/fr/common.json", en)
+
+        val changes = I18nTypesRegenerationListener.Companion.Changes(listOf("${project.basePath}/locales/fr/common.json"), emptyList())
+        assertTrue(relevant(changes).isEmpty())
+    }
+
+    @Test
+    fun `a saved reference file is kept`() {
+        // The fixture's files live in a memory VFS: its path, not the base path, is the file's.
+        val path = addFileToProject("locales/en/common.json", en).virtualFile.path
+
+        assertEquals(listOf(path), relevant(I18nTypesRegenerationListener.Companion.Changes(listOf(path), emptyList())))
+    }
+
+    @Test
+    fun `a deleted or renamed file is kept, as it is no source any more`() {
+        addFileToProject("locales/en/common.json", en)
+        val old = "${project.basePath}/locales/en/old.json"
+
+        assertEquals(listOf(old), relevant(I18nTypesRegenerationListener.Companion.Changes(emptyList(), listOf(old))))
+    }
+
+    @Test
+    fun `a renamed reference file regenerates the declaration`() {
+        val file = addFileToProject("locales/en/common.json", en).virtualFile
+        // The memory VFS path differs from the base path the target's root is made of: the old one is built on it.
+        val oldPath = "${project.basePath}/locales/en/common.json"
+        val generated = GenerateI18nTypesAction.targetFileOf(target)
+        var declarations: List<Pair<String, String>> = emptyList()
+        myFixture.runWithConfig(Config()) {
+            read {
+                val text = (GenerateI18nTypesAction.readReference(project, target) as Reading.Declaration).text
+                WriteAction.runAndWait<Throwable> {
+                    val directory = VfsUtil.createDirectoryIfMissing(generated.substringBeforeLast('/'))!!
+                    VfsUtil.saveText(directory.createChildData(this, GenerateI18nTypesAction.FILE_NAME), text)
+                }
+            }
+        }
+        try {
+            WriteAction.runAndWait<Throwable> { file.rename(this, "shared.json") }
+            val changes = I18nTypesRegenerationListener.Companion.Changes(listOf(file.path), listOf(oldPath))
+            myFixture.runWithConfig(Config()) {
+                read {
+                    val paths = I18nTypesRegenerationListener.relevantPaths(project, listOf(target), changes)
+                    declarations = GenerateI18nTypesAction.outdatedDeclarations(project, listOf(target), paths)
+                }
+            }
+            assertEquals(listOf(generated), declarations.map { it.first })
+        } finally {
+            LocalFileSystem.getInstance().findFileByPath(generated)?.let { f -> WriteAction.runAndWait<Throwable> { f.delete(this) } }
+        }
+    }
+}
