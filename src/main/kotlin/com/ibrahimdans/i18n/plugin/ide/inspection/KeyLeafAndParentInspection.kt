@@ -72,7 +72,12 @@ class KeyLeafAndParentInspection : LocalInspectionTool() {
             val key = LeafAndParentCheck.split(spellings.first(), separator).joinToString(".")
             val written = spellings.joinToString(", ") { it.joinToString(" → ") }
             val message = PluginBundle.message("inspection.keyLeafAndParent.twice.message", key, written)
-            for (path in spellings) byPath.getValue(path).forEach { holder.registerProblem(it.keyElement, message) }
+            // The nested spelling is the one read: the shallower ones are the ones to remove.
+            val kept = spellings.maxBy { it.size }
+            for (path in spellings) {
+                val fixes = if (path == kept) emptyArray() else arrayOf(RemoveKeyQuickFix("inspection.keyLeafAndParent.twice.fix"))
+                byPath.getValue(path).forEach { holder.registerProblem(it.keyElement, message, *fixes) }
+            }
         }
     }
 

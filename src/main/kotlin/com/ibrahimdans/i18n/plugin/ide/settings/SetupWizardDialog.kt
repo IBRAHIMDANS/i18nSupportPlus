@@ -604,23 +604,7 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
      * its catalogues' folder; the module's default folder otherwise ([VueI18nConfig.layerTranslationsRoot]).
      */
     private fun readNuxtLayers(base: File) {
-        val auto = File(base, VueI18nConfig.AUTO_LAYERS_DIR).listFiles { file -> file.isDirectory }.orEmpty()
-            .map { "${VueI18nConfig.AUTO_LAYERS_DIR}/${it.name}" }.sorted()
-        nuxtLayers = runReadAction {
-            // Each layer's configuration is read once: for the layers it extends, then for its catalogues.
-            val configs = mutableMapOf<String, Pair<String, VueI18nConfig?>?>()
-            fun configOf(folder: String) = configs.getOrPut(folder) {
-                VueI18nConfig.NUXT_FILE_NAMES.map { "$folder/$it" }.firstOrNull { File(base, it).isFile }?.let { name ->
-                    name to LocalFileSystem.getInstance().findFileByIoFile(File(base, name))?.let { readVueFile(base, name, it) }
-                }
-            }
-            val folders = VueI18nConfig.layerFolders(vueConfig?.layers.orEmpty() + auto) { configOf(it)?.second?.layers.orEmpty() }
-            folders.mapNotNull { folder ->
-                val (configName, stated) = configOf(folder) ?: (null to null)
-                VueI18nConfig.layerTranslationsRoot(folder, stated) { File(base, it).isDirectory }
-                    ?.let { WizardPlan.Layer(it, configName ?: folder) }
-            }
-        }
+        nuxtLayers = NuxtLayers.of(project, base, vueConfig)
     }
 
     /**

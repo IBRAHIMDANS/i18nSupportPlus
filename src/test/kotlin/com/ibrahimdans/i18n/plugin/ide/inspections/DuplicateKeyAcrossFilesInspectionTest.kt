@@ -114,4 +114,24 @@ class DuplicateKeyAcrossFilesInspectionTest : PlatformBaseTest() {
             assertTrue(warnings.isEmpty(), "$warnings")
         }
     }
+
+    @Test
+    fun theFixRemovesTheKeyFromThisFileOnly() {
+        val own = """{"title": "From A", "save": "Save"}"""
+        val other = """{"title": "From B", "cancel": "Cancel"}"""
+        warnings("src/a/locales/en.json", "src/a/locales/en.json" to own, "src/b/locales/en.json" to other)
+        myFixture.editor.caretModel.moveToOffset(own.indexOf("title") + 1)
+        myFixture.launchAction(myFixture.findSingleIntention("Remove this key from this file"))
+        assertEquals("""{"save": "Save"}""", myFixture.file.text.replace(Regex("\\{\\s+"), "{"))
+        assertEquals(other, myFixture.findFileInTempDir("src/b/locales/en.json").let { String(it.contentsToByteArray()) })
+    }
+
+    @Test
+    fun theFixRemovesAKeyOfAYamlFile() {
+        val own = "title: From A\nsave: Save\n"
+        warnings("src/a/locales/en.yaml", "src/a/locales/en.yaml" to own, "src/b/locales/en.json" to """{"title": "From B"}""")
+        myFixture.editor.caretModel.moveToOffset(own.indexOf("title") + 1)
+        myFixture.launchAction(myFixture.findSingleIntention("Remove this key from this file"))
+        assertEquals("save: Save\n", myFixture.file.text)
+    }
 }

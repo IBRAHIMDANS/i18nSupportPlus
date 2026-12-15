@@ -4,6 +4,9 @@
 
 ### Features
 
+- [Inspections] **A key written nested and flat can be cleaned in one click**: on `{"a": {"b": "x"}, "a.b": "y"}`, a quick fix removes the flat spelling and keeps the one that is read, in JSON and YAML.
+- [Inspections] **A key defined in two files can be removed from one**: a quick fix on the duplicate-key warning removes the key from the file you are in and leaves the other untouched, in JSON and YAML.
+- [Settings] **Nuxt layers with translations are offered to projects already set up**: when a layer holds translation files no module covers, a notification offers to add them as modules, as the setup wizard does.
 - [Inspections] **A namespace the component never loads is reported**: with on-demand loading (`i18next-http-backend`, `resourcesToBackend`), `t('admin:title')` in a component whose `useTranslation('common')` does not name `admin` shows the raw key. The warning offers to add it (`useTranslation(['common', 'admin'])`), and stays silent when the init preloads the namespace or bundles its translations.
 - [Types] **A generated `i18next.d.ts` follows your keys**: saving the reference locale's translation files rewrites the file in the background, only when its content changes, so `tsc` no longer rejects a key you just added. Nothing happens without a generated file, and *Regenerate i18next Types on Save* in the i18n menu switches it off.
 - [Inspections] **A translation's tags are checked against the `<Trans>` showing it**: `<3>…</3>` in a value with no matching child, a tag missing from `components`, or a `components` entry the value never uses is reported, so a lost link or emphasis does not go unnoticed.
@@ -15,6 +18,7 @@
 
 ### Fixes
 
+- [Edit] **Deleting a key no longer leaves a blank line or an empty object behind**, from a quick fix, the tool window or a move.
 - [Inspections] **A react-i18next `<Trans i18nKey>` is no longer read as a Lingui message**: its content no longer gives an "Unresolved key" error.
 - [Types] **`i18next.d.ts` follows only the reference locale**: saving a `package.json` or another locale no longer rereads it, and deleting or renaming a reference file rewrites the declaration.
 - [Inspections] **A namespace loaded elsewhere is no longer reported**: `i18n.loadNamespaces('admin')`, `withTranslation('admin')` and `<Translation ns="admin">` now count as loading it.

@@ -19,6 +19,7 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.psi.PsiElement
 import org.jetbrains.yaml.psi.YAMLFile
 import org.jetbrains.yaml.psi.YAMLMapping
+import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -27,8 +28,8 @@ import org.junit.jupiter.api.Test
  * today and the text edits of the editor on the same file, and compares the results. The
  * fixtures are those of `JsonInsertionLayoutTest`, `SortI18nKeysActionTest` and `GeneratedIndentTest`.
  *
- * A deletion is compared by content: the PSI leaves the whitespace around a deleted property, the
- * editor takes it with the property.
+ * A YAML deletion is compared as text. A JSON one by content: on a one-line object the platform
+ * reformats around a PSI deletion by the JSON code style, which the editor leaves alone.
  */
 class TranslationEditorParityTest : PlatformBaseTest() {
 
@@ -196,7 +197,7 @@ class TranslationEditorParityTest : PlatformBaseTest() {
                 deletePropertyAndSeparator(mapping.getKeyValueByKey(path.last())!!)
             }
             val actual = core(text, YamlTranslationEditor().delete(text, path))
-            assertEquals(leaves(YamlTranslationTree.parse(expected)!!), leaves(YamlTranslationTree.parse(actual)!!), key)
+            Assertions.assertEquals(expected, actual, key)
         }
     }
 
