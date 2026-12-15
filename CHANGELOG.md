@@ -18,6 +18,7 @@
 
 ### Fixes
 
+- [Edit] **Deleting a key no longer leaves a blank line or an empty object behind**, from a quick fix, the tool window or a move.
 - [Search] **Opening a translation from Search Everywhere no longer throws an error** when the key's parent is a plain text in the locale's JSON file (`"a": "text"` while the key is `a.b`): the file opens on that value.
 
 ## 1.23.0 - 2026-12-02

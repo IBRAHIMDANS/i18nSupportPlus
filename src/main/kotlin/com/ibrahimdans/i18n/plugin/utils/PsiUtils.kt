@@ -49,7 +49,9 @@ fun PsiElement.ancestors(withSelf: Boolean): Sequence<PsiElement> {
 /**
  * Deletes a translation property together with its separating comma —
  * plain JsonProperty.delete() leaves `{,"b":…}` / `{…,}` behind, corrupting
- * the file. YAML entries have no separator and are deleted as-is.
+ * the file. YAML entries have no separator.
+ * The blank text before the property goes with it (after it, for the first of its object), so no
+ * empty or wrongly indented line is left; an object left empty takes its own key with it.
  * A key of a Flutter ARB catalogue takes its `@key` block with it.
  * Must be called inside a write action.
  */
@@ -68,7 +70,15 @@ private fun deleteWithSeparator(property: PsiElement) {
         }
         parseWhileAttached(property)
     }
-    property.delete()
+    val parent = property.parent
+    val before = generateSequence(property.prevSibling) { it.prevSibling }.takeWhile { it.text.isBlank() }.lastOrNull()
+    val after = if (before != null) null else generateSequence(property.nextSibling) { it.nextSibling }.takeWhile { it.text.isBlank() }.lastOrNull()
+    parent.deleteChildRange(before ?: property, after ?: property)
+    // `{"a": {"b": 1}}` without `b` is `{}`, not `{"a": {}}`: the key held nothing else.
+    val owner = parent.parent
+    if (owner != null && owner.javaClass == property.javaClass && parent.children.none { it.javaClass == property.javaClass }) {
+        deletePropertyAndSeparator(owner)
+    }
 }
 
 /**
