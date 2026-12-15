@@ -17,8 +17,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * [GitStaleTranslations] on the repository of the project. A question the loader has no result
- * for starts one background, cancellable computation (one per file pair at a time) and restarts the
- * highlighting when it ends; a project without git, or a file outside a repository, never asks.
+ * for starts one background, cancellable computation (one per file pair at a time); when it ends,
+ * the highlighting restarts and [GitStaleTranslations.READ] tells the table; a project without git, or a file outside a repository, never asks.
  */
 class GitStaleTranslationService(private val project: Project) : GitStaleTranslations {
 
@@ -45,6 +45,7 @@ class GitStaleTranslationService(private val project: Project) : GitStaleTransla
                     coroutineToIndicator { loader.freshness(files.root, files.reference, files.translation) }
                 }
                 DaemonCodeAnalyzer.getInstance(project).restart()
+                project.messageBus.syncPublisher(GitStaleTranslations.READ).historyRead()
             } finally {
                 running.remove(translation.path to reference.path)
             }

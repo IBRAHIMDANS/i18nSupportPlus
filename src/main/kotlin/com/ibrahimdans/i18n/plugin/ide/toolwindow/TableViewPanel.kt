@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
+import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.LocalizationSource
@@ -55,7 +56,9 @@ import javax.swing.table.TableRowSorter
  * Where the module has a `.i18n-reviews/` folder, each locale cell carries its review — icon and
  * tooltip, see [ReviewBadge] — read against the source text the key holds now in the reference
  * locale, taken from the row even when its column is hidden. The reviews are read again on
- * [ReviewStore.CHANGED]. Without the folder the table is the one it always was.
+ * [ReviewStore.CHANGED]. Without the folder the table is the one it always was. Git history is
+ * never waited for: the load takes what is known, and loads again when a background read ends
+ * ([GitStaleTranslations.READ]), so that a translation found stale there shows by itself.
  *
  * When [moduleConfig] is non-null, only translations from that module are shown.
  */
@@ -140,7 +143,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     @Volatile
     private var gitStaleCells: Map<String, Map<String, KeyFreshness>> = emptyMap()
 
-    /** Listens to [ReviewStore.CHANGED] while the panel is on screen, see [addNotify]. */
+    /** Listens to [ReviewStore.CHANGED] and [GitStaleTranslations.READ] while the panel is on screen, see [addNotify]. */
     private var reviewConnection: MessageBusConnection? = null
 
     /**
@@ -313,7 +316,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val namespaces = viewModel.namespaceFilters(rows)
         val root = resolveReviewRoot()
         val loadedSources = TranslationDataLoader.findSources(project, moduleConfig)
-        val gitStale = GitStaleKeys.staleByLocale(project, loadedSources)
+        val gitStale = GitStaleKeys.cachedStaleByLocale(project, loadedSources)
         gitStaleCells = gitStale
         val loadedReviews = viewModel.loadReviews(project, root, discovered, config, moduleConfig, gitStale) { rowsByKey[it] }
 
@@ -444,6 +447,11 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
             connection.subscribe(ReviewStore.CHANGED, ReviewStore.Listener {
                 // Published from inside the writer's write action: read once it is over.
                 ApplicationManager.getApplication().invokeLater({ reloadReviews() }, project.disposed)
+            })
+            // The load reads only what is known and starts a read for the rest; the reload after it
+            // finds the result in the cache and starts nothing, so the events stop there.
+            connection.subscribe(GitStaleTranslations.READ, GitStaleTranslations.Listener {
+                ApplicationManager.getApplication().invokeLater({ refresh() }, project.disposed)
             })
         }
     }

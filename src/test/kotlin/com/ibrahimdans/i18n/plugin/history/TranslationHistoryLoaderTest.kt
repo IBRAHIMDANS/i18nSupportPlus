@@ -130,4 +130,13 @@ class TranslationHistoryLoaderTest {
 
         assertEquals(emptyMap<List<String>, KeyFreshness>(), TranslationHistoryLoader(ProcessReader()).freshness(repo, "locales/en.properties", "locales/fr.properties"))
     }
+
+    @Test
+    fun `without a HEAD the cached answer is empty, so no read is asked for again and again`() {
+        val noHead = object : GitHistoryReader by ProcessReader() {
+            override fun head(root: Path): String? = null
+        }
+
+        assertEquals(emptyMap<List<String>, KeyFreshness>(), TranslationHistoryLoader(noHead).cached(repo, "locales/en.json", "locales/fr.json"))
+    }
 }
