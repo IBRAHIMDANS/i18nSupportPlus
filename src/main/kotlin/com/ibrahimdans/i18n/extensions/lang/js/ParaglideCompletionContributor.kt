@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
 import com.ibrahimdans.i18n.plugin.utils.displayValue
@@ -61,7 +62,7 @@ class ParaglideCompletionContributor : CompletionContributor() {
         sources.forEach { source ->
             val tree = source.tree ?: return@forEach
             leaves(tree, "").forEach { (key, value) ->
-                if (source.localeLabel() == previewLocale) messages[key] = value
+                if (LocaleSpellings.same(source.localeLabel(), previewLocale)) messages[key] = value
                 else messages.putIfAbsent(key, null)
             }
         }

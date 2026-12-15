@@ -192,4 +192,16 @@ class I18nInlayHintsProviderTest : PlatformBaseTest() {
         val hint = collectHints().single()
         assertTrue(hint.contains("Bonjour"), "The preview locale must be shown: $hint")
     }
+
+    /** `zh_CN` beside `zh-CN` is one locale: a key only the other spelling holds is still shown. */
+    @Test
+    fun testAKeyHeldByAnotherSpellingOfThePreviewLocaleIsShown() = myFixture.runWithConfig(Config(foldingPreferredLanguage = "en", previewLocale = "zh-CN")) {
+        val tg = JsonTranslationGenerator()
+        addFileToProject("en/prev.${tg.ext()}", tg.generateContent("root", "first", "second", "Hello"))
+        addFileToProject("zh-CN/prev.${tg.ext()}", tg.generateContent("root", "other", "key", "其他"))
+        addFileToProject("zh_CN/prev.${tg.ext()}", tg.generateContent("root", "first", "second", "你好"))
+        myFixture.configureByText("content_prev.js", JsCodeGenerator().generate("\"prev:root.first.second\"", 0))
+        val hint = collectHints().single()
+        assertTrue(hint.contains("你好"), "The value of the other spelling must be shown: $hint")
+    }
 }

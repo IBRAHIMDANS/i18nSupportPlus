@@ -12,8 +12,8 @@ object LocaleSpellings {
     /** The form two spellings of one locale share: trimmed, lower case, `_` read as `-` (`zh_CN` → `zh-cn`). */
     fun normalize(locale: String): String = locale.trim().lowercase().replace('_', '-')
 
-    /** Whether [a] and [b] spell the same locale (`zh_CN` and `zh-CN`). */
-    fun same(a: String, b: String): Boolean = normalize(a) == normalize(b)
+    /** Whether [a] and [b] spell the same locale (`zh_CN` and `zh-CN`); false when either is null. */
+    fun same(a: String?, b: String?): Boolean = a != null && b != null && normalize(a) == normalize(b)
 
     /**
      * The column each of [labels] is shown under: one per locale, whatever its spellings. [labels] holds

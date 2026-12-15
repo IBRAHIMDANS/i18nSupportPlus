@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.readableFile
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
@@ -93,7 +94,7 @@ class GeneratePseudoLocaleAction : AnAction() {
                 val sources = ModuleSources.sourcesOf(project, module).filter { it.hasRecognizedLocale() }
                 val reference = ReferenceLocale.of(module, config, sources.map { it.localeLabel() }.distinct())
                     ?: return@flatMap emptyList()
-                sources.filter { it.localeLabel() == reference }.mapNotNull { pseudoFileOf(it, reference, locale) }
+                sources.filter { LocaleSpellings.same(it.localeLabel(), reference) }.mapNotNull { pseudoFileOf(it, it.localeLabel(), locale) }
             }.distinctBy { it.path }
         }
 

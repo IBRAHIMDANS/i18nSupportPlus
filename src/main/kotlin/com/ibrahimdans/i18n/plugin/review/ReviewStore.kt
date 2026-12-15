@@ -97,7 +97,7 @@ class ReviewStore(private val project: Project) : Disposable {
         val updated = edit(current.reviews)
         if (updated == current.reviews) return true
         try {
-            val file = directory.findChild(ReviewLocation.fileName(locale))
+            val file = ReviewLocation.fileOf(directory, locale)
                 ?: directory.createChildData(this, ReviewLocation.fileName(locale))
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return false
             val text = ReviewCodec.write(updated)
@@ -147,7 +147,7 @@ class ReviewStore(private val project: Project) : Disposable {
     }
 
     private fun decoded(root: VirtualFile, locale: String): ReviewCodec.Decoded = ReadAction.compute<ReviewCodec.Decoded, RuntimeException> {
-        val file = ReviewLocation.directoryOf(root)?.findChild(ReviewLocation.fileName(locale))
+        val file = ReviewLocation.directoryOf(root)?.let { ReviewLocation.fileOf(it, locale) }
         if (file == null || !file.isValid || file.isDirectory) return@compute EMPTY
         val document = FileDocumentManager.getInstance().getCachedDocument(file)
         val stamp = document?.modificationStamp ?: file.modificationStamp

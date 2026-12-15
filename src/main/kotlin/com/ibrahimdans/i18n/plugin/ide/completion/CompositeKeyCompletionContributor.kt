@@ -15,6 +15,7 @@ import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.nullableToList
@@ -132,7 +133,7 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
         val previewLocale = LocaleMatching.pick(PreviewLocaleSwitcher.effective(config), sources.map { it.localeLabel() })
         val values = mutableMapOf<String, String>()
         val keys = sources.flatMap { localizationSource ->
-            keysWithValues(compositeKey, localizationSource, localizationSource.localeLabel() == previewLocale, values)
+            keysWithValues(compositeKey, localizationSource, LocaleSpellings.same(localizationSource.localeLabel(), previewLocale), values)
         }
         return groupContextVariants(groupPlurals(keys, config.pluralSeparator), context, config.keySeparator).map { (key, forms) ->
             val value = (pluralFormOrder(key, config.pluralSeparator) + forms).firstNotNullOfOrNull { values[it] }

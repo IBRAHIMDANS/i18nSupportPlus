@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PropertyReference
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -199,7 +200,7 @@ object LinkedMessages : CompositeKeyResolver<PsiElement> {
     fun targetsOf(element: PsiElement, key: String): List<PsiElement> {
         val resolved = resolvedLinks(element, key)
         val locale = element.containingFile?.let(TranslationFileScope::sourceOf)?.localeLabel()
-        val preferred = resolved.filter { it.localizationSource.localeLabel() == locale }.ifEmpty { resolved }
+        val preferred = resolved.filter { LocaleSpellings.same(it.localizationSource.localeLabel(), locale) }.ifEmpty { resolved }
         return elementsOf(preferred)
     }
 
