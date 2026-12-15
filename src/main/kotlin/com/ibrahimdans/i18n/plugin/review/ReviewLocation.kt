@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.review
 
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.guessProjectDir
@@ -25,6 +26,17 @@ object ReviewLocation {
 
     /** The file holding the reviews of [locale] inside the reviews folder. */
     fun fileName(locale: String): String = "$locale.json"
+
+    /**
+     * [locale]'s review file in [directory], whichever way it spells the locale: the table names a
+     * locale by its column (`zh-CN`) and the translation dialog by its file (`zh_CN`), and both must
+     * read and write the same reviews. With two spellings there already, the first in sorted order.
+     */
+    fun fileOf(directory: VirtualFile, locale: String): VirtualFile? =
+        directory.children.filter { it.isSpellingOf(locale) }.minByOrNull { it.name }
+
+    private fun VirtualFile.isSpellingOf(locale: String): Boolean =
+        !isDirectory && extension == "json" && LocaleSpellings.same(nameWithoutExtension, locale)
 
     /**
      * The directory [module]'s reviews folder hangs under: its root directory, relative to the project

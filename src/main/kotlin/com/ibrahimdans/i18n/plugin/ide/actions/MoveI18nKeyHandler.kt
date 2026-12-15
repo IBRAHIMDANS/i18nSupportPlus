@@ -434,7 +434,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             templateTargetOf(project, virtualFile, source, targetNs, config, localization)?.let { return it }
             val locale = TranslationDataLoader.extractLocale(source)
             val existing = project.service<LocalizationSourceService>().findSources(listOf(targetNs), sourceFile)
-                .filter { TranslationDataLoader.extractLocale(it) == locale }
+                .filter { TranslationDataLoader.isOfLocale(it, locale) }
             (existing.firstOrNull { fileOf(it)?.parent == virtualFile.parent } ?: existing.firstOrNull())
                 ?.let { return MoveTarget.Existing(it) }
         }

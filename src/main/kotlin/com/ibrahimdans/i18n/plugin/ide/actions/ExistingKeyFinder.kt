@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.of
@@ -71,7 +72,7 @@ internal object ExistingKeyFinder {
         val defaultNamespace = config.defaultNamespaces().first()
         val entries = mutableListOf<Pair<String, String>>()
         sources
-            .filter { it.localeLabel() == locale }
+            .filter { LocaleSpellings.same(it.localeLabel(), locale) }
             .forEach { source ->
                 val file = ModuleSources.readableFile(source) ?: return@forEach
                 val namespace = TranslationDataLoader.extractNamespace(source, defaultNamespace)

@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.factory.ReferenceAssistant
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PropertyReference
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
@@ -43,7 +44,7 @@ class I18nReference(element: PsiElement, textRange: TextRange, val references: L
         // `en` designates `en-GB` when the project has no plain `en` — see LocaleMatching.
         val label = LocaleMatching.pick(locale, resolved.map { it.reference.localizationSource.localeLabel() })
         return resolved
-            .filter { it.reference.localizationSource.localeLabel() == label }
+            .filter { LocaleSpellings.same(it.reference.localizationSource.localeLabel(), label) }
             .mapNotNull(::targetOf)
             .distinct()
     }

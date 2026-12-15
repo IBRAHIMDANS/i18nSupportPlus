@@ -50,6 +50,28 @@ class TranslationDataLoaderLayoutTest : PlatformBaseTest() {
         assertEquals(mapOf("en" to "About"), translations["menu.about"], "fr is genuinely missing here")
     }
 
+    // ---- one locale spelled two ways ----
+
+    @Test
+    fun twoSpellingsOfOneLocaleShareOneColumn() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en.json", """{"a": "A", "b": "B"}""")
+        addFileToProject("locales/zh_CN.json", """{"a": "甲"}""")
+        addFileToProject("locales/zh-CN.json", """{"b": "乙"}""")
+
+        assertEquals(listOf("en", "zh-CN"), TranslationDataLoader.discoverLocales(project))
+        val translations = load()
+        assertEquals(mapOf("en" to "A", "zh-CN" to "甲"), translations["a"], "zh_CN's key must not be missing from zh-CN")
+        assertEquals(mapOf("en" to "B", "zh-CN" to "乙"), translations["b"])
+    }
+
+    @Test
+    fun aLanguageAndItsRegionKeepTwoColumns() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/zh.json", """{"a": "甲"}""")
+        addFileToProject("locales/zh-CN.json", """{"a": "甲"}""")
+
+        assertEquals(listOf("zh", "zh-CN"), TranslationDataLoader.discoverLocales(project))
+    }
+
     // ---- layouts that must not change ----
 
     @Test

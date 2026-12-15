@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.utils.IdeWorkspace
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
@@ -72,6 +73,17 @@ internal object TranslationFileScope {
         val shape = shapeOf(source)
         return file.project.service<LocalizationSourceService>().findAllSources(file.project)
             .firstOrNull { it !== source && it.localeLabel() == locale && shapeOf(it) == shape }
+    }
+
+    /**
+     * The other files of [source]'s locale and namespace spelled another way: `locales/zh-CN.json` for
+     * `locales/zh_CN.json`. They make one locale, so a key one of them holds is not missing from the other.
+     */
+    fun spellingVariantsOf(file: PsiFile, source: LocalizationSource): List<LocalizationSource> {
+        val locale = source.localeLabel()
+        val shape = shapeOf(source)
+        return file.project.service<LocalizationSourceService>().findAllSources(file.project)
+            .filter { it !== source && it.localeLabel() != locale && LocaleSpellings.same(it.localeLabel(), locale) && shapeOf(it) == shape }
     }
 
     /**

@@ -80,11 +80,14 @@ class MissingTranslationKeyInspection : LocalInspectionTool() {
             .orEmpty()
 
         val ownLeaves = TranslationFileKeys.translationLeaves(file).keys
+        val variants = TranslationFileScope.spellingVariantsOf(file, source)
+            .mapNotNull { it.tree?.value()?.containingFile }
+            .flatMap { TranslationFileKeys.translationLeaves(it).keys }
         val separator = config.keySeparator
         val ownPaths = ownLeaves.map { LeafAndParentCheck.split(it, separator) }
         val leftToLeafAndParent = isLeafAndParentEnabled(file)
 
-        for (path in missingPaths(referenceLeaves, ownLeaves + inherited)) {
+        for (path in missingPaths(referenceLeaves, ownLeaves + inherited + variants)) {
             if (leftToLeafAndParent && LeafAndParentCheck.run(listOf(LeafAndParentCheck.split(path, separator)), ownPaths).isNotEmpty()) continue
             val anchor = anchorOf(root, path) ?: continue
             val key = path.joinToString(".")

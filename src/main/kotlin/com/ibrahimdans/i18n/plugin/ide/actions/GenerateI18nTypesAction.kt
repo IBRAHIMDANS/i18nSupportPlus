@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.FrameworkDetector
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.readableFile
@@ -240,7 +241,7 @@ class GenerateI18nTypesAction : AnAction() {
                 ?: return Reading.NoReference(wanted, available.sorted())
             val namespaces = sortedMapOf<String, MutableList<List<String>>>()
             val unread = sortedSetOf<String>()
-            sources.filter { it.localeLabel() == locale }.forEach { source ->
+            sources.filter { LocaleSpellings.same(it.localeLabel(), locale) }.forEach { source ->
                 val namespace = TranslationDataLoader.extractNamespace(source, defaultNamespace)
                 val file = ModuleSources.readableFile(source)
                 if (file == null) unread += namespace

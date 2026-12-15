@@ -12,6 +12,7 @@ import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PropertyReference
 import com.ibrahimdans.i18n.plugin.utils.InlangMessageRenderer
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ellipsis
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
@@ -117,7 +118,7 @@ abstract class FoldingBuilderBase(private val lang: Lang) : FoldingBuilderEx(), 
         // locale first, as the inlay hints and the hover read it, so the status bar switch folds too.
         val locale = LocaleMatching.pick(PreviewLocaleSwitcher.effective(config), sources.map { it.localeLabel() })
         return sources
-            .filter { it.localeLabel() == locale }
+            .filter { LocaleSpellings.same(it.localeLabel(), locale) }
             // As the inlay hints resolve, with the plural separator and the i18next `context`: a key
             // held only as `count_one` / `count_other`, or as `friend_male`, had a hint and no fold.
             .flatMap { resolve(fullKey, it, config.pluralSeparator) }
