@@ -11,6 +11,7 @@ import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.utils.KeyRangesCalculator
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.RangesCalculator
 import com.ibrahimdans.i18n.plugin.utils.TextSpan
@@ -100,11 +101,14 @@ class KeyCheck(private val lang: Lang) : CompositeKeyResolver<PsiElement> {
                 // locale lacking the key its language resolves (`en-GB` beside `en`): it inherits it.
                 val deepest = mostResolvedReference.path.size
                 val resolvedLocales = references.filter { it.path.size == deepest }.mapTo(HashSet()) { it.localizationSource.localeLabel() }
+                // One locale spelled two ways (`zh_CN.json` beside `zh-CN.json`) is one locale: it holds
+                // the key when either file does, as in the table's single column.
                 val checked = references.filterNot {
                     val locale = it.localizationSource.localeLabel()
                     config.ignoresLocale(locale) ||
                         (it.path.size < deepest && config.parentLocale(locale)?.let(resolvedLocales::contains) == true)
-                }
+                }.groupBy { LocaleSpellings.normalize(it.localizationSource.localeLabel()) }
+                    .values.map { spellings -> spellings.maxBy { it.path.size } }
                 val partial = checked.zipWithNext().any { it.first.path != it.second.path }
                 if (partial && config.partialTranslationInspectionEnabled) {
                     annotationHelper.annotatePartiallyTranslated(fullKey, checked)

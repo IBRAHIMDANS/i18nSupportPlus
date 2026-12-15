@@ -7,7 +7,6 @@ import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader.extractLocale
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader.extractNamespace
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.tree.Tree
@@ -345,7 +344,7 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
             val allSources = service.findAllSources(project)
 
             val (ns, segments) = parseTranslationKey(fullKey, Settings.getInstance(project).config())
-            val refSources = allSources.filter { extractLocale(it) == referenceLocale }
+            val refSources = allSources.filter { TranslationDataLoader.isOfLocale(it, referenceLocale) }
             val target = if (ns != null) {
                 refSources.firstOrNull { extractNamespace(it) == ns } ?: refSources.firstOrNull()
             } else {

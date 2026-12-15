@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ellipsis
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
@@ -98,7 +99,7 @@ open class I18nInlayHintsProvider : InlayHintsProvider, CompositeKeyResolver<Psi
                 val wanted = PreviewLocaleSwitcher.effective(config)
                 val locale = LocaleMatching.pick(wanted, sources.map { it.localeLabel() })
                 val translation = sources
-                    .filter { it.localeLabel() == locale }
+                    .filter { LocaleSpellings.same(it.localeLabel(), locale) }
                     // With the plural separator, as the annotator and the gutter resolve: a key held as
                     // `item_one` / `item_other` got no hint, its first form is shown.
                     .flatMap { resolve(fullKey, it, config.pluralSeparator) }

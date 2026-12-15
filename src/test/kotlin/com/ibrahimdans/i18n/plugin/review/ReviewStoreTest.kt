@@ -44,6 +44,24 @@ class ReviewStoreTest : PlatformBaseTest() {
         Assertions.assertNull(root.findChild(ReviewLocation.DIRECTORY), "no folder may be created without a request")
     }
 
+    /** The dialog names a locale by its file (`zh_CN`), the table by its column (`zh-CN`): one review file for both. */
+    @Test
+    fun twoSpellingsOfOneLocaleShareTheirReviews() {
+        val root = root("app")
+        val store = store()
+
+        write {
+            store.enable(root)
+            Assertions.assertTrue(store.mark(root, "zh_CN", mapOf(key to "购物车"), Review.machineOrigin("DeepL")))
+        }
+
+        Assertions.assertEquals(ReviewState.TO_REVIEW, store.reviews(root, "zh-CN")[key]?.state)
+        write { Assertions.assertTrue(store.decide(root, "zh-CN", key, ReviewState.APPROVED, "购物车")) }
+        val directory = root.findChild(ReviewLocation.DIRECTORY)!!
+        Assertions.assertEquals(listOf("zh_CN.json"), directory.children.map { it.name }, "no second review file")
+        Assertions.assertEquals(ReviewState.APPROVED, store.reviews(root, "zh_CN")[key]?.state)
+    }
+
     @Test
     fun aMarkWritesTheLocaleFileAndReadsBack() {
         val root = root("app")

@@ -13,6 +13,7 @@ import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -230,7 +231,7 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
 
         val pluralSeparator = Settings.getInstance(project).config().pluralSeparator
         val resolved = sources
-            .filter { it.localeLabel() == locale }
+            .filter { LocaleSpellings.same(it.localeLabel(), locale) }
             .flatMap { resolve(fullKey, it, pluralSeparator) }
             .filter { it.unresolved.isEmpty() }
         if (resolved.isEmpty()) return null

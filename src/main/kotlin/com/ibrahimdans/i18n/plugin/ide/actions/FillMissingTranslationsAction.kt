@@ -589,9 +589,9 @@ internal object MachineFill {
     private fun referenceOrder(
         project: Project, module: ModuleConfig?, config: Config, sources: List<LocalizationSource>,
     ): Map<String, Int> {
-        val locales = sources.map(TranslationDataLoader::extractLocale).distinct().sorted()
+        val locales = TranslationDataLoader.localesOf(sources)
         val reference = ReferenceLocale.of(module, config, locales) ?: locales.firstOrNull() ?: return emptyMap()
-        val referenceSources = sources.filter { TranslationDataLoader.extractLocale(it) == reference }
+        val referenceSources = sources.filter { TranslationDataLoader.isOfLocale(it, reference) }
         return TranslationDataLoader.translationsOf(project, referenceSources).keys.withIndex().associate { (index, key) -> key to index }
     }
 

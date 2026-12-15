@@ -341,7 +341,7 @@ internal object LaggingRetranslation {
         val basePath = project.basePath ?: ""
         return ReadAction.compute<List<ModuleConfig?>, RuntimeException> {
             project.service<LocalizationSourceService>().findAllSources(project)
-                .filter { TranslationDataLoader.extractLocale(it) == reference }
+                .filter { TranslationDataLoader.isOfLocale(it, reference) }
                 .filter { TranslationDataLoader.extractNamespace(it, defaultNamespace) in namespaces }
                 .mapNotNull { source -> (source.tree?.value() ?: source.host)?.containingFile?.virtualFile }
                 .map { file -> ModuleSources.owner(modules, ModuleSources.FilePath.of(file, basePath)) }

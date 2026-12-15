@@ -223,6 +223,18 @@ class I18nGutterIconProviderTest : PlatformBaseTest() {
         Assertions.assertEquals("'order.title'", myFixture.editor.document.text.substring(badges.single().startOffset, badges.single().endOffset))
     }
 
+    /** `zh_CN.json` beside `zh-CN.json` is one locale, resolved when either file holds the key. */
+    @Test
+    fun twoSpellingsOfOneLocaleAreOneRow() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en.json", """{"dashboard": {"title": "Pharmacy"}}""")
+        addFileToProject("locales/zh-CN.json", """{"dashboard": {"title": "药房"}}""")
+        addFileToProject("locales/zh_CN.json", """{"other": "其他"}""")
+        val file = myFixture.configureByText("test.${cg.ext()}", cg.generate("\"dashboard.title\""))
+
+        val tooltip = tooltip(file)!!
+        Assertions.assertTrue(tooltip.contains(PluginBundle.message("gutter.tooltip.resolved", "2")), tooltip)
+    }
+
     /** The tooltip texts come from the bundle; the English wording is the one shown before they moved there. */
     @Test
     fun tooltipTextsKeepTheirEnglishWording() {

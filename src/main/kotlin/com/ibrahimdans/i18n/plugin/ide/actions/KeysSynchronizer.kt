@@ -90,7 +90,7 @@ class KeysSynchronizer {
             val sources = TranslationDataLoader.filterToRecognizedLocales(ModuleSources.sourcesOf(project, module))
             findMissingEntries(
                 TranslationDataLoader.translationsOf(project, sources),
-                sources.map(TranslationDataLoader::extractLocale).distinct().sorted(),
+                TranslationDataLoader.localesOf(sources),
                 sources,
                 config.defaultNamespaces(),
                 parentLocale = config::parentLocale,

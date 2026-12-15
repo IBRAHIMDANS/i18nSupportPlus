@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.codeInsight.daemon.GutterIconNavigationHandler
@@ -82,7 +83,9 @@ class I18nGutterIconProvider : LineMarkerProvider, CompositeKeyResolver<PsiEleme
         // source per namespace per locale. Counting sources would report `dashboard:title` as
         // 2/4 next to `common.json`, so sources are grouped by locale, and a locale is resolved
         // when any of its namespaces holds the key — the same rule the annotator applies.
-        val statuses = sources.groupBy { it.localeLabel() }.map { (label, localeSources) ->
+        // …and a locale spelled two ways (`zh_CN`, `zh-CN`) is one row, under the spelling most files use.
+        val columns = LocaleSpellings.columns(sources.map { it.localeLabel() })
+        val statuses = sources.groupBy { columns.getValue(it.localeLabel()) }.map { (label, localeSources) ->
             val isResolved = localeSources.any { source ->
                 resolve(fullKey, source, pluralSeparator)
                     .any { it.unresolved.isEmpty() && it.element != null }

@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.extensions.lang.js.extractors.TypesafeI18nExtractor
 import com.ibrahimdans.i18n.plugin.ide.preview.PreviewLocaleSwitcher
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
 import com.ibrahimdans.i18n.plugin.utils.displayValue
@@ -64,7 +65,7 @@ class TypesafeI18nCompletionContributor : CompletionContributor() {
             level?.properties.orEmpty().forEach { property ->
                 val name = property.name ?: return@forEach
                 val text = (property.value as? JSLiteralExpression)?.stringValue
-                if (source.localeLabel() == previewLocale && text != null) members[name] = text
+                if (LocaleSpellings.same(source.localeLabel(), previewLocale) && text != null) members[name] = text
                 else members.putIfAbsent(name, null)
             }
         }

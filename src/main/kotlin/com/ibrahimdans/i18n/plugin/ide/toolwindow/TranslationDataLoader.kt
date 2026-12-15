@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.tree.Tree
+import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
@@ -46,6 +47,7 @@ object TranslationDataLoader {
         val defaultNamespaces = config.defaultNamespaces()
         // Never empty: defaultNamespaces() falls back to Config's own default ("translation").
         val defaultNamespace = defaultNamespaces.first()
+        val columns = localeColumns(sources)
 
         // One read action for the whole batch rather than one per source. Opening it per source
         // let a write land between two iterations, invalidating the elements the next walk was
@@ -55,7 +57,7 @@ object TranslationDataLoader {
         // holds the lock no longer than the work it replaces.
         ReadAction.run<RuntimeException> {
             for (source in inValueOrder(sources)) {
-                val locale = extractLocale(source)
+                val locale = columns.getValue(extractLocale(source))
                 val namespace = extractNamespace(source, defaultNamespace)
                 val nsPrefix = if (namespace in defaultNamespaces) "" else namespace + KeySpelling.NAMESPACE_SEPARATOR
                 val tree = source.tree
@@ -86,9 +88,23 @@ object TranslationDataLoader {
      * Discovers all locales available in the project (or in a specific module when [moduleConfig] is non-null).
      */
     fun discoverLocales(project: Project, moduleConfig: ModuleConfig? = null): List<String> {
-        val sources = findSources(project, moduleConfig)
-        return sources.map { extractLocale(it) }.distinct().sorted()
+        return localesOf(findSources(project, moduleConfig))
     }
+
+    /** The locales of [sources], one per locale however many ways it is spelled — see [localeColumns]. */
+    internal fun localesOf(sources: List<LocalizationSource>): List<String> =
+        localeColumns(sources).values.distinct().sorted()
+
+    /**
+     * The column each locale label of [sources] is shown under: `zh_CN.json` next to `zh-CN.json` is
+     * one locale, not two each missing the other's keys ([LocaleSpellings.columns]).
+     */
+    internal fun localeColumns(sources: List<LocalizationSource>): Map<String, String> =
+        LocaleSpellings.columns(sources.map(::extractLocale))
+
+    /** Whether [source] belongs to [locale], a column of [localesOf] or any other spelling of it. */
+    internal fun isOfLocale(source: LocalizationSource, locale: String): Boolean =
+        LocaleSpellings.same(extractLocale(source), locale)
 
     /**
      * All localization sources, restricted to [moduleConfig]'s root directory when given, and
