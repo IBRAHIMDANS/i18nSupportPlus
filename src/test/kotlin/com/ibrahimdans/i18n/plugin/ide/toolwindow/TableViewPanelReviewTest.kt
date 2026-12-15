@@ -255,7 +255,7 @@ class TableViewPanelReviewTest : PlatformBaseTest() {
     fun theOpenTableLoadsAgainWhenGitHistoryHasBeenRead() {
         mockkObject(GitStaleKeys)
         var stale = emptyMap<String, Map<String, KeyFreshness>>()
-        every { GitStaleKeys.staleByLocale(project, any()) } answers { stale }
+        every { GitStaleKeys.cachedStaleByLocale(project, any()) } answers { stale }
         val (panel, _) = panel(root(enabled = false))
         panel.addNotify()
         try {

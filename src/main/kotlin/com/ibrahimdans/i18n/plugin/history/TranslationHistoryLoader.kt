@@ -25,9 +25,12 @@ class TranslationHistoryLoader(
 
     private val cache = ConcurrentHashMap<Triple<Path, String, String>, Entry>()
 
-    /** The result kept for these files on the current HEAD, without reading anything but HEAD; null when none. */
+    /**
+     * The result kept for these files on the current HEAD, without reading anything but HEAD; null when none.
+     * Empty without a HEAD, as [freshness] would answer: a read would keep nothing and be asked again forever.
+     */
     fun cached(root: Path, reference: String, translation: String): Map<List<String>, KeyFreshness>? {
-        val head = reader.head(root) ?: return null
+        val head = reader.head(root) ?: return emptyMap()
         return cache[Triple(root, reference, translation)]?.takeIf { it.head == head }?.result
     }
 

@@ -56,9 +56,9 @@ import javax.swing.table.TableRowSorter
  * Where the module has a `.i18n-reviews/` folder, each locale cell carries its review — icon and
  * tooltip, see [ReviewBadge] — read against the source text the key holds now in the reference
  * locale, taken from the row even when its column is hidden. The reviews are read again on
- * [ReviewStore.CHANGED]. Without the folder the table is the one it always was. The table loads
- * again when git history read in the background ends ([GitStaleTranslations.READ]), so that a
- * translation found stale there shows without waiting for the next change.
+ * [ReviewStore.CHANGED]. Without the folder the table is the one it always was. Git history is
+ * never waited for: the load takes what is known, and loads again when a background read ends
+ * ([GitStaleTranslations.READ]), so that a translation found stale there shows by itself.
  *
  * When [moduleConfig] is non-null, only translations from that module are shown.
  */
@@ -316,7 +316,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val namespaces = viewModel.namespaceFilters(rows)
         val root = resolveReviewRoot()
         val loadedSources = TranslationDataLoader.findSources(project, moduleConfig)
-        val gitStale = GitStaleKeys.staleByLocale(project, loadedSources)
+        val gitStale = GitStaleKeys.cachedStaleByLocale(project, loadedSources)
         gitStaleCells = gitStale
         val loadedReviews = viewModel.loadReviews(project, root, discovered, config, moduleConfig, gitStale) { rowsByKey[it] }
 
@@ -448,8 +448,8 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
                 // Published from inside the writer's write action: read once it is over.
                 ApplicationManager.getApplication().invokeLater({ reloadReviews() }, project.disposed)
             })
-            // The load reads the history through the cache the background read just filled: it
-            // starts no read of its own, so no event comes back from it.
+            // The load reads only what is known and starts a read for the rest; the reload after it
+            // finds the result in the cache and starts nothing, so the events stop there.
             connection.subscribe(GitStaleTranslations.READ, GitStaleTranslations.Listener {
                 ApplicationManager.getApplication().invokeLater({ refresh() }, project.disposed)
             })
