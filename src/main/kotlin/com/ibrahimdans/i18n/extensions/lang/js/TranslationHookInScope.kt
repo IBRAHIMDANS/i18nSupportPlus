@@ -24,7 +24,15 @@ import com.intellij.psi.util.PsiTreeUtil
 internal object TranslationHookInScope {
 
     /** What an unqualified `t('key')` resolves against: [namespaces] in order, the first by default. */
-    data class Hook(val namespaces: List<String>)
+    data class Hook(val namespaces: List<String>) {
+        /** The hook's call, for a quick fix rewriting its argument; left out of equality, which is the namespaces'. */
+        var call: JSCallExpression? = null
+            private set
+
+        constructor(namespaces: List<String>, call: JSCallExpression?) : this(namespaces) {
+            this.call = call
+        }
+    }
 
     // The hooks giving namespaces: a next-intl `t` reads keys under a prefix, not whole keys.
     private val HOOKS = FrameworkPresets.hookNames(HookGives.NAMESPACES)
@@ -49,7 +57,7 @@ internal object TranslationHookInScope {
         if (PsiTreeUtil.findChildrenOfType(declaration, JSVariable::class.java).none { it.name == "t" }) return null
         val options = call.arguments.getOrNull(1) as? JSObjectLiteralExpression
         if (options?.findProperty("keyPrefix") != null) return null
-        return Hook(call.arguments.firstOrNull()?.let(::stringsOf).orEmpty())
+        return Hook(call.arguments.firstOrNull()?.let(::stringsOf).orEmpty(), call)
     }
 
     /** The quoted strings a hook argument carries: a single literal, or an array of them. */

@@ -344,4 +344,95 @@ class InterpolationArgumentsInspectionTest : PlatformBaseTest() {
         val translations = """{"apples": "{count} apples of {owner}"}"""
         assertTrue(vueWarnings(translations, "\$tc('apples', n, opts)").isEmpty())
     }
+
+    // ---- variable passed but unused ----
+
+    private fun unknownFor(translations: String, call: String): List<String> {
+        var warnings = emptyList<String>()
+        myFixture.runWithConfig(Config(defaultNs = "translation")) {
+            myFixture.enableInspections(InterpolationArgumentsInspection::class.java)
+            translations.split("\n---\n").forEachIndexed { index, content ->
+                myFixture.addFileToProject(listOf("en", "fr")[index] + "/translation.json", content)
+            }
+            myFixture.configureByText("Unknown.tsx", "import { useTranslation } from 'react-i18next';\nconst { t } = useTranslation();\nexport const x = $call;")
+            warnings = myFixture.doHighlighting()
+                .filter { it.severity == HighlightSeverity.WARNING }
+                .mapNotNull { it.description }
+                .filter { it.contains("is not used by the translation") }
+        }
+        return warnings
+    }
+
+    @Test
+    fun aVariableTheValueDoesNotUseIsReported() {
+        val warnings = unknownFor("""{"greeting": "Hello {{name}}"}""", "t('greeting', { nme: 'Ada' })")
+        Assertions.assertEquals(listOf("Variable 'nme' is not used by the translation"), warnings)
+    }
+
+    @Test
+    fun i18nextOptionsAreNotVariables() {
+        val warnings = unknownFor(
+            """{"greeting": "Hello {{name}}"}""",
+            "t('greeting', { name: 'Ada', count: 2, context: 'male', defaultValue: 'Hi', defaultValue_other: 'Hi', ns: 'x', lng: 'en' })"
+        )
+        assertTrue(warnings.isEmpty(), "$warnings")
+    }
+
+    @Test
+    fun aVariableAnotherLocaleUsesIsNotReported() {
+        val warnings = unknownFor("""{"greeting": "Hello"}""" + "\n---\n" + """{"greeting": "Bonjour {{name}}"}""", "t('greeting', { name: 'Ada' })")
+        assertTrue(warnings.isEmpty(), "$warnings")
+    }
+
+    @Test
+    fun aValueNestingAnotherKeyIsLeftAlone() {
+        val warnings = unknownFor("""{"greeting": "Hello ${"$"}t(user, { \"who\": \"{{who}}\" })", "user": "{{who}}"}""", "t('greeting', { who: 'Ada' })")
+        assertTrue(warnings.isEmpty(), "$warnings")
+    }
+
+    @Test
+    fun aVariableUnderReplaceIsChecked() {
+        val warnings = unknownFor("""{"greeting": "Hello {{name}}"}""", "t('greeting', { replace: { nme: 'Ada' } })")
+        Assertions.assertEquals(listOf("Variable 'nme' is not used by the translation"), warnings)
+    }
+
+    // ---- quick fix ----
+
+    private fun fixed(translations: String, call: String): String {
+        var text = ""
+        myFixture.runWithConfig(Config(defaultNs = "translation")) {
+            myFixture.enableInspections(InterpolationArgumentsInspection::class.java)
+            myFixture.addFileToProject("en/translation.json", translations)
+            myFixture.configureByText("Fix.tsx", "import { useTranslation } from 'react-i18next';\nconst { t } = useTranslation();\nexport const x = $call;")
+            myFixture.doHighlighting()
+            val fix = myFixture.getAllQuickFixes().single { it.text.startsWith("Add variables to the call") }
+            myFixture.launchAction(fix)
+            text = myFixture.editor.document.text.substringAfter("export const x = ").removeSuffix(";")
+        }
+        return text
+    }
+
+    @Test
+    fun theQuickFixCreatesTheOptionsObject() {
+        Assertions.assertEquals("t('greeting', { name: name })", fixed("""{"greeting": "Hello {{name}}"}""", "t('greeting')"))
+        Assertions.assertEquals("name", myFixture.editor.selectionModel.selectedText, "the value is selected to be typed over")
+    }
+
+    @Test
+    fun theQuickFixGoesAfterTheDefaultValue() {
+        Assertions.assertEquals("t('greeting', 'Hi', { name: name })", fixed("""{"greeting": "Hello {{name}}"}""", "t('greeting', 'Hi')"))
+    }
+
+    @Test
+    fun theQuickFixCompletesTheOptionsObject() {
+        Assertions.assertEquals(
+            "t('greeting', { count: 2, name: name, place: place })",
+            fixed("""{"greeting": "Hello {{name}} from {{place}} {{count}}"}""", "t('greeting', { count: 2 })")
+        )
+    }
+
+    @Test
+    fun theQuickFixFillsAnEmptyObject() {
+        Assertions.assertEquals("t('greeting', { name: name })", fixed("""{"greeting": "Hello {{name}}"}""", "t('greeting', {})"))
+    }
 }

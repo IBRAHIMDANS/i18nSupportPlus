@@ -1,0 +1,10 @@
+<html>
+<body>
+<p>Reports <code>t('admin:title')</code> in a component whose <code>useTranslation(...)</code> does not name <code>admin</code>, when the project loads namespaces on demand.</p>
+<p>With <code>i18next-http-backend</code> or <code>resourcesToBackend</code>, a namespace that no component asks for and the init does not preload is never fetched: the raw key shows on screen.</p>
+<p>Nothing is reported when the init bundles <code>resources</code>, when it lists the namespace in <code>ns</code>, <code>defaultNS</code> or <code>fallbackNS</code>, or when the project does not load on demand.</p>
+<p>The quick fix adds the namespace to <code>useTranslation([...])</code>; a string argument becomes an array.</p>
+<!-- tooltip end -->
+<p>Runs in the editor and headless, in Qodana or <code>inspect.sh</code>.</p>
+</body>
+</html>

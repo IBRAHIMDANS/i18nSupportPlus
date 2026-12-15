@@ -1,0 +1,10 @@
+<html>
+<body>
+<p>Reports a translation whose tags do not match the children or the <code>components</code> of the react-i18next <code>&lt;Trans&gt;</code> that shows it.</p>
+<p>Example: <code>&lt;Trans i18nKey="terms"&gt;Read the &lt;a&gt;terms&lt;/a&gt;&lt;/Trans&gt;</code> with <code>terms = "Read the &lt;3&gt;terms&lt;/3&gt;"</code> has no child at index 3: the tag is shown as text. Children are counted as react-i18next does, texts and elements each taking an index.</p>
+<p>With <code>components</code>, a tag the object or array does not provide is reported, and so is an entry no tag of the value uses. <code>br</code>, <code>strong</code>, <code>i</code> and <code>p</code> are kept by react-i18next without a component.</p>
+<p>The value is the key's text in the reference locale. Nothing is reported when the children or <code>components</code> are not known statically.</p>
+<!-- tooltip end -->
+<p>Runs in the editor and headless, in Qodana or <code>inspect.sh</code>.</p>
+</body>
+</html>
