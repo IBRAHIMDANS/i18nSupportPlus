@@ -176,7 +176,10 @@ class TableViewModel {
         rowOf: (String) -> TranslationRow? = { null },
     ): TableReviews {
         val store = ReviewStore.getInstance(project)
-        if (root == null || !store.isEnabled(root)) return if (gitStale.isEmpty()) TableReviews.OFF else TableReviews(emptyMap(), "", enabled = false, gitStale = gitStale)
+        if (root == null || !store.isEnabled(root)) return if (gitStale.isEmpty()) TableReviews.OFF else TableReviews(
+                emptyMap(), config.defaultNamespaces().first(), enabled = false, referenceLocale = ReferenceLocale.of(moduleConfig, config, locales),
+                pluralSeparator = config.pluralSeparator, rowOf = rowOf, gitStale = gitStale,
+            )
         return TableReviews(
             locales.associateWith { store.reviews(root, it) }, config.defaultNamespaces().first(),
             referenceLocale = ReferenceLocale.of(moduleConfig, config, locales), pluralSeparator = config.pluralSeparator, rowOf = rowOf,
