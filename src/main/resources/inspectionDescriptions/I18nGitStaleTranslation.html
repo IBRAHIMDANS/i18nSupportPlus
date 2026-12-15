@@ -1,0 +1,9 @@
+<html>
+<body>
+<p>Reports a translation whose value in the module's reference locale changed in git after the translation was last changed.</p>
+<p>Example: <code>fr.json: "save": "Enregistrer"</code> was written when <code>en.json</code> read <code>Save</code>; a later commit made it <code>Save and close</code>. The message names the commit, the old source and the new one.</p>
+<p>Needs no configuration and no reviews. Not reported: the reference locale itself, a key renamed or whose history is cut (shallow clone), a value edited since the last commit, and any module that keeps reviews (<em>Stale translation: reviewed on a source that changed since</em> reports those). Re-translate it, or update it and commit.</p>
+<!-- tooltip end -->
+<p>Reads the history of the translation files (JSON and YAML) in the background, up to 500 commits, and compares values per key, so sorting or reformatting a file changes nothing. Nothing without the Git plugin or outside a repository.</p>
+</body>
+</html>

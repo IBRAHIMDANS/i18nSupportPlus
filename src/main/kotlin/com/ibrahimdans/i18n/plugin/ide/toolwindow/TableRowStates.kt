@@ -71,7 +71,13 @@ enum class StatusFilter(private val labelKey: String) {
     SOURCE_CHANGED("toolwindow.table.status.source_changed"),
 
     /** Keys whose value, in a *shown* locale, a reviewer asked to correct and nobody has touched since. */
-    CHANGES_REQUESTED("toolwindow.table.status.changes_requested");
+    CHANGES_REQUESTED("toolwindow.table.status.changes_requested"),
+
+    /**
+     * Keys whose value, in a *shown* locale, is older than a change of the reference text that git
+     * history records. Offered only when the history found some, see [TableReviews.hasGitStale].
+     */
+    STALE_IN_GIT("toolwindow.table.status.stale_in_git");
 
     /** The text shown in the combo. Never compared against anything. */
     val label: String get() = PluginBundle.message(labelKey)

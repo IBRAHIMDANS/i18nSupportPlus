@@ -1,6 +1,8 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.history.Freshness
+import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -58,6 +60,27 @@ class RetranslateStaleActionTest : PlatformBaseTest() {
 
     private fun approved(value: String, source: String?) =
         Review(ReviewState.APPROVED, ReviewHash.of(value), "Alice", "2026-10-01T10:00:00Z", source = source?.let { ReviewSource.of("en", it) })
+
+    @Test
+    fun `git history alone proposes the values whose source changed after them, edited ones excepted`() {
+        val translations = mapOf(
+            "common:save" to mapOf("en" to "Save all", "fr" to "Enregistrer"),
+            "common:title" to mapOf("en" to "Title", "fr" to "Titre"),
+            "common:edited" to mapOf("en" to "Edit now", "fr" to "Modifié maintenant"),
+        )
+        fun stale(value: String) = KeyFreshness(Freshness.STALE, "abc", "old", "new", value)
+        val git = TableReviews(
+            emptyMap(), "translation", enabled = false, referenceLocale = "en",
+            gitStale = mapOf("fr" to mapOf("common:save" to stale("Enregistrer"), "common:edited" to stale("Modifié"))),
+        )
+
+        val items = MachineFill.staleItemsOf(translations, git, "fr")
+
+        Assertions.assertEquals(listOf("common:save"), items.map { it.key })
+        Assertions.assertEquals("Save all", items.single().sent)
+        Assertions.assertEquals("Enregistrer", items.single().current)
+        Assertions.assertTrue(MachineFill.staleItemsOf(translations, TableReviews.OFF, "fr").isEmpty())
+    }
 
     @Test
     fun `only the values decided on a source changed since are proposed, from their own source`() {

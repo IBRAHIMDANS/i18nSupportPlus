@@ -6,7 +6,7 @@ The checks the IDE runs on translations and code, and how to run them in CI, wit
 
 ## Inspections
 
-The thirty inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
+The thirty-one inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
 
 | Inspection | Reports |
 |------------|---------|
@@ -35,6 +35,7 @@ The thirty inspections, under *Settings | Editor | Inspections | i18n Support Pl
 | Translation key defined in two files of one locale | A key another file of the same locale and namespace holds too (`src/a/locales/en.json` and `src/b/locales/en.json`, or `en.json` beside `en.yaml`): only one of the two values is used; the warning names the other file. Files of two modules are never compared |
 | Key both a value and a parent | A key holding a text while another key lies under it (`"user"` and `"user.name"` in one file), or a text in a locale where the reference locale's file has an object; keys split on the key separator |
 | Stale translation: reviewed on a source that changed since | Where a module keeps reviews, a value still the one reviewed while the key's reference text changed since (weak warning) |
+| Stale translation: the source changed in git since | A value whose reference text changed in a later commit than the translation's last change, read from the git history (JSON and YAML, 500 commits, compared per key so sorting changes nothing); no configuration, silent where a module keeps reviews, on a renamed key or a shallow clone (weak warning) |
 | Key naming convention | A key not following the project's convention — camelCase, snake_case, kebab-case or a pattern of your own — segment by segment, plural suffixes aside; quick fix: rename it in every locale and call site (off) |
 
 ## Continuous Integration
