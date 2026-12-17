@@ -25,6 +25,8 @@
 - [Inspections] **A namespace loaded elsewhere is no longer reported**: `i18n.loadNamespaces('admin')`, `withTranslation('admin')` and `<Translation ns="admin">` now count as loading it.
 - [Search] **Opening a translation from Search Everywhere no longer throws an error** when the key's parent is a plain text in the locale's JSON file (`"a": "text"` while the key is `a.b`): the file opens on that value.
 - [Machine translation] **Retranslating no longer offers to turn reviews on**: in a module without reviews, the preview of *Retranslate Stale Translations* and of the lagging locales hides *Mark written values for review*.
+- [Startup] **Opening a very large project takes less memory**: the search for translation files too large for the IDE no longer lists every file of the project first.
+- [Properties] **No more "PSI and index do not match" errors** on a `.properties` file changed outside the IDE (a Git checkout, a build).
 
 ## 1.23.0 - 2026-12-02
 

@@ -26,6 +26,8 @@ import com.intellij.psi.PsiReferenceContributor
 import com.intellij.psi.PsiReferenceProvider
 import com.intellij.psi.PsiReferenceRegistrar
 import com.intellij.psi.ResolveResult
+import com.intellij.psi.impl.source.PsiFileImpl
+import com.intellij.psi.PsiManager
 import com.intellij.psi.impl.source.resolve.reference.PsiReferenceContributorEP
 import com.intellij.psi.xml.XmlAttributeValue
 import com.intellij.util.ProcessingContext
@@ -217,6 +219,19 @@ class PropertiesLocalizationTest : PlatformBaseTest() {
 
         Assertions.assertTrue(errors.any { it.contains("{0}") }, "$errors")
         Assertions.assertTrue(messages.any { it.contains("{0}") } && messages.any { it.contains("{1}") }, "$messages")
+    }
+
+    /** Listed from the index, a file it is late on is reported as "PSI and index do not match" once a value is read. */
+    @Test
+    fun theKeysAreReadFromTheTextNotFromTheIndex() {
+        addBundle()
+        val file = PsiManager.getInstance(project).findFile(myFixture.findFileInTempDir("$DIR/messages_fr.properties")) as PsiFileImpl
+        Assertions.assertFalse(file.isContentsLoaded, "not parsed yet")
+
+        val keys = ReadAction.compute<List<String>, RuntimeException> { PropertiesElementTree.create(file)!!.entries().map { it.first } }
+
+        Assertions.assertEquals(listOf("user", "other"), keys)
+        Assertions.assertTrue(file.isContentsLoaded, "parsed before its keys are listed")
     }
 }
 

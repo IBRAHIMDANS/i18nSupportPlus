@@ -44,7 +44,7 @@ object PropertiesBundleKeys {
             val namespace = TranslationDataLoader.extractNamespace(source, defaultNamespaces.first())
             val prefix = if (namespace in defaultNamespaces) "" else namespace + KeySpelling.NAMESPACE_SEPARATOR
             val scope = ModuleSources.usageScope(project, file.virtualFile)
-            for (property in file.properties) {
+            for (property in PropertiesElementTree.propertiesOf(file)) {
                 val key = property.unescapedKey ?: continue
                 // A concurrent set: the search calls the processor from several threads at once.
                 val found = referring.getOrPut(prefix + key) { ConcurrentHashMap.newKeySet() }
