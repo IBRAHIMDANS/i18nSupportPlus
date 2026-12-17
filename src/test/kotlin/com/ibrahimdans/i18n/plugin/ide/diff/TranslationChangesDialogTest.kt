@@ -95,8 +95,7 @@ class TranslationChangesDialogTest : PlatformBaseTest() {
             "the unchanged key is not proposed; the added one is filled, the changed one replaced"
         )
         write(previews.single()) { dialog ->
-            Assertions.assertFalse(dialog.markForReview.isSelected, "reviews off: nothing marked")
-            Assertions.assertTrue(dialog.markForReview.isEnabled, "and nothing locked")
+            Assertions.assertFalse(dialog.markForReview.isVisible, "reviews off: nothing to mark")
         }
 
         val written = text(fr)

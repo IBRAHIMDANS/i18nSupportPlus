@@ -546,17 +546,15 @@ class FillMissingTranslationsActionTest : PlatformBaseTest() {
         Assertions.assertEquals(mapOf("fr" to mapOf("common:save" to "Enregistrer")), MachineFill.replacedOf(proposals))
     }
 
-    /** The lagging locales of a module without reviews: nothing records a source there, nothing to lock. */
+    /** Values stale in git history, lagging locales: correcting them does not turn reviews on. */
     @Test
-    fun `a retranslation where reviews are off leaves the box unchecked and free`() = myFixture.runWithConfig(config) {
+    fun `a retranslation where reviews are off does not offer to mark for review`() = myFixture.runWithConfig(config) {
         val proposals = listOf(
             MachineFill.Proposal(MachineFill.Item("common:save", "Save all", current = "Enregistrer"), Translation.Done("Tout enregistrer"), "fr")
         )
         val dialog = MachineTranslationPreviewDialog(project, "fr", proposals, listOf(reviewRoot()))
         try {
-            Assertions.assertTrue(dialog.markForReview.isVisible)
-            Assertions.assertFalse(dialog.markForReview.isSelected, "not checked: nothing is marked by default")
-            Assertions.assertTrue(dialog.markForReview.isEnabled, "not locked: checking it turns reviews on, as for a fill")
+            Assertions.assertFalse(dialog.markForReview.isVisible)
             Assertions.assertNull(dialog.reviewOrigins())
         } finally {
             Disposer.dispose(dialog.disposable)
