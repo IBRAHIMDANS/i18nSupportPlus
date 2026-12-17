@@ -24,6 +24,7 @@
 - [Types] **`i18next.d.ts` follows only the reference locale**: saving a `package.json` or another locale no longer rereads it, and deleting or renaming a reference file rewrites the declaration.
 - [Inspections] **A namespace loaded elsewhere is no longer reported**: `i18n.loadNamespaces('admin')`, `withTranslation('admin')` and `<Translation ns="admin">` now count as loading it.
 - [Search] **Opening a translation from Search Everywhere no longer throws an error** when the key's parent is a plain text in the locale's JSON file (`"a": "text"` while the key is `a.b`): the file opens on that value.
+- [Machine translation] **Retranslating no longer offers to turn reviews on**: in a module without reviews, the preview of *Retranslate Stale Translations* and of the lagging locales hides *Mark written values for review*.
 
 ## 1.23.0 - 2026-12-02
 

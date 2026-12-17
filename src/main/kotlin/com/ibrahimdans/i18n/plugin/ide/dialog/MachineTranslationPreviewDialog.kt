@@ -35,9 +35,9 @@ import javax.swing.table.DefaultTableModel
  * roots of the modules they belong to: checked when reviews are already on in all of them (their
  * `.i18n-reviews` folder exists), unchecked otherwise. Checking it turns them on there when writing.
  * A retranslation where reviews are on always marks what it writes: the box stays checked, locked —
- * unmarked, a value would no longer say which source it was translated from. Where they are off — the
- * lagging locales of a module without reviews — nothing has a source to lose: the box is left
- * unchecked and free, as for a fill.
+ * unmarked, a value would no longer say which source it was translated from. Where they are off — values
+ * stale in git history, lagging locales — the box is hidden: correcting values already there is no
+ * reason to turn reviews on.
  */
 internal class MachineTranslationPreviewDialog(
     project: Project,
@@ -69,12 +69,12 @@ internal class MachineTranslationPreviewDialog(
         override fun isCellEditable(row: Int, column: Int) = column == 0 && proposals[row].result is Translation.Done
     }
 
-    /** Whether the values written are marked to review; hidden when no root is known to keep the marks. */
+    /** Whether the values written are marked to review; hidden when no root is known to keep the marks, or when replacing values where reviews are off. */
     internal val markForReview = JBCheckBox(PluginBundle.message("action.fill.preview.markReview")).apply {
         val store = ReviewStore.getInstance(project)
         val enabled = reviewRoots.isNotEmpty() && reviewRoots.all { store.isEnabled(it) }
         isSelected = enabled
-        isVisible = reviewRoots.isNotEmpty()
+        isVisible = reviewRoots.isNotEmpty() && (enabled || !replacing)
         if (replacing && enabled) {
             isEnabled = false
             toolTipText = PluginBundle.message("action.retranslate.preview.markReview")
