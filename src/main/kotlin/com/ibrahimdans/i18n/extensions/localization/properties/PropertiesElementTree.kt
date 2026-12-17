@@ -79,13 +79,23 @@ class PropertiesElementTree private constructor(
             property.psiElement.node.findChildByType(PropertiesTokenTypes.VALUE_CHARACTERS)?.psi
 
         /**
+         * The properties of [file], read from its text rather than from the index. Listed from the index
+         * first, a file it is late on (changed outside the IDE) makes the platform report "PSI and index
+         * do not match" against the plugin as soon as a value is read; and every value is read anyway.
+         */
+        fun propertiesOf(file: PropertiesFile): List<IProperty> {
+            file.containingFile.node
+            return file.properties
+        }
+
+        /**
          * Each key of [file], unescaped, with its property, the first one winning on a duplicate, read
          * once per version of the file: resolving a key asks for every level, and completion for every key.
          */
         private fun keysOf(file: PsiFile): Map<String, IProperty> =
             CachedValuesManager.getCachedValue(file) {
                 val keys = LinkedHashMap<String, IProperty>()
-                (file as PropertiesFile).properties.forEach { property ->
+                propertiesOf(file as PropertiesFile).forEach { property ->
                     property.unescapedKey?.let { keys.putIfAbsent(it, property) }
                 }
                 CachedValueProvider.Result.create(keys, file)
