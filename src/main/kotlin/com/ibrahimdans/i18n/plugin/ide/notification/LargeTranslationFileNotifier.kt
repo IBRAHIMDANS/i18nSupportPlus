@@ -71,12 +71,14 @@ class LargeTranslationFileNotifier : ProjectActivity {
         fun oversizedFiles(project: Project): List<VirtualFile> = oversizedFiles(project, SingleRootFileViewProvider::isTooLargeForIntelligence)
 
         internal fun oversizedFiles(project: Project, isTooLarge: (VirtualFile) -> Boolean): List<VirtualFile> {
-            val files = mutableListOf<VirtualFile>()
+            // Filtered during the walk: a list of every file of a large monorepo can exhaust the heap at startup.
+            val isCandidate = candidateFilter(project, isTooLarge)
+            val candidates = mutableListOf<VirtualFile>()
             ProjectFileIndex.getInstance(project).iterateContent { file ->
-                if (!file.isDirectory) files += file
+                if (isCandidate(file)) candidates += file
                 true
             }
-            return oversizedAmong(project, files, isTooLarge)
+            return sourcesAmong(project, candidates)
         }
 
         /**
@@ -87,15 +89,20 @@ class LargeTranslationFileNotifier : ProjectActivity {
             project: Project,
             files: Collection<VirtualFile>,
             isTooLarge: (VirtualFile) -> Boolean = SingleRootFileViewProvider::isTooLargeForIntelligence,
-        ): List<VirtualFile> {
+        ): List<VirtualFile> = sourcesAmong(project, files.filter(candidateFilter(project, isTooLarge)))
+
+        /** Whether a file is too large and of a translation format. The size goes first: it is the cheapest, and leaves almost none. */
+        private fun candidateFilter(project: Project, isTooLarge: (VirtualFile) -> Boolean): (VirtualFile) -> Boolean {
             val formats = IdeI18nRegistry.formats().filter { it.scannedByName() }
             val types = formats.flatMap { format -> format.types().map { it.languageFileType } }.toSet()
-            val config = Settings.getInstance(project).config()
-            val scope = config.searchScope(project)
-            val candidates = files.filter { file ->
-                file.isValid && !file.isDirectory && file.fileType in types && scope.contains(file) && isTooLarge(file)
-            }
+            val scope = Settings.getInstance(project).config().searchScope(project)
+            return { file -> file.isValid && !file.isDirectory && isTooLarge(file) && file.fileType in types && scope.contains(file) }
+        }
+
+        /** The [candidates] that [SourceDiscovery]'s rules make translation sources. */
+        private fun sourcesAmong(project: Project, candidates: List<VirtualFile>): List<VirtualFile> {
             if (candidates.isEmpty()) return emptyList()
+            val config = Settings.getInstance(project).config()
             val workspace = OversizedWorkspace(project, candidates)
             val listed = SourceDiscovery(workspace, IdeI18nRegistry, config).scannedSources().mapTo(HashSet()) { it.displayPath }
             return workspace.listedAmong(listed)

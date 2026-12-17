@@ -33,7 +33,7 @@ internal object PropertiesTranslationPsi {
 
     /** Every key of [file] with its value, each key whole: one level, as `.`-joined paths spell it. */
     fun collectLeaves(file: PsiFile, result: MutableMap<List<String>, String>) {
-        (file as? PropertiesFile)?.properties?.forEach { property ->
+        (file as? PropertiesFile)?.let(PropertiesElementTree::propertiesOf)?.forEach { property ->
             val key = property.unescapedKey ?: return@forEach
             result.putIfAbsent(listOf(key), property.unescapedValue.orEmpty())
         }
