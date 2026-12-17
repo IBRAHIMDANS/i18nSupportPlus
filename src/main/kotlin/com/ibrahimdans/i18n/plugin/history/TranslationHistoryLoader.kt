@@ -2,18 +2,19 @@ package com.ibrahimdans.i18n.plugin.history
 
 import com.ibrahimdans.i18n.ParsedFormat
 import com.ibrahimdans.i18n.plugin.format.ParsedNode
+import com.ibrahimdans.i18n.plugin.format.SymfonyCatalogue
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Reads the git history of a translation file and of its reference file, parses each version with
- * the `core` parsers (JSON, YAML) and hands the two histories to [TranslationFreshness]. Files of
- * another format have no answer: an empty result.
+ * the `core` parsers and hands the two histories to [TranslationFreshness]. Files of a format `core`
+ * does not parse (TypeScript and JavaScript catalogues) have no answer: an empty result.
  *
  * Both files are read at the same commits — those that touched either — so that a version of one is
  * comparable in time with a version of the other. A history cut by [limit] or by a shallow clone is
- * [FileHistory.truncated]. Results are kept by HEAD commit: the next commit recomputes, a repeated
+ * [FileHistory.truncated]. A file moved or renamed is followed under its earlier names. Results are kept by HEAD commit: the next commit recomputes, a repeated
  * question on the same HEAD costs nothing. [checkCancelled] is called between commits.
  */
 class TranslationHistoryLoader(
@@ -36,7 +37,7 @@ class TranslationHistoryLoader(
 
     /**
      * The freshness of each key of [translation] against [reference], both paths relative to [root].
-     * Empty outside a repository, without commits, or for a format that is not JSON or YAML.
+     * Empty outside a repository, without commits, or for a format `core` does not parse.
      */
     fun freshness(root: Path, reference: String, translation: String): Map<List<String>, KeyFreshness> {
         val head = reader.head(root) ?: return emptyMap()
@@ -48,25 +49,31 @@ class TranslationHistoryLoader(
     }
 
     private fun compute(root: Path, reference: String, translation: String): Map<List<String>, KeyFreshness> {
-        val format = formatOf(reference)?.takeIf { it === formatOf(translation) } ?: return emptyMap()
-        val newestFirst = reader.commits(root, listOf(reference, translation), limit)
+        val (referenceFormat, translationFormat) = formatsOf(reference, translation) ?: return emptyMap()
+        val referenceNames = namesOf(root, reference)
+        val translationNames = namesOf(root, translation)
+        val newestFirst = reader.commits(root, (referenceNames + translationNames).distinct(), limit)
         if (newestFirst.isEmpty()) return emptyMap()
         val commits = newestFirst.asReversed()
         val truncated = newestFirst.size >= limit || reader.isShallow(root)
         return TranslationFreshness.evaluate(
-            history(root, reference, format, commits, truncated),
-            history(root, translation, format, commits, truncated),
+            history(root, referenceNames, referenceFormat, commits, truncated),
+            history(root, translationNames, translationFormat, commits, truncated),
         )
     }
 
-    private fun history(root: Path, path: String, format: ParsedFormat, commits: List<String>, truncated: Boolean): FileHistory {
-        val extension = path.substringAfterLast('.', "")
+    /** [path] and its earlier names, newest first, as far as they are of the same extension. */
+    private fun namesOf(root: Path, path: String): List<String> =
+        listOf(path) + reader.previousPaths(root, path, limit).takeWhile { extensionOf(it) == extensionOf(path) }
+
+    private fun history(root: Path, names: List<String>, format: ParsedFormat, commits: List<String>, truncated: Boolean): FileHistory {
+        val extension = extensionOf(names.first())
         val versions = mutableListOf<TranslationVersion>()
         var previousText: String? = null
         var previousValues: Map<List<String>, String> = emptyMap()
         commits.forEachIndexed { order, commit ->
             checkCancelled()
-            val text = reader.contentAt(root, commit, path)
+            val text = names.firstNotNullOfOrNull { reader.contentAt(root, commit, it) }
             // A commit that left the file as it was: same values, no parse.
             if (text != previousText) {
                 // A version that does not parse (a merge in progress committed by mistake) is skipped.
@@ -79,11 +86,12 @@ class TranslationHistoryLoader(
         return FileHistory(versions, truncated)
     }
 
+    /** The texts of [tree] by key path. A blank one is no value yet: filling it is no change of the source. */
     private fun flatten(tree: Tree<ParsedNode>): Map<List<String>, String> {
         val result = linkedMapOf<List<String>, String>()
         fun walk(node: Tree<ParsedNode>, path: List<String>) {
             if (node.isTree()) node.entries().orEmpty().forEach { (name, child) -> walk(child, path + name) }
-            else node.value().value?.let { if (path.isNotEmpty()) result[path] = it }
+            else node.value().value?.let { if (path.isNotEmpty() && it.isNotBlank()) result[path] = it }
         }
         walk(tree, emptyList())
         return result
@@ -93,9 +101,22 @@ class TranslationHistoryLoader(
         /** How many commits of a file's history are read. */
         const val DEFAULT_DEPTH = 500
 
-        private fun formatOf(path: String): ParsedFormat? {
-            val extension = path.substringAfterLast('.', "").lowercase()
-            return ParsedFormat.entries.firstOrNull { extension in it.extensions }
+        private val FORMATS = ParsedFormat.entries +
+            listOf(ParsedFormat.PO, ParsedFormat.PHP, ParsedFormat.ARB, ParsedFormat.PROPERTIES, ParsedFormat.XLIFF)
+
+        private fun extensionOf(path: String): String = path.substringAfterLast('.', "").lowercase()
+
+        /**
+         * How to read [reference] and [translation]; null when they are not of one format read here.
+         * Symfony names both its XLIFF files after their locale (`messages.en.xlf`); Angular's source
+         * file names none (`messages.xlf`), and the two are then read by unit id.
+         */
+        private fun formatsOf(reference: String, translation: String): Pair<ParsedFormat, ParsedFormat>? {
+            val format = FORMATS.firstOrNull { extensionOf(reference) in it.extensions && extensionOf(translation) in it.extensions } ?: return null
+            if (format === ParsedFormat.XLIFF && SymfonyCatalogue.parse(reference.substringAfterLast('/')) == null) {
+                return ParsedFormat.ANGULAR_XLIFF_SOURCE to ParsedFormat.ANGULAR_XLIFF
+            }
+            return format to format
         }
     }
 }

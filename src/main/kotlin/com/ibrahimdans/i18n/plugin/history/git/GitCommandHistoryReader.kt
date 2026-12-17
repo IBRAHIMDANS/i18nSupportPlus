@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.history.git
 
 import com.ibrahimdans.i18n.plugin.history.GitHistoryReader
+import com.ibrahimdans.i18n.plugin.history.RenameLog
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.VcsException
 import git4idea.commands.Git
@@ -37,6 +38,14 @@ class GitCommandHistoryReader(private val project: Project) : GitHistoryReader {
         handler.addParameters(paths)
         val result = Git.getInstance().runCommand(handler)
         return if (result.success()) result.output.map { it.trim() }.filter { it.isNotEmpty() } else emptyList()
+    }
+
+    override fun previousPaths(root: Path, path: String, limit: Int): List<String> {
+        val repository = repository(root) ?: return emptyList()
+        val handler = GitLineHandler(project, repository.root, GitCommand.LOG)
+        handler.addParameters("--follow", "--name-status", "--format=", "-n", limit.toString(), "--", path)
+        val result = Git.getInstance().runCommand(handler)
+        return if (result.success()) RenameLog.previousPaths(path, result.output) else emptyList()
     }
 
     override fun contentAt(root: Path, commit: String, path: String): String? {

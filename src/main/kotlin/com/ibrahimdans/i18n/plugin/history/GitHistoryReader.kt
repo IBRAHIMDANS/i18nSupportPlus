@@ -20,6 +20,28 @@ interface GitHistoryReader {
     /** The commits that touched one of [paths] (relative to [root]), newest first, at most [limit]. */
     fun commits(root: Path, paths: List<String>, limit: Int): List<String>
 
+    /** The names [path] had before it was moved or renamed, newest first; empty when it never was. At most [limit] commits are read. */
+    fun previousPaths(root: Path, path: String, limit: Int): List<String>
+
     /** The text of [path] at [commit]; null when the file did not exist then. */
     fun contentAt(root: Path, commit: String, path: String): String?
+}
+
+/** Reads `git log --follow --name-status --format=` on one file. */
+internal object RenameLog {
+
+    /**
+     * The earlier names of [path], newest first. A copy ends the search: a `fr.json` started as a copy
+     * of `en.json`, which `--follow` would go on with, has no history of its own before it.
+     */
+    fun previousPaths(path: String, lines: List<String>): List<String> {
+        val result = mutableListOf<String>()
+        for (line in lines) {
+            val (status, from, to) = line.split('\t').takeIf { it.size == 3 } ?: continue
+            if (to != (result.lastOrNull() ?: path)) continue
+            if (!status.startsWith("R")) break
+            result += from
+        }
+        return result
+    }
 }

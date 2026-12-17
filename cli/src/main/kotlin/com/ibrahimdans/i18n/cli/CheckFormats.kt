@@ -2,14 +2,7 @@ package com.ibrahimdans.i18n.cli
 
 import com.ibrahimdans.i18n.ParsedFormat
 import com.ibrahimdans.i18n.format.TsCatalogTree
-import com.ibrahimdans.i18n.plugin.format.ArbCatalogue
-import com.ibrahimdans.i18n.plugin.format.JsonTranslationTree
 import com.ibrahimdans.i18n.plugin.format.PhpArrayTranslationTree
-import com.ibrahimdans.i18n.plugin.format.PoTranslationTree
-import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
-import com.ibrahimdans.i18n.plugin.format.PropertiesTranslationTree
-import com.ibrahimdans.i18n.plugin.format.SymfonyXliffTree
-import com.ibrahimdans.i18n.plugin.format.XliffKeying
 import java.nio.file.Path
 
 /**
@@ -22,30 +15,24 @@ internal object CheckFormats {
 
     val TS = ParsedFormat("TS", "ts", listOf("ts", "js")) { text, _ -> TsCatalogTree.parse(text) }
 
-    val PO = ParsedFormat("PO", "plainObject", listOf("po", "pot")) { text, _ -> PoTranslationTree.parse(text) }
+    val PO = ParsedFormat.PO
 
-    val PHP = ParsedFormat("PHP", "php", listOf("php")) { text, _ -> PhpArrayTranslationTree.parse(text) }
+    val PHP = ParsedFormat.PHP
 
     /** Not scanned by name: [ArbSources] declares the catalogues, with the locale each one holds. */
-    val ARB = ParsedFormat("ARB", "json", listOf(ArbCatalogue.EXTENSION), scannedByName = false) { text, _ ->
-        JsonTranslationTree.parse(text, arb = true)
-    }
+    val ARB = ParsedFormat.ARB
 
     /** Not scanned by name: [PropertiesSources] declares the bundle files, with the locale each one holds. */
-    val PROPERTIES = ParsedFormat("Properties", "properties", listOf(PropertiesBundle.EXTENSION), scannedByName = false) { text, _ ->
-        PropertiesTranslationTree.parse(text)
-    }
+    val PROPERTIES = ParsedFormat.PROPERTIES
 
     /** Not scanned by name: [SymfonySources] declares the catalogues of a Symfony project, keyed as Symfony keys them. */
-    val XLIFF = ParsedFormat("XLIFF", "xliff", listOf("xlf", "xliff"), scannedByName = false) { text, _ -> SymfonyXliffTree.parse(text) }
+    val XLIFF = ParsedFormat.XLIFF
 
     /**
      * Not scanned by name: [AngularSources] declares the files `angular.json` names, each read by its role
      * (source-locale file or locale's file) — this parser reads a locale's file.
      */
-    val ANGULAR_XLIFF = ParsedFormat("XLIFF", "xliff", listOf("xlf", "xliff"), scannedByName = false) { text, _ ->
-        SymfonyXliffTree.parse(text, XliffKeying.ANGULAR_TARGET)
-    }
+    val ANGULAR_XLIFF = ParsedFormat.ANGULAR_XLIFF
 
     val ALL: List<ParsedFormat> = ParsedFormat.entries + listOf(TS, PO, PHP, ARB, PROPERTIES, XLIFF, ANGULAR_XLIFF)
 

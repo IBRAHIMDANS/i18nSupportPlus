@@ -1,7 +1,14 @@
 package com.ibrahimdans.i18n
 
+import com.ibrahimdans.i18n.plugin.format.ArbCatalogue
 import com.ibrahimdans.i18n.plugin.format.JsonTranslationTree
 import com.ibrahimdans.i18n.plugin.format.ParsedNode
+import com.ibrahimdans.i18n.plugin.format.PhpArrayTranslationTree
+import com.ibrahimdans.i18n.plugin.format.PoTranslationTree
+import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
+import com.ibrahimdans.i18n.plugin.format.PropertiesTranslationTree
+import com.ibrahimdans.i18n.plugin.format.SymfonyXliffTree
+import com.ibrahimdans.i18n.plugin.format.XliffKeying
 import com.ibrahimdans.i18n.plugin.format.YamlTranslationTree
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import java.io.File
@@ -48,7 +55,31 @@ class ParsedFormat(
         }
         val YAML = ParsedFormat("YAML", "yaml", listOf("yml", "yaml")) { text, _ -> YamlTranslationTree.parse(text) }
 
-        /** The built-in formats. */
+        val PO = ParsedFormat("PO", "plainObject", listOf("po", "pot")) { text, _ -> PoTranslationTree.parse(text) }
+
+        val PHP = ParsedFormat("PHP", "php", listOf("php")) { text, _ -> PhpArrayTranslationTree.parse(text) }
+
+        val ARB = ParsedFormat("ARB", "json", listOf(ArbCatalogue.EXTENSION), scannedByName = false) { text, _ ->
+            JsonTranslationTree.parse(text, arb = true)
+        }
+
+        val PROPERTIES = ParsedFormat("Properties", "properties", listOf(PropertiesBundle.EXTENSION), scannedByName = false) { text, _ ->
+            PropertiesTranslationTree.parse(text)
+        }
+
+        /** A Symfony XLIFF catalogue, keyed as Symfony keys it. */
+        val XLIFF = xliff(XliffKeying.SYMFONY)
+
+        /** Angular's source-locale file, `messages.xlf`. */
+        val ANGULAR_XLIFF_SOURCE = xliff(XliffKeying.ANGULAR_SOURCE)
+
+        /** An Angular locale's file, `messages.fr.xlf`. */
+        val ANGULAR_XLIFF = xliff(XliffKeying.ANGULAR_TARGET)
+
+        private fun xliff(keying: XliffKeying) =
+            ParsedFormat("XLIFF", "xliff", listOf("xlf", "xliff"), scannedByName = false) { text, _ -> SymfonyXliffTree.parse(text, keying) }
+
+        /** The formats a scan by name reads with no more setup; the others above are for a tool to add. */
         val entries: List<ParsedFormat> = listOf(JSON, YAML)
     }
 }
