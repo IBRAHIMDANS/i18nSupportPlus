@@ -43,6 +43,8 @@ class TranslationHistoryLoaderTest {
         override fun isShallow(root: Path): Boolean = git("rev-parse", "--is-shallow-repository") == "true"
         override fun commits(root: Path, paths: List<String>, limit: Int): List<String> =
             git("log", "--format=%H", "-n", "$limit", "--", *paths.toTypedArray()).lines().filter { it.isNotBlank() }
+        override fun previousPaths(root: Path, path: String, limit: Int): List<String> =
+            RenameLog.previousPaths(path, git("log", "--follow", "--name-status", "--format=", "-n", "$limit", "--", path).lines())
         override fun contentAt(root: Path, commit: String, path: String): String? =
             git("show", "$commit:$path").takeIf { !it.startsWith("fatal:") }
     }
@@ -123,12 +125,12 @@ class TranslationHistoryLoaderTest {
     }
 
     @Test
-    fun `a format other than JSON or YAML has no answer`() {
-        write("locales/en.properties", "save=Save")
-        write("locales/fr.properties", "save=Enregistrer")
-        commit("props")
+    fun `a format without a parser has no answer`() {
+        write("locales/en.ts", "export default { save: 'Save' }")
+        write("locales/fr.ts", "export default { save: 'Enregistrer' }")
+        commit("ts")
 
-        assertEquals(emptyMap<List<String>, KeyFreshness>(), TranslationHistoryLoader(ProcessReader()).freshness(repo, "locales/en.properties", "locales/fr.properties"))
+        assertEquals(emptyMap<List<String>, KeyFreshness>(), TranslationHistoryLoader(ProcessReader()).freshness(repo, "locales/en.ts", "locales/fr.ts"))
     }
 
     @Test
@@ -138,5 +140,86 @@ class TranslationHistoryLoaderTest {
         }
 
         assertEquals(emptyMap<List<String>, KeyFreshness>(), TranslationHistoryLoader(noHead).cached(repo, "locales/en.json", "locales/fr.json"))
+    }
+
+    /** Commits [reference] then its [changed] text, [translation] staying as it was, and returns the states read. */
+    private fun afterSourceChange(reference: Pair<String, String>, translation: Pair<String, String>, changed: String): Map<List<String>, KeyFreshness> {
+        write(reference.first, reference.second)
+        write(translation.first, translation.second)
+        commit("add")
+        write(reference.first, changed)
+        commit("change the source")
+        return TranslationHistoryLoader(ProcessReader()).freshness(repo, reference.first, translation.first)
+    }
+
+    private fun assertStale(state: KeyFreshness?) {
+        assertEquals(listOf(Freshness.STALE, "Save", "Save and close", "Enregistrer"), state?.let { listOf(it.status, it.oldSource, it.newSource, it.value) })
+    }
+
+    @Test
+    fun `properties, ARB, PO and PHP files are read`() {
+        assertStale(
+            afterSourceChange("i18n/messages.properties" to "form.save=Save", "i18n/messages_fr.properties" to "form.save=Enregistrer", "form.save=Save and close")[listOf("form.save")],
+        )
+        val arb = afterSourceChange(
+            "l10n/app_en.arb" to """{"@@locale": "en", "save": "Save", "@save": {"description": "Button"}}""",
+            "l10n/app_fr.arb" to """{"@@locale": "fr", "save": "Enregistrer"}""",
+            """{"@@locale": "en", "save": "Save and close", "@save": {"description": "A button"}}""",
+        )
+        assertStale(arb[save])
+        assertEquals(setOf(save), arb.keys, "the metadata is no key")
+        assertStale(
+            afterSourceChange("po/en.po" to "msgid \"save\"\nmsgstr \"Save\"\n", "po/fr.po" to "msgid \"save\"\nmsgstr \"Enregistrer\"\n", "msgid \"save\"\nmsgstr \"Save and close\"\n")[save],
+        )
+        assertStale(
+            afterSourceChange(
+                "lang/en/form.php" to "<?php return ['form' => ['save' => 'Save']];",
+                "lang/fr/form.php" to "<?php return ['form' => ['save' => 'Enregistrer']];",
+                "<?php return ['form' => ['save' => 'Save and close']];",
+            )[listOf("form", "save")],
+        )
+    }
+
+    private fun xliff(unit: String) =
+        """<?xml version="1.0"?><xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2"><file source-language="en"><body>$unit</body></file></xliff>"""
+
+    @Test
+    fun `an XLIFF file is read as Symfony or Angular keys it`() {
+        fun symfony(text: String) = xliff("""<trans-unit id="1" resname="save"><source>save</source><target>$text</target></trans-unit>""")
+        assertStale(afterSourceChange("translations/messages.en.xlf" to symfony("Save"), "translations/messages.fr.xlf" to symfony("Enregistrer"), symfony("Save and close"))[save])
+
+        fun source(text: String) = xliff("""<trans-unit id="save"><source>$text</source></trans-unit>""")
+        val fr = xliff("""<trans-unit id="save"><source>Save</source><target>Enregistrer</target></trans-unit>""")
+        assertStale(afterSourceChange("src/locale/messages.xlf" to source("Save"), "src/locale/messages.fr.xlf" to fr, source("Save and close"))[save])
+    }
+
+    @Test
+    fun `a source filled after the translation is no change of the source`() {
+        val result = afterSourceChange("po/en.po" to "msgid \"save\"\nmsgstr \"\"\n", "po/fr.po" to "msgid \"save\"\nmsgstr \"Enregistrer\"\n", "msgid \"save\"\nmsgstr \"Save\"\n")
+
+        assertEquals(Freshness.UNKNOWN, result.getValue(save).status)
+    }
+
+    @Test
+    fun `a source changed before both files moved is still stale`() {
+        write("locales/en.json", """{"save": "Save and close", "cancel": "Cancel"}""")
+        commit("two")
+        git("mv", "locales", "i18n")
+        commit("move the folder")
+        Files.createDirectories(repo.resolve("app"))
+        git("mv", "i18n/fr.json", "app/fr.json")
+        commit("move the translation again")
+
+        val result = TranslationHistoryLoader(ProcessReader()).freshness(repo, "i18n/en.json", "app/fr.json")
+
+        assertStale(result[save])
+        assertEquals(Freshness.UP_TO_DATE, result.getValue(listOf("cancel")).status)
+    }
+
+    @Test
+    fun `the earlier names stop at a copy`() {
+        val lines = listOf("M\tc.json", "R100\tb.json\tc.json", "R080\ta.json\tb.json", "C090\ten.json\ta.json", "R100\told.json\ten.json")
+
+        assertEquals(listOf("b.json", "a.json"), RenameLog.previousPaths("c.json", lines))
     }
 }
