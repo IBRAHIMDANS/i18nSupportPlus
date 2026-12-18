@@ -281,7 +281,8 @@
             <action id="com.ibrahimdans.i18n.ImportTranslations"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.ImportTranslationsAction"/>
             <action id="com.ibrahimdans.i18n.CheckTranslationBundle"
-                    class="com.ibrahimdans.i18n.plugin.ide.actions.CheckTranslationBundleAction"/>
+                    class="com.ibrahimdans.i18n.plugin.ide.actions.CheckTranslationBundleAction"
+                    icon="AllIcons.General.InspectionsEye"/>
             <separator/>
             <!-- Hidden outside i18next modules: the generated file is committed. Once it exists, it follows the reference locale unless the toggle is off. -->
             <action id="com.ibrahimdans.i18n.GenerateI18nTypes"

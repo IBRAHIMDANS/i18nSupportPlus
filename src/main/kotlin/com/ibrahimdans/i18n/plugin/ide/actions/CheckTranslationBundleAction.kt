@@ -34,7 +34,7 @@ import java.nio.file.Path
 /**
  * *Check Translation Bundle…*: a folder or a zip exported by a translation platform, checked against
  * the project before it is imported ([TranslationBundleCheck]). Checking writes nothing in the project;
- * the report's dialog offers to import what is sound ([BundleReportDialog]). Waits for the indexes: the keys
+ * the report, a tab of the I18n tool window, offers to import what is sound ([BundleReportPanel]). Waits for the indexes: the keys
  * the code uses are searched.
  */
 class CheckTranslationBundleAction : AnAction() {
@@ -74,7 +74,7 @@ class CheckTranslationBundleAction : AnAction() {
                 when {
                     checked == null -> Messages.showErrorDialog(project, error.orEmpty(), title)
                     checked.report.locales.isEmpty() -> Messages.showInfoMessage(project, PluginBundle.message("action.bundle.noFile"), title)
-                    else -> BundleReportDialog(project, checked, scope).show()
+                    else -> BundleReportContent.show(project, path, checked, scope)
                 }
             }
         }

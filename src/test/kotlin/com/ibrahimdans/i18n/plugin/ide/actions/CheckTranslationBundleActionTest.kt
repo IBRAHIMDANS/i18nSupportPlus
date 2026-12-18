@@ -43,7 +43,7 @@ class CheckTranslationBundleActionTest : PlatformBaseTest() {
     }
 
     @Test
-    fun theDialogHandsOverTheRowsItsFiltersLeave() {
+    fun theReportHandsOverTheRowsItsFiltersLeave() {
         val report = BundleReport(
             "en", listOf("de", "fr"),
             listOf(
@@ -52,14 +52,10 @@ class CheckTranslationBundleActionTest : PlatformBaseTest() {
                 BundleProblem(BundleProblemKind.UNKNOWN, listOf("de", "fr"), "figma"),
             ),
         )
-        val dialog = BundleReportDialog(project, CheckedBundle(report, CsvTranslationCodec.ImportPlan(emptyList(), emptyList(), emptyList())), ModuleScope(null))
-        try {
-            dialog.filter(null, "fr")
-            Assertions.assertEquals(listOf("save", "figma"), dialog.shown().problems.map { it.key })
-            dialog.filter(BundleProblemKind.VARIABLES, null)
-            Assertions.assertEquals(listOf("mail"), dialog.shown().problems.map { it.key })
-        } finally {
-            dialog.close(0)
-        }
+        val panel = BundleReportPanel(project, CheckedBundle(report, CsvTranslationCodec.ImportPlan(emptyList(), emptyList(), emptyList())), ModuleScope(null))
+        panel.filter(null, "fr")
+        Assertions.assertEquals(listOf("save", "figma"), panel.shown().problems.map { it.key })
+        panel.filter(BundleProblemKind.VARIABLES, null)
+        Assertions.assertEquals(listOf("mail"), panel.shown().problems.map { it.key })
     }
 }

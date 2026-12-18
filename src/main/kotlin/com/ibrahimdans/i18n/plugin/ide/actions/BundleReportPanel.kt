@@ -8,7 +8,6 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.utils.CoreMessages
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
-import com.intellij.CommonBundle
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
@@ -18,7 +17,6 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
-import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
@@ -46,7 +44,6 @@ import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
 import java.io.IOException
 import javax.swing.AbstractAction
-import javax.swing.Action
 import javax.swing.Icon
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -62,17 +59,20 @@ import javax.swing.table.DefaultTableModel
 import javax.swing.table.TableRowSorter
 
 /**
- * The problems of an export: a tab per kind with its count, a locale filter when the export holds several,
- * the selected problem in full below the table, its variables that differ in red. From there: open a key in
- * the project's reference file (double click, Enter or the link of the detail), hand the rows shown to the
- * translators as Markdown or CSV, import the values without a problem. Not modal: the file it opens can be
- * read and edited beside it.
+ * The problems of an export, shown in a tab of the I18n tool window ([BundleReportContent]): a tab per kind
+ * with its count, a locale filter when the export holds several, the selected problem in full below the table,
+ * its variables that differ in red. From there: open a key in the project's reference file (double click,
+ * Enter or the link of the detail), hand the rows shown to the translators as Markdown or CSV, import the
+ * values without a problem. Docked rather than a window of its own: it stays beside the code being fixed.
+ *
+ * [onImported] runs once an import is confirmed: the report no longer describes the project.
  */
-internal class BundleReportDialog(
+internal class BundleReportPanel(
     private val project: Project,
     private val checked: CheckedBundle,
     private val scope: ModuleScope,
-) : DialogWrapper(project, true, IdeModalityType.MODELESS) {
+    private val onImported: () -> Unit = {},
+) : JPanel(BorderLayout(0, JBUI.scale(6))) {
 
     private val report = checked.report
 
@@ -96,12 +96,10 @@ internal class BundleReportDialog(
     }
     private val openKey = JBLabel(PluginBundle.message("action.bundle.detail.open")).apply { icon = AllIcons.Actions.EditSource }
 
+    private val title = PluginBundle.message("action.bundle.title")
+
     init {
-        title = PluginBundle.message("action.bundle.dialog.title", report.problems.size)
-        setOKButtonText(PluginBundle.message("action.bundle.import", checked.importable.entries.size))
-        okAction.isEnabled = checked.importable.entries.isNotEmpty()
-        setCancelButtonText(CommonBundle.getCloseButtonText())
-        init()
+        layOut()
     }
 
     /** The report on the rows the tab and the locale leave. */
@@ -137,31 +135,30 @@ internal class BundleReportDialog(
 
     // ── Actions ──────────────────────────────────────────────────────────────
 
-    /** Import is the dialog's main button, but it keeps the dialog open until the preview is confirmed. */
-    override fun doOKAction() {
+    /** The preview of the import opens first: nothing is written before it is confirmed. */
+    private fun importValues() {
         PluginCoroutineScope.of(project).launch {
-            // The report no longer describes the project once the values are written.
             if (ImportTranslationsAction.previewAndApply(project, checked.importable, scope)) {
-                withContext(Dispatchers.EDT) { close(OK_EXIT_CODE) }
+                withContext(Dispatchers.EDT) { onImported() }
             }
         }
     }
 
-    override fun createActions(): Array<Action> = arrayOf(
-        object : DialogWrapperAction(PluginBundle.message("action.bundle.export")) {
-            override fun doAction(e: ActionEvent?) {
-                val button = e?.source as? JButton ?: return
-                JPopupMenu().apply {
-                    add(JMenuItem(PluginBundle.message("action.bundle.copy"))).addActionListener {
-                        CopyPasteManager.getInstance().setContents(StringSelection(shown().toMarkdown()))
-                    }
-                    add(JMenuItem(PluginBundle.message("action.bundle.save"))).addActionListener { save() }
-                }.show(button, 0, button.height)
-            }
-        },
-        okAction,
-        cancelAction,
-    )
+    private fun importButton() = JButton(PluginBundle.message("action.bundle.import", checked.importable.entries.size)).apply {
+        isEnabled = checked.importable.entries.isNotEmpty()
+        addActionListener { importValues() }
+    }
+
+    private fun exportButton(): JButton = JButton(PluginBundle.message("action.bundle.export")).apply {
+        addActionListener {
+            JPopupMenu().apply {
+                add(JMenuItem(PluginBundle.message("action.bundle.copy"))).addActionListener {
+                    CopyPasteManager.getInstance().setContents(StringSelection(shown().toMarkdown()))
+                }
+                add(JMenuItem(PluginBundle.message("action.bundle.save"))).addActionListener { save() }
+            }.show(this, 0, height)
+        }
+    }
 
     private fun save() {
         val descriptor = FileSaverDescriptor(
@@ -191,7 +188,7 @@ internal class BundleReportDialog(
 
     // ── Layout ───────────────────────────────────────────────────────────────
 
-    override fun createCenterPanel(): JComponent {
+    private fun layOut() {
         report.problems.forEach { model.addRow(rowOf(it)) }
         sorter.rowFilter = object : RowFilter<DefaultTableModel, Int>() {
             override fun include(entry: Entry<out DefaultTableModel, out Int>) = isShown(report.problems[entry.identifier])
@@ -254,15 +251,22 @@ internal class BundleReportDialog(
             if (report.unread.isNotEmpty()) add(CoreMessages.message("bundle.report.unread", report.unread.joinToString(", ")))
         }
         selectFirstRow()
-        return JPanel(BorderLayout(0, JBUI.scale(6))).apply {
-            if (showsLocale) add(JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply { add(locales) }, BorderLayout.NORTH)
-            add(tabs, BorderLayout.CENTER)
-            if (notes.isNotEmpty()) add(JBLabel("<html>${notes.joinToString("<br>") { StringUtil.escapeXmlEntities(it) }}</html>"), BorderLayout.SOUTH)
-            preferredSize = JBUI.size(1100, 620)
+        // The actions first, where a docked panel's eye starts; the filter at the other end.
+        val bar = JPanel(BorderLayout()).apply {
+            add(JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(6), 0)).apply {
+                add(importButton())
+                add(exportButton())
+            }, BorderLayout.WEST)
+            if (showsLocale) add(JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply { add(locales) }, BorderLayout.EAST)
         }
+        border = JBUI.Borders.empty(6)
+        add(bar, BorderLayout.NORTH)
+        add(tabs, BorderLayout.CENTER)
+        if (notes.isNotEmpty()) add(JBLabel("<html>${notes.joinToString("<br>") { StringUtil.escapeXmlEntities(it) }}</html>"), BorderLayout.SOUTH)
     }
 
-    override fun getPreferredFocusedComponent(): JComponent = table
+    /** The component to focus when the tab is shown. */
+    internal val focusTarget: JComponent get() = table
 
     /** Each tab's kind with the count of its problems in the locale chosen. */
     private fun updateTabTitles() {
@@ -306,7 +310,8 @@ internal class BundleReportDialog(
 
     private fun escape(text: String) = StringUtil.escapeXmlEntities(text)
 
-    private val errorColor = "#" + ColorUtil.toHex(NamedColorUtil.getErrorForeground())
+    // A getter: read while the panel lays itself out, before the properties below the constructor are set.
+    private val errorColor get() = "#" + ColorUtil.toHex(NamedColorUtil.getErrorForeground())
 
     /** The kind's icon, its name as tooltip. */
     private class KindRenderer : DefaultTableCellRenderer() {
