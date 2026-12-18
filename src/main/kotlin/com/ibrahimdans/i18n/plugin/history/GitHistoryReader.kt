@@ -30,6 +30,18 @@ interface GitHistoryReader {
     fun commitBefore(root: Path, path: String, epochMillis: Long): String? = null
 }
 
+/** The `git` arguments of [GitHistoryReader.commitBefore]: the last commit touching [path] before [epochMillis]. */
+internal fun commitBeforeArguments(path: String, epochMillis: Long): List<String> =
+    listOf("log", "-n", "1", "--format=%H", "--before=@${epochMillis / 1000}", "--", path)
+
+/** The text [file] had in its last commit before [epochMillis]; null outside a repository or when no commit held it then. */
+fun GitHistoryReader.contentBefore(file: Path, epochMillis: Long): String? {
+    val root = rootOf(file) ?: return null
+    val relative = root.relativize(file).toString().replace('\\', '/')
+    val commit = commitBefore(root, relative, epochMillis) ?: return null
+    return contentAt(root, commit, relative)
+}
+
 /** Reads `git log --follow --name-status --format=` on one file. */
 internal object RenameLog {
 

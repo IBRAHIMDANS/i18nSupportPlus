@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.history.git
 
 import com.ibrahimdans.i18n.plugin.history.GitHistoryReader
 import com.ibrahimdans.i18n.plugin.history.RenameLog
+import com.ibrahimdans.i18n.plugin.history.commitBeforeArguments
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.VcsException
 import git4idea.commands.Git
@@ -60,7 +61,7 @@ class GitCommandHistoryReader(private val project: Project) : GitHistoryReader {
     override fun commitBefore(root: Path, path: String, epochMillis: Long): String? {
         val repository = repository(root) ?: return null
         val handler = GitLineHandler(project, repository.root, GitCommand.LOG)
-        handler.addParameters("-n", "1", "--format=%H", "--before=@${epochMillis / 1000}", "--", path)
+        handler.addParameters(commitBeforeArguments(path, epochMillis).drop(1))
         val result = Git.getInstance().runCommand(handler)
         return if (result.success()) result.output.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } else null
     }

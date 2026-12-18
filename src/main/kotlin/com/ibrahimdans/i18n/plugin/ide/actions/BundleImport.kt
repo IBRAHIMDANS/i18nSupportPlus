@@ -85,7 +85,7 @@ internal object BundleImport {
      * level or namespace, a name taken) creates the new key instead, its old one left for the unused-key inspection.
      * Then the files of the new languages, then every value in one command.
      */
-    private suspend fun apply(project: Project, choice: Choice, scope: ModuleScope) {
+    internal suspend fun apply(project: Project, choice: Choice, scope: ModuleScope) {
         val done = mutableListOf<String>()
         val tools = KeyMaintenanceTools(project)
         val moduleName = scope.config?.let { it.name.ifBlank { it.rootDirectory } }

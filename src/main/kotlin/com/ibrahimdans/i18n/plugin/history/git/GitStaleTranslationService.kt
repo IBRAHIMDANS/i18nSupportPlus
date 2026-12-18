@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.history.git
 import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.history.TranslationHistoryLoader
+import com.ibrahimdans.i18n.plugin.history.contentBefore
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
@@ -40,10 +41,7 @@ class GitStaleTranslationService(private val project: Project) : GitStaleTransla
 
     override fun contentBefore(file: VirtualFile, epochMillis: Long): String? {
         val path = runCatching { file.toNioPath() }.getOrNull() ?: return null
-        val root = reader.rootOf(path) ?: return null
-        val relative = root.relativize(path).toString().replace('\\', '/')
-        val commit = reader.commitBefore(root, relative, epochMillis) ?: return null
-        return reader.contentAt(root, commit, relative)
+        return reader.contentBefore(path, epochMillis)
     }
 
     private fun start(translation: VirtualFile, reference: VirtualFile, files: FilePair) {
