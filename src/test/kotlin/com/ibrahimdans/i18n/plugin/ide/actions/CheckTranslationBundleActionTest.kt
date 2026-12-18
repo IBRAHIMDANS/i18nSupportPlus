@@ -4,7 +4,10 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.check.BundleProblem
 import com.ibrahimdans.i18n.plugin.check.BundleProblemKind
 import com.ibrahimdans.i18n.plugin.check.BundleReport
-import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
+import com.ibrahimdans.i18n.plugin.check.BundleImportPlan
+import com.ibrahimdans.i18n.plugin.check.BundleNewLocale
+import com.ibrahimdans.i18n.plugin.check.BundleRename
+import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportEntry
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.testFramework.PlatformTestUtil
 import org.junit.jupiter.api.Assertions
@@ -35,7 +38,8 @@ class CheckTranslationBundleActionTest : PlatformBaseTest() {
             listOf(
                 BundleProblemKind.MISSING to "common:save",
                 BundleProblemKind.VARIABLES to "common:mail",
-                BundleProblemKind.UNKNOWN to "common:figma",
+                BundleProblemKind.NEW to "common:added",
+                BundleProblemKind.NEW to "common:figma",
             ),
             found.get()!!.report.problems.map { it.kind to it.key },
         )
@@ -51,13 +55,31 @@ class CheckTranslationBundleActionTest : PlatformBaseTest() {
             listOf(
                 BundleProblem(BundleProblemKind.MISSING, listOf("fr"), "save"),
                 BundleProblem(BundleProblemKind.VARIABLES, listOf("de"), "mail"),
-                BundleProblem(BundleProblemKind.UNKNOWN, listOf("de", "fr"), "figma"),
+                BundleProblem(BundleProblemKind.NEW, listOf("de", "fr"), "figma"),
             ),
         )
-        val panel = BundleReportPanel(project, CheckedBundle(report, CsvTranslationCodec.ImportPlan(emptyList(), emptyList(), emptyList()), 3, 2), ModuleScope(null))
+        val panel = BundleReportPanel(project, CheckedBundle(report, BundleImportPlan(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), emptyList()), 3, 2), ModuleScope(null))
         panel.filter(null, "fr")
         Assertions.assertEquals(listOf("save", "figma"), panel.shown().problems.map { it.key })
         panel.filter(BundleProblemKind.VARIABLES, null)
         Assertions.assertEquals(listOf("mail"), panel.shown().problems.map { it.key })
+    }
+
+    @Test
+    fun aKeyLeftOutOfTheImportTakesItsValuesInANewLanguageWithIt() {
+        val archive = listOf(ImportEntry("archive", "en", "Archive", null), ImportEntry("archive", "fr", "Archiver", null))
+        val rename = BundleRename("login.title", "logIn_title", listOf(ImportEntry("logIn_title", "fr", "Connexion", "Se connecter")))
+        val german = BundleNewLocale("de_DE", "de", listOf(ImportEntry("archive", "de", "Archivieren", null), ImportEntry("save", "de", "Speichern", null)))
+        val update = ImportEntry("save", "fr", "Enregistrer", "Garder")
+        val plan = BundleImportPlan(listOf(update), archive, listOf(rename), emptyList(), listOf(german), emptyList())
+        val rows = BundleImport.rowsOf(plan, conflicts = mapOf(("save" to "fr") to "changed"))
+
+        Assertions.assertEquals(listOf(false, true, true, true, true, true), rows.map { it.chosen }, "a value changed since the export starts unchosen")
+        rows.filter { it.entry in archive || it.rename != null }.forEach { it.chosen = false }
+        val choice = BundleImport.choiceOf(plan, rows)
+
+        Assertions.assertEquals(emptyList<ImportEntry>(), choice.values)
+        Assertions.assertEquals(emptyList<BundleRename>(), choice.renames)
+        Assertions.assertEquals(listOf(german.copy(values = listOf(ImportEntry("save", "de", "Speichern", null)))), choice.newLocales)
     }
 }

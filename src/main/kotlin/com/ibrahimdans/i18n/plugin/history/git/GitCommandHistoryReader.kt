@@ -57,6 +57,14 @@ class GitCommandHistoryReader(private val project: Project) : GitHistoryReader {
         }
     }
 
+    override fun commitBefore(root: Path, path: String, epochMillis: Long): String? {
+        val repository = repository(root) ?: return null
+        val handler = GitLineHandler(project, repository.root, GitCommand.LOG)
+        handler.addParameters("-n", "1", "--format=%H", "--before=@${epochMillis / 1000}", "--", path)
+        val result = Git.getInstance().runCommand(handler)
+        return if (result.success()) result.output.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } else null
+    }
+
     private fun repository(root: Path): GitRepository? =
         GitRepositoryManager.getInstance(project).repositories.firstOrNull { it.root.toNioPath() == root }
 }

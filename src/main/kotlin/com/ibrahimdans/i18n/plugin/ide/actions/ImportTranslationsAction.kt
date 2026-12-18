@@ -129,9 +129,10 @@ class ImportTranslationsAction : AnAction() {
 
         /**
          * Applies all planned entries in one WriteCommandAction (single undo step). The summary counts
-         * the values written and names the entries no file took ([routePlan]).
+         * the values written and names the entries no file took ([routePlan]); [done] tells what was done
+         * before, the keys renamed or the files created by an export's import.
          */
-        private suspend fun applyPlan(project: Project, plan: ImportPlan, scope: ModuleScope) {
+        internal suspend fun applyPlan(project: Project, plan: ImportPlan, scope: ModuleScope, done: List<String> = emptyList()) {
             val routed = withBackgroundProgress(project, PluginBundle.message("action.import.progress.title"), cancellable = false) {
                 val config = Settings.getInstance(project).config()
                 // Scoped to the chosen module: writing against the project-wide source
@@ -161,7 +162,7 @@ class ImportTranslationsAction : AnAction() {
             withContext(Dispatchers.EDT) {
                 Messages.showInfoMessage(
                     project,
-                    summaryOf(plan, routed),
+                    (done + summaryOf(plan, routed)).joinToString("\n"),
                     PluginBundle.message("action.import.title")
                 )
             }

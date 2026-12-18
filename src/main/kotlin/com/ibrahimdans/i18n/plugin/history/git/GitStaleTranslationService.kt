@@ -38,6 +38,14 @@ class GitStaleTranslationService(private val project: Project) : GitStaleTransla
         return loader.freshness(files.root, files.reference, files.translation)
     }
 
+    override fun contentBefore(file: VirtualFile, epochMillis: Long): String? {
+        val path = runCatching { file.toNioPath() }.getOrNull() ?: return null
+        val root = reader.rootOf(path) ?: return null
+        val relative = root.relativize(path).toString().replace('\\', '/')
+        val commit = reader.commitBefore(root, relative, epochMillis) ?: return null
+        return reader.contentAt(root, commit, relative)
+    }
+
     private fun start(translation: VirtualFile, reference: VirtualFile, files: FilePair) {
         PluginCoroutineScope.of(project).launch {
             try {

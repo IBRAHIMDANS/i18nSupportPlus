@@ -25,6 +25,9 @@ interface GitHistoryReader {
 
     /** The text of [path] at [commit]; null when the file did not exist then. */
     fun contentAt(root: Path, commit: String, path: String): String?
+
+    /** The last commit that touched [path] before [epochMillis]; null when none did. */
+    fun commitBefore(root: Path, path: String, epochMillis: Long): String? = null
 }
 
 /** Reads `git log --follow --name-status --format=` on one file. */

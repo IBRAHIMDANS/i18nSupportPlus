@@ -70,19 +70,75 @@ class TranslationBundleCheckTest {
                 Triple(BundleProblemKind.MISSING, "fr_FR", "save"),
                 Triple(BundleProblemKind.VARIABLES, "fr_FR", "mail"),
                 Triple(BundleProblemKind.PLURALS, "fr_FR", "item_other"),
-                Triple(BundleProblemKind.UNKNOWN, "en_GB, fr_FR", "V_2_0-I2065:15991"),
                 Triple(BundleProblemKind.UNTRANSLATED, "fr_FR", "title"),
+                Triple(BundleProblemKind.TO_REVIEW, "fr_FR", "V_2_0-I2065:15991"),
                 Triple(BundleProblemKind.TO_REVIEW, "fr_FR", "email"),
+                Triple(BundleProblemKind.NEW, "en_GB, fr_FR", "V_2_0-I2065:15991"),
             ),
             problems.filterNot { it.third == "item_many" },
         )
     }
 
     @Test
-    fun `a key the code uses is not unknown, though the project lacks it`() {
+    fun `a new key says whether the code uses it yet`() {
         export()
 
-        assertTrue(report(used = setOf("V_2_0-I2065:15991")).problems.none { it.kind == BundleProblemKind.UNKNOWN })
+        assertEquals("Not used by the code yet", report().problems.single { it.kind == BundleProblemKind.NEW }.detail)
+        assertEquals("", report(used = setOf("V_2_0-I2065:15991")).problems.single { it.kind == BundleProblemKind.NEW }.detail)
+    }
+
+    @Test
+    fun `a key renamed on the platform is found by its reference text, and no longer missing`() {
+        write("en_GB.json", """{"logIn_title": "Log in", "save": "Save", "mail": "Write to {{email}}"}""")
+        write("fr_FR.json", """{"logIn_title": "Connexion", "save": "Enregistrer", "mail": "Écrire à {{email}}"}""")
+        val project = mapOf(
+            "login.title" to mapOf("en" to "Log in", "fr" to "Se connecter"),
+            "save" to mapOf("en" to "Save"),
+            "mail" to mapOf("en" to "Write to {{email}}"),
+        )
+        val bundle = read()
+
+        val report = TranslationBundleCheck.run(bundle, project, "en", usedByCode = { emptySet() })
+        val plan = TranslationBundleImport.plan(bundle, project, report)
+
+        assertEquals(listOf(Triple(BundleProblemKind.RENAMED, "logIn_title", "login.title")), report.problems.map { Triple(it.kind, it.key, it.previousKey) })
+        assertEquals(
+            listOf(BundleRename("login.title", "logIn_title", listOf(ImportEntry("logIn_title", "fr", "Connexion", current = "Se connecter")))),
+            plan.renames,
+        )
+        assertEquals(emptyList<ImportEntry>(), plan.newKeys)
+    }
+
+    @Test
+    fun `a new key is imported with its reference text, and an edited source apart`() {
+        write("en_GB.json", """{"save": "Save now", "archive": "Archive"}""")
+        write("fr_FR.json", """{"save": "Enregistrer", "archive": "Archiver"}""")
+        val project = mapOf("save" to mapOf("en" to "Save", "fr" to "Enregistrer"))
+        val bundle = read()
+
+        val report = TranslationBundleCheck.run(bundle, project, "en", usedByCode = { emptySet() })
+        val plan = TranslationBundleImport.plan(bundle, project, report)
+
+        assertEquals(listOf(ImportEntry("archive", "en", "Archive", null), ImportEntry("archive", "fr", "Archiver", null)), plan.newKeys)
+        assertEquals(listOf(ImportEntry("save", "en", "Save now", current = "Save")), plan.sourceChanges)
+        assertEquals(emptyList<ImportEntry>(), plan.updates)
+    }
+
+    @Test
+    fun `a key of a file named freely is attached to the only namespace holding it`() {
+        write("fr/web.json", """{"save": "Enregistrer", "title": "Titre", "new": "Nouveau"}""")
+        val projectKeys = setOf("common:save", "common:title", "admin:title")
+
+        val bundle = read(namespaces = setOf("common", "admin")).attachedTo(projectKeys)
+
+        assertEquals(setOf("common:save", "title", "new"), bundle.translations.keys)
+    }
+
+    @Test
+    fun `a new locale is spelled as the project spells its own`() {
+        assertEquals(mapOf("de_DE" to "de"), TranslationBundleImport.newLocaleNames(listOf("de_DE"), listOf("en", "fr")))
+        assertEquals(mapOf("de_DE" to "de-DE"), TranslationBundleImport.newLocaleNames(listOf("de_DE"), listOf("en-GB")))
+        assertEquals(mapOf("pt_BR" to "pt_BR", "pt_PT" to "pt_PT"), TranslationBundleImport.newLocaleNames(listOf("pt_BR", "pt_PT"), listOf("en")))
     }
 
     @Test
@@ -141,10 +197,13 @@ class TranslationBundleCheckTest {
                 ImportEntry("save", "fr", "Enregistrer", current = null),
                 ImportEntry("title", "fr", "Réglages", current = "Paramètres"),
             ),
-            plan.entries,
+            plan.updates,
         )
-        assertEquals(listOf("figma"), plan.ignoredKeys)
-        assertEquals(listOf("de"), plan.ignoredColumns)
+        // `figma` has no reference text in the export: no key is created without one.
+        assertEquals(emptyList<ImportEntry>(), plan.newKeys)
+        assertEquals(listOf(ImportEntry("save", "en", "Keep", current = "Save")), plan.sourceChanges)
+        assertEquals(listOf(BundleNewLocale("de", "de", listOf(ImportEntry("save", "de", "Speichern", null)))), plan.newLocales)
+        assertEquals(emptyList<String>(), plan.ignoredColumns)
     }
 
     @Test
@@ -156,7 +215,8 @@ class TranslationBundleCheckTest {
 
         val plan = TranslationBundleImport.plan(bundle, project, TranslationBundleCheck.run(bundle, project, "en", usedByCode = { emptySet() }))
 
-        assertEquals(emptyList<ImportEntry>(), plan.entries)
+        assertEquals(emptyList<ImportEntry>(), plan.updates)
+        assertEquals(emptyList<BundleNewLocale>(), plan.newLocales)
         assertEquals(listOf("fr_CA", "fr_FR"), plan.ignoredColumns)
     }
 }

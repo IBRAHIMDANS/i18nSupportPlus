@@ -98,16 +98,30 @@ class GeneratePseudoLocaleAction : AnAction() {
             }.distinctBy { it.path }
         }
 
-        /** Writes [files] in a single command; the paths written. */
-        fun write(project: Project, files: List<PseudoFile>): List<String> {
+        /**
+         * Empty files for [locale], a language [module] does not have yet, laid out as its reference locale's: what
+         * an import then fills. A file that exists already is left as it is. Needs a read action.
+         */
+        fun emptyLocaleFiles(project: Project, module: ModuleConfig?, locale: String): List<PseudoFile> {
+            val config = Settings.getInstance(project).config()
+            val sources = ModuleSources.sourcesOf(project, module).filter { it.hasRecognizedLocale() }
+            val reference = ReferenceLocale.of(module, config, sources.map { it.localeLabel() }.distinct()) ?: return emptyList()
+            return sources.filter { LocaleSpellings.same(it.localeLabel(), reference) }
+                .mapNotNull { pseudoFileOf(it, it.localeLabel(), locale, empty = true) }
+                .distinctBy { it.path }
+        }
+
+        /** Writes [files] in a single command; the paths written. [keepExisting] leaves a file already there untouched. */
+        fun write(project: Project, files: List<PseudoFile>, command: String = PluginBundle.message("action.generate.pseudo.locale.title"), keepExisting: Boolean = false): List<String> {
             val written = mutableListOf<String>()
             if (files.isEmpty()) return written
-            WriteCommandAction.runWriteCommandAction(project, PluginBundle.message("action.generate.pseudo.locale.title"), null, {
+            WriteCommandAction.runWriteCommandAction(project, command, null, {
                 for (file in files) {
                     var directory = file.anchor
                     for (segment in file.directory) {
                         directory = directory.findChild(segment) ?: directory.createChildDirectory(this, segment)
                     }
+                    if (keepExisting && directory.findChild(file.name) != null) continue
                     val target = directory.findChild(file.name) ?: directory.createChildData(this, file.name)
                     VfsUtil.saveText(target, file.text)
                     written += target.path
@@ -120,12 +134,13 @@ class GeneratePseudoLocaleAction : AnAction() {
          * Where [source], a file of [reference], is mirrored for [locale], and what it holds; null
          * for a format other than JSON or YAML, or a path in which no part names the locale.
          */
-        private fun pseudoFileOf(source: LocalizationSource, reference: String, locale: String): PseudoFile? {
+        private fun pseudoFileOf(source: LocalizationSource, reference: String, locale: String, empty: Boolean = false): PseudoFile? {
             val psiFile = ModuleSources.readableFile(source) ?: return null
             val file = psiFile.virtualFile ?: return null
             val yaml = file.extension?.lowercase() in YAML_EXTENSIONS
-            val leaves = TranslationFileKeys.translationLeaves(psiFile).mapValues { (_, value) -> PseudoLocalizer.localize(value) }
-            val text = if (yaml) toYaml(leaves) else toJson(leaves)
+            val leaves = if (empty) emptyMap() else TranslationFileKeys.translationLeaves(psiFile).mapValues { (_, value) -> PseudoLocalizer.localize(value) }
+            // An empty mapping, `{}`, is read the same in JSON and in YAML.
+            val text = if (empty) "{}\n" else if (yaml) toYaml(leaves) else toJson(leaves)
             if (source.isLocaleNamedFile()) {
                 val parent = file.parent ?: return null
                 return PseudoFile(emptyList(), parent, "$locale.${file.extension}", text)

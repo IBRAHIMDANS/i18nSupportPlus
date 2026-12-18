@@ -5,21 +5,35 @@ import com.ibrahimdans.i18n.plugin.utils.CoreMessages
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 
-/** What can be wrong with an exported translation, in the order a report lists it. */
-enum class BundleProblemKind(private val messageKey: String) {
+/**
+ * What an export says about a key, in the order a report lists it: first what is wrong with a translation
+ * ([isProblem]), then what the translators changed on the platform, which the import can bring in.
+ */
+enum class BundleProblemKind(private val messageKey: String, val isProblem: Boolean = true) {
     MISSING("bundle.kind.missing"),
     VARIABLES("bundle.kind.variables"),
     PLURALS("bundle.kind.plurals"),
-    UNKNOWN("bundle.kind.unknown"),
     UNTRANSLATED("bundle.kind.untranslated"),
 
     /** A single word left as the source: an oversight (`Save`) or the same word in both languages (`Email`). */
-    TO_REVIEW("bundle.kind.toReview");
+    TO_REVIEW("bundle.kind.toReview"),
+
+    /** The reference text was edited on the platform: the project still holds the earlier one. */
+    SOURCE_CHANGED("bundle.kind.sourceChanged", isProblem = false),
+
+    /** A key of the project the export holds under another name, with the same reference text. */
+    RENAMED("bundle.kind.renamed", isProblem = false),
+
+    /** A key the project does not have yet: added on the platform. */
+    NEW("bundle.kind.new", isProblem = false);
 
     val label: String get() = CoreMessages.message(messageKey)
 }
 
-/** One problem of [key] in [locales] — several only for an unknown key — with the [source] text and the [value] exported. */
+/**
+ * One finding on [key] in [locales] — several for a new or renamed key — with the [source] text and the [value]
+ * exported. [previousKey] is the project's name of a [BundleProblemKind.RENAMED] key.
+ */
 data class BundleProblem(
     val kind: BundleProblemKind,
     val locales: List<String>,
@@ -27,6 +41,7 @@ data class BundleProblem(
     val source: String = "",
     val value: String = "",
     val detail: String = "",
+    val previousKey: String? = null,
 ) {
     val locale: String get() = locales.joinToString(", ")
 }
@@ -42,7 +57,7 @@ data class BundleReport(
     fun toMarkdown(): String = buildString {
         appendLine("# ${CoreMessages.message("bundle.report.title")}")
         appendLine()
-        appendLine(CoreMessages.message("bundle.report.summary", reference, locales.joinToString(", "), problems.size.toString()))
+        appendLine(CoreMessages.message("bundle.report.summary", reference, locales.joinToString(", "), problems.count { it.kind.isProblem }.toString()))
         if (unread.isNotEmpty()) {
             appendLine()
             appendLine(CoreMessages.message("bundle.report.unread", unread.joinToString(", ")))
@@ -100,8 +115,12 @@ object TranslationBundleCheck {
 
     /**
      * [project] is the project's key -> locale -> value map and [reference] its reference locale.
-     * [usedByCode] gives those of the keys it is asked that the code uses: a key neither in the project nor in the
-     * code is unknown, and reported for that only. [pluralLocale] resolves an alias, as in [LocaleCheck].
+     * [usedByCode] gives those of the keys it is asked that the code uses: a new key nothing uses yet says so.
+     * [pluralLocale] resolves an alias, as in [LocaleCheck].
+     *
+     * The export is taken as the platform's word: a key the project lacks is new, a project key it lacks
+     * whose reference text a new key holds was renamed, a reference text that differs was edited. A project
+     * key the export lacks otherwise is missing from it: never deleted on the strength of an export.
      */
     fun run(
         bundle: TranslationBundle,
@@ -110,9 +129,10 @@ object TranslationBundleCheck {
         usedByCode: (Collection<String>) -> Set<String>,
         pluralLocale: (String) -> String = { it },
     ): BundleReport {
-        val unknown = unknownKeys(bundle.translations.keys, project.keys, usedByCode)
         val bundleReference = LocaleMatching.pick(reference, bundle.locales)
-        val compared = (project.keys + bundle.translations.keys - unknown).associateWith { key ->
+        val newKeys = newKeys(bundle.translations.keys, project.keys)
+        val renames = renames(newKeys, bundle, project, reference, bundleReference)
+        val compared = (project.keys - renames.values.toSet() + bundle.translations.keys).associateWith { key ->
             val exported = bundle.translations[key].orEmpty()
             val source = project[key]?.get(reference) ?: exported[bundleReference]
             if (source == null) exported else exported + (REFERENCE to source)
@@ -144,18 +164,59 @@ object TranslationBundleCheck {
                 problems += problem(sameTextKind(value) ?: continue, locale, key)
             }
         }
-        unknown.mapTo(problems) { key ->
+        if (bundleReference != null) {
+            for (key in project.keys.filter { it in bundle.translations }) {
+                val edited = bundle.translations.getValue(key)[bundleReference]?.takeIf { it.isNotBlank() } ?: continue
+                val current = project.getValue(key)[reference] ?: continue
+                if (edited.trim() != current.trim()) problems += BundleProblem(BundleProblemKind.SOURCE_CHANGED, listOf(bundleReference), key, current, edited)
+            }
+        }
+        for ((key, previous) in renames) {
             val exported = bundle.translations.getValue(key)
-            BundleProblem(BundleProblemKind.UNKNOWN, exported.keys.sorted(), key, value = exported[bundleReference] ?: exported.values.first())
+            problems += BundleProblem(
+                BundleProblemKind.RENAMED, exported.keys.sorted(), key, project.getValue(previous)[reference].orEmpty(),
+                exported[bundleReference].orEmpty(), CoreMessages.message("bundle.detail.renamedFrom", previous), previous,
+            )
+        }
+        val added = newKeys - renames.keys
+        val used = if (added.isEmpty()) emptySet() else usedByCode(added)
+        added.mapTo(problems) { key ->
+            val exported = bundle.translations.getValue(key)
+            BundleProblem(
+                BundleProblemKind.NEW, exported.keys.sorted(), key, value = exported[bundleReference] ?: exported.values.first(),
+                detail = if (key in used) "" else CoreMessages.message("bundle.detail.notUsed"),
+            )
         }
         return BundleReport(reference, bundle.locales, problems.sortedWith(compareBy({ it.kind }, { it.locale }, { it.key })), bundle.unread)
     }
 
-    /** The keys of [exported] that are neither in [project] — a form of one of its plurals is — nor used by the code. */
-    private fun unknownKeys(exported: Set<String>, project: Set<String>, usedByCode: (Collection<String>) -> Set<String>): Set<String> {
+    /** The keys of [exported] the project lacks: a form of one of its plurals is not one. */
+    private fun newKeys(exported: Set<String>, project: Set<String>): Set<String> {
         val bases = project.mapNotNullTo(HashSet(), PluralKey::groupBase)
-        val candidates = exported.filter { key -> key !in project && PluralKey.groupBase(key)?.let { it in bases || it in project } != true }
-        return if (candidates.isEmpty()) emptySet() else candidates.toSet() - usedByCode(candidates)
+        return exported.filterTo(sortedSetOf()) { key -> key !in project && PluralKey.groupBase(key)?.let { it in bases || it in project } != true }
+    }
+
+    /**
+     * New key -> the project key it renames: a project key the export lacks, holding the very reference text
+     * the new key holds, when that text names one key on each side. Plural forms are left out: a group is
+     * more than one text.
+     */
+    private fun renames(
+        newKeys: Set<String>,
+        bundle: TranslationBundle,
+        project: Map<String, Map<String, String>>,
+        reference: String,
+        bundleReference: String?,
+    ): Map<String, String> {
+        if (bundleReference == null) return emptyMap()
+        val exportedBases = bundle.translations.keys.mapNotNullTo(HashSet(), PluralKey::groupBase)
+        val removed = project.keys.filter { it !in bundle.translations && it !in exportedBases && PluralKey.groupBase(it) == null }
+            .groupBy { project.getValue(it)[reference]?.trim().orEmpty() }
+        return newKeys.filter { PluralKey.groupBase(it) == null }
+            .groupBy { bundle.translations.getValue(it)[bundleReference]?.trim().orEmpty() }
+            .filterKeys { it.isNotEmpty() }
+            .mapNotNull { (text, added) -> removed[text]?.singleOrNull()?.takeIf { added.size == 1 }?.let { added.single() to it } }
+            .toMap()
     }
 
     /** What a [value] left as the source is, or null without a word to translate: `{{name}}` or `12 %` is the same everywhere. */

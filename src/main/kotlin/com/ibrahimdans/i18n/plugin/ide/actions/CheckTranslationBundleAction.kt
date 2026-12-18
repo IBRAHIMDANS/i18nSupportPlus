@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.check.BundleImportPlan
 import com.ibrahimdans.i18n.plugin.check.BundleReport
 import com.ibrahimdans.i18n.plugin.check.TranslationBundle
 import com.ibrahimdans.i18n.plugin.check.TranslationBundleCheck
@@ -9,7 +10,6 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
-import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
@@ -99,6 +99,7 @@ class CheckTranslationBundleAction : AnAction() {
             val locales = translations.values.flatMap { it.keys }.distinct()
             val reference = ReferenceLocale.of(module, config, locales) ?: return null
             val bundle = TranslationBundle.read(path, config, translations.keys.mapNotNullTo(HashSet(), KeySpelling::namespaceOf))
+                .attachedTo(translations.keys)
             val read = elapsed()
             val index = IdeKeyUsageIndex(project, module)
             val aliases = config.localeAliasMap()
@@ -107,13 +108,15 @@ class CheckTranslationBundleAction : AnAction() {
                 usedByCode = { keys -> index.usageCounts(keys).filterValues { it > 0 }.keys + index.dynamicallyReached(keys) },
                 pluralLocale = { aliases[it] ?: it },
             )
+            val importable = TranslationBundleImport.plan(bundle, translations, report)
             val checked = CheckedBundle(
-                report, TranslationBundleImport.plan(bundle, translations, report),
+                report, importable,
                 exportedKeys = bundle.translations.size, sharedKeys = bundle.translations.keys.count { it in translations },
+                conflicts = BundleConflicts.find(project, module, importable, bundle.exportedAt),
             )
             LOG.info(
                 "Check Translation Bundle: ${translations.size} project keys loaded in $loaded ms, ${bundle.translations.size} exported keys " +
-                    "read in ${read - loaded} ms, ${report.problems.size} problems and ${checked.importable.entries.size} values to import " +
+                    "read in ${read - loaded} ms, ${report.problems.size} problems and ${checked.importable.size} values to import (${checked.conflicts.size} changed since the export) " +
                     "in ${elapsed() - read} ms",
             )
             return checked
@@ -123,11 +126,13 @@ class CheckTranslationBundleAction : AnAction() {
 
 /**
  * What checking an export gives: the [report], the [importable] values it finds nothing to say about, and how many of
- * its [exportedKeys] the project has ([sharedKeys]): none, and the export was made for another project.
+ * its [exportedKeys] the project has ([sharedKeys]): none, and the export was made for another project. [conflicts] are
+ * the values the project changed after the export ([BundleConflicts]).
  */
 internal class CheckedBundle(
     val report: BundleReport,
-    val importable: CsvTranslationCodec.ImportPlan,
+    val importable: BundleImportPlan,
     val exportedKeys: Int,
     val sharedKeys: Int,
+    val conflicts: Map<Pair<String, String>, String> = emptyMap(),
 )

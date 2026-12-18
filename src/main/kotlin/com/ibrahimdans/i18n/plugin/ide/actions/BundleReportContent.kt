@@ -27,7 +27,10 @@ internal object BundleReportContent {
     private const val TOOL_WINDOW_ID = "I18n"
 
     fun show(project: Project, path: Path, checked: CheckedBundle, scope: ModuleScope) {
-        val name = PluginBundle.message("action.bundle.content.title", path.fileName, checked.report.problems.size)
+        val name = PluginBundle.message(
+            "action.bundle.content.title", path.fileName,
+            checked.report.problems.count { it.kind.isProblem }, checked.report.problems.count { !it.kind.isProblem },
+        )
         val panel = BundleReportPanel(project, checked, scope)
         if (BundleReportPreferences.openInWindow) inWindow(project, panel, name, path)
         else inToolWindow(project, panel, name, path)

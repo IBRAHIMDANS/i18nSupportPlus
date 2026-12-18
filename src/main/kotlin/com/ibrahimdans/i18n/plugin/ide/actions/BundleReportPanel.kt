@@ -154,14 +154,14 @@ internal class BundleReportPanel(
     /** The preview of the import opens first: nothing is written before it is confirmed. */
     private fun importValues() {
         PluginCoroutineScope.of(project).launch {
-            if (ImportTranslationsAction.previewAndApply(project, checked.importable, scope)) {
+            if (BundleImport.previewAndApply(project, checked.importable, scope, checked.conflicts)) {
                 withContext(Dispatchers.EDT) { onImported() }
             }
         }
     }
 
-    private fun importButton() = JButton(PluginBundle.message("action.bundle.import", checked.importable.entries.size)).apply {
-        isEnabled = checked.importable.entries.isNotEmpty()
+    private fun importButton() = JButton(PluginBundle.message("action.bundle.import", checked.importable.size)).apply {
+        isEnabled = checked.importable.size > 0
         addActionListener { importValues() }
     }
 
@@ -193,11 +193,12 @@ internal class BundleReportPanel(
     private fun selectedProblem(): BundleProblem? =
         table.selectedRow.takeIf { it >= 0 }?.let { report.problems[table.convertRowIndexToModel(it)] }
 
-    /** Opens the selected key in the reference locale's file; an unknown key is in no file of the project. */
+    /** Opens the selected key in the reference locale's file, under its project name when renamed; a new key is in no file yet. */
     private fun openSelectedKey() {
-        val problem = selectedProblem()?.takeIf { it.kind != BundleProblemKind.UNKNOWN } ?: return
+        val problem = selectedProblem()?.takeIf { it.kind != BundleProblemKind.NEW } ?: return
+        val key = problem.previousKey ?: problem.key
         PluginCoroutineScope.of(project).launch {
-            val (file, offset) = readAction { TableViewModel().locate(project, problem.key, report.reference, scope.config) } ?: return@launch
+            val (file, offset) = readAction { TableViewModel().locate(project, key, report.reference, scope.config) } ?: return@launch
             withContext(Dispatchers.EDT) { OpenFileDescriptor(project, file, offset).navigate(true) }
         }
     }
@@ -311,7 +312,7 @@ internal class BundleReportPanel(
     /** The selected problem in full: no cell cuts it. The variables one side lacks are in red. */
     private fun showDetail() {
         val problem = selectedProblem()
-        openKey.isVisible = problem != null && problem.kind != BundleProblemKind.UNKNOWN
+        openKey.isVisible = problem != null && problem.kind != BundleProblemKind.NEW
         detail.text = if (problem == null) "" else buildString {
             val sourceVariables = TranslationBundleCheck.variablesOf(problem.source)
             val valueVariables = TranslationBundleCheck.variablesOf(problem.value)
@@ -357,7 +358,10 @@ internal class BundleReportPanel(
         /** An error stops a translation from working, a warning is likely wrong, an information is to look at. */
         fun iconOf(kind: BundleProblemKind): Icon = when (kind) {
             BundleProblemKind.MISSING, BundleProblemKind.VARIABLES -> AllIcons.General.Error
-            BundleProblemKind.PLURALS, BundleProblemKind.UNKNOWN, BundleProblemKind.UNTRANSLATED -> AllIcons.General.Warning
+            BundleProblemKind.PLURALS, BundleProblemKind.UNTRANSLATED -> AllIcons.General.Warning
+            BundleProblemKind.SOURCE_CHANGED -> AllIcons.Actions.Edit
+            BundleProblemKind.RENAMED -> AllIcons.Actions.Replace
+            BundleProblemKind.NEW -> AllIcons.General.Add
             BundleProblemKind.TO_REVIEW -> AllIcons.General.Information
         }
     }

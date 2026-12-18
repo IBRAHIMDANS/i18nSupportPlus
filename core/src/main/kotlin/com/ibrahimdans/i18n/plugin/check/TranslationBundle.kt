@@ -20,13 +20,33 @@ import kotlin.io.path.relativeTo
  * The translations a translation platform (Crowdin, Lokalise…) exported, read from a folder or a zip
  * without touching the project: [translations] as key -> locale -> value, spelled as the tool window
  * spells keys, the [locales] found, and the files left [unread] — malformed, without a key, or whose
- * path names no locale.
+ * path names no locale. [exportedAt] is when its newest file was written, in epoch milliseconds: what the
+ * platform held then is what it exports.
  */
 class TranslationBundle private constructor(
     val translations: Map<String, Map<String, String>>,
     val locales: List<String>,
     val unread: List<String>,
+    val exportedAt: Long? = null,
 ) {
+    /**
+     * The bundle with each key the project lacks attached to the project's namespace holding it, when only one
+     * does: a platform may export every namespace in one file, or name its files freely (`web.json`), and
+     * `save` is then the project's `common:save`. A key in several namespaces, or in none, stays as it is.
+     */
+    fun attachedTo(projectKeys: Set<String>): TranslationBundle {
+        val byPath = projectKeys.filter { KeySpelling.NAMESPACE_SEPARATOR in it }
+            .groupBy { it.substringAfter(KeySpelling.NAMESPACE_SEPARATOR) }
+        val attached = mutableMapOf<String, MutableMap<String, String>>()
+        for ((key, values) in translations) {
+            val target = key.takeIf { it in projectKeys || KeySpelling.NAMESPACE_SEPARATOR in it }
+                ?: byPath[key]?.singleOrNull()?.takeIf { it !in translations }
+                ?: key
+            attached.getOrPut(target) { mutableMapOf() } += values
+        }
+        return TranslationBundle(attached, locales, unread, exportedAt)
+    }
+
     companion object {
         private val FORMATS = ParsedFormat.entries.flatMap { format -> format.extensions.map { it to format } }.toMap()
 
@@ -68,8 +88,16 @@ class TranslationBundle private constructor(
                 locales += locale
                 leaves.forEach { (key, values) -> translations.getOrPut(key) { mutableMapOf() } += values }
             }
-            return TranslationBundle(translations, locales.toList(), unread)
+            return TranslationBundle(translations, locales.toList(), unread, exportedAtOf(path))
         }
+
+        /** When the newest file of [path] was written: a zip keeps each entry's time, a folder its files'. */
+        private fun exportedAtOf(path: Path): Long? = runCatching {
+            if (path.isDirectory()) Files.walk(path, MAX_DEPTH).use { paths ->
+                paths.filter { it.isRegularFile() }.map { Files.getLastModifiedTime(it).toMillis() }.toList().maxOrNull()
+            }
+            else ZipFile(path.toFile()).use { archive -> archive.entries().asSequence().filter { !it.isDirectory }.map { it.time }.filter { it > 0 }.maxOrNull() }
+        }.getOrNull()
 
         private fun isRead(name: String): Boolean =
             name.substringAfterLast('.', "").lowercase() in FORMATS &&
