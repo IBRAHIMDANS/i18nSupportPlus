@@ -11,15 +11,15 @@ code or its issue tracker at the version below. If one is wrong or out of date,
 
 | Tool | Version compared | Released | Source |
 |---|---|---|---|
-| I18n Support Plus | 1.22.1 | 2026-11-18 | [CHANGELOG](../CHANGELOG.md) |
+| I18n Support Plus | 1.24.0 | 2026-12-22 | [CHANGELOG](../CHANGELOG.md) |
 | Easy I18n | 5.0.2 | 2026-05-03 | [Marketplace](https://plugins.jetbrains.com/plugin/16316-easy-i18n), [docs](https://marhali.github.io/easy-i18n/), [GitHub](https://github.com/marhali/easy-i18n) |
 | i18n Ally for JetBrains | 1.4.3.2 | 2024-10-12 | [Marketplace](https://plugins.jetbrains.com/plugin/17212-i18n-ally) |
 | i18n Ally for VS Code | 2.13.1 | 2024-12-13 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lokalise.i18n-ally), [wiki](https://github.com/lokalise/i18n-ally/wiki), [GitHub](https://github.com/lokalise/i18n-ally) |
 | I18n Support | 2.8.4 | 2023-03-28 | [Marketplace](https://plugins.jetbrains.com/plugin/12981-i18n-support/versions), [GitHub](https://github.com/nyavro/i18nPlugin) |
-| i18n Ally Next | 3.0.17 | 2026-11-08 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lydanne.i18n-ally-next), [docs](https://lydanne.github.io/i18n-ally-next/), [GitHub](https://github.com/lydanne/i18n-ally-next) |
+| i18n Ally Next | 3.0.18 | 2026-12-08 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lydanne.i18n-ally-next), [docs](https://lydanne.github.io/i18n-ally-next/), [GitHub](https://github.com/lydanne/i18n-ally-next) |
 | Sherlock | 2.6.0 | 2026-11-04 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=inlang.vs-code-extension), [GitHub](https://github.com/generaltranslation/sherlock) |
-| x18n | 0.1.14 | 2026-11-10 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=antfu.x18n), [docs](https://github.com/x18n-dev/x18n/tree/main/docs/content), [GitHub](https://github.com/x18n-dev/x18n) |
-| i18n Studio | 1.0.1 | 2026-11-11 | [Marketplace](https://plugins.jetbrains.com/plugin/35461-i18n-studio) |
+| x18n | 0.2.0 | 2026-12-08 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=antfu.x18n), [docs](https://github.com/x18n-dev/x18n/tree/main/docs/content), [GitHub](https://github.com/x18n-dev/x18n) |
+| i18n Studio | 1.0.3 | 2026-12-16 | [Marketplace](https://plugins.jetbrains.com/plugin/35461-i18n-studio) |
 | Laravel Idea, bundled with PhpStorm | PhpStorm 2026.3 | — | [PhpStorm help](https://www.jetbrains.com/help/phpstorm/laravel-navigation-and-coding-assistance.html), [docs](https://laravel-idea.com/docs/localization) |
 
 In the tables, **—** means the tool's documentation says nothing about it at that version. It does not mean the
@@ -153,10 +153,10 @@ installed 1 314 times on 2026-11-14. **Sherlock** is the inlang extension for VS
 format ([README](https://github.com/generaltranslation/sherlock)), installed 52 427 times on 2026-11-14. **x18n**, by Anthony Fu, calls itself "the spiritual
 successor of i18n-ally" ([README](https://github.com/x18n-dev/x18n)): one engine behind a CLI, a browser UI, a VS Code extension, a language
 server for other editors and an MCP server. Its VS Code extension was installed 229 times on 2026-11-14. None of the
-three ships for JetBrains IDEs; a pull request documenting how to use x18n's language server there, through LSP4IJ,
-is open ([#154](https://github.com/x18n-dev/x18n/pull/154)).
+three ships for JetBrains IDEs; x18n documents how to use its language server there, through LSP4IJ
+([#154](https://github.com/x18n-dev/x18n/pull/154), merged on 2026-12-07).
 
-| | I18n Support Plus | i18n Ally Next 3.0.17 | Sherlock 2.6.0 | x18n 0.1.14 |
+| | I18n Support Plus | i18n Ally Next 3.0.18 | Sherlock 2.6.0 | x18n 0.2.0 |
 |---|---|---|---|---|
 | Setup | Wizard and per-framework presets | Framework detected from `package.json` ([README](https://github.com/lydanne/i18n-ally-next)) | A `project.inlang/settings.json` and a Git repository; a module per file format, a matcher per call syntax ([README](https://github.com/generaltranslation/sherlock)) | 45+ presets detected from the project, no config ([README](https://github.com/x18n-dev/x18n#features)) |
 | Value next to the key | Inlay hint, folding, Ctrl+hover | Inline annotation, hover | Inline annotation, hover | Inline annotation, hover with every locale ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/2.vscode.md)) |
@@ -199,7 +199,7 @@ first released on 2026-10-25 and downloaded 9 times on 2026-11-14. It is freemiu
 30-day trial. It was not installed for this page: the right column says what its
 [Marketplace page](https://plugins.jetbrains.com/plugin/35461-i18n-studio) says, and nothing more.
 
-| | I18n Support Plus | i18n Studio 1.0.1 |
+| | I18n Support Plus | i18n Studio 1.0.3 |
 |---|---|---|
 | Price | Free, open source (MIT) | Free part; Pro after a 30-day trial |
 | Keys in the code | Need the JavaScript plugin (WebStorm, IntelliJ IDEA Ultimate, PhpStorm) | "Works without the JavaScript plugin" |
