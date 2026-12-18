@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.history.git
 import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.history.TranslationHistoryLoader
+import com.ibrahimdans.i18n.plugin.history.contentBefore
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
@@ -36,6 +37,11 @@ class GitStaleTranslationService(private val project: Project) : GitStaleTransla
     override fun freshness(translation: VirtualFile, reference: VirtualFile): Map<List<String>, KeyFreshness> {
         val files = FilePair.of(reader, translation, reference) ?: return emptyMap()
         return loader.freshness(files.root, files.reference, files.translation)
+    }
+
+    override fun contentBefore(file: VirtualFile, epochMillis: Long): String? {
+        val path = runCatching { file.toNioPath() }.getOrNull() ?: return null
+        return reader.contentBefore(path, epochMillis)
     }
 
     private fun start(translation: VirtualFile, reference: VirtualFile, files: FilePair) {

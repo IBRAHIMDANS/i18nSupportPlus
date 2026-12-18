@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.actions.BundleReportPreferences
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.rules.EditorRuleState
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.ToolWindowViewState
@@ -66,6 +67,23 @@ internal class ConfigurableCancelTest : PlatformBaseTest() {
             Assertions.assertEquals(before, WhatsNewPreferences.announceUpdates)
         } finally {
             WhatsNewPreferences.announceUpdates = before
+        }
+    }
+
+    @Test
+    fun `cancel puts back where export reports open`() {
+        val before = BundleReportPreferences.openInWindow
+        try {
+            val page = Configurable(project)
+            page.createComponent()
+            BundleReportPreferences.openInWindow = !before
+            Assertions.assertTrue(page.isModified, "an application setting changed counts as a change")
+
+            page.disposeUIResources()
+
+            Assertions.assertEquals(before, BundleReportPreferences.openInWindow)
+        } finally {
+            BundleReportPreferences.openInWindow = before
         }
     }
 

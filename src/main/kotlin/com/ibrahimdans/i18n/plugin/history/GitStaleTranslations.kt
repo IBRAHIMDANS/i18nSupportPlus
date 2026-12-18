@@ -21,6 +21,12 @@ interface GitStaleTranslations {
     /** The same, read now when it is not known. Runs `git`: off the EDT, cancellable. */
     fun freshness(translation: VirtualFile, reference: VirtualFile): Map<List<String>, KeyFreshness>
 
+    /**
+     * The text [file] had in its last commit before [epochMillis]; null outside a repository or when no commit
+     * held it then. Runs `git`: off the EDT.
+     */
+    fun contentBefore(file: VirtualFile, epochMillis: Long): String? = null
+
     /** Told on [READ] that a file's history has been read: what was null in [cachedFreshness] is known now. */
     fun interface Listener {
         fun historyRead()

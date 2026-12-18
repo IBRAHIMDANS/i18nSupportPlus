@@ -89,7 +89,7 @@ class ImportTranslationsAction : AnAction() {
             }
             LOG.info("Import Translations: ${plan?.entries?.size ?: 0} entries planned${if (malformed != null) ", file not read" else ""}")
 
-            val confirmed = withContext(Dispatchers.EDT) {
+            val ready = withContext(Dispatchers.EDT) {
                 when {
                     plan == null -> Messages.showErrorDialog(
                         project,
@@ -97,51 +97,11 @@ class ImportTranslationsAction : AnAction() {
                         PluginBundle.message("action.import.title")
                     )
                     plan.entries.isEmpty() -> Messages.showInfoMessage(project, summaryOf(plan, routed = null), PluginBundle.message("action.import.title"))
-                    else -> return@withContext ImportPreviewDialog(project, plan).showAndGet()
+                    else -> return@withContext true
                 }
                 false
             }
-            if (confirmed && plan != null) applyPlan(project, plan, scope)
-        }
-    }
-
-    /**
-     * Applies all planned entries in one WriteCommandAction (single undo step). The summary counts
-     * the values written and names the entries no file took ([routePlan]).
-     */
-    private suspend fun applyPlan(project: Project, plan: ImportPlan, scope: ModuleScope) {
-        val routed = withBackgroundProgress(project, PluginBundle.message("action.import.progress.title"), cancellable = false) {
-            val config = Settings.getInstance(project).config()
-            // Scoped to the chosen module: writing against the project-wide source
-            // list would route a value into another module's file sharing the same
-            // namespace and locale.
-            val sources = readAction { TranslationDataLoader.findSources(project, scope.config) }
-            val routed = coroutineToIndicator { indicator ->
-                indicator.text = PluginBundle.message("action.import.progress.resolving")
-                routePlan(plan, sources, config).also {
-                    indicator.text = PluginBundle.message("action.import.progress.writing", it.writes.size)
-                }
-            }
-
-            withContext(Dispatchers.EDT) {
-                val viewModel = DialogViewModel(project)
-                WriteCommandAction.runWriteCommandAction(
-                    project, PluginBundle.message("action.import.command"), null,
-                {
-                    for ((source, fullKey, entry) in routed.writes) {
-                        viewModel.saveTranslation(source, fullKey, entry.value)
-                    }
-                })
-            }
-            routed
-        }
-        LOG.info("Import Translations: ${routed.writes.size} values written, ${routed.unrouted.size} without a file")
-        withContext(Dispatchers.EDT) {
-            Messages.showInfoMessage(
-                project,
-                summaryOf(plan, routed),
-                PluginBundle.message("action.import.title")
-            )
+            if (ready && plan != null) previewAndApply(project, plan, scope)
         }
     }
 
@@ -159,6 +119,54 @@ class ImportTranslationsAction : AnAction() {
 
         /** CSV, and the extensions an XLIFF file goes by. */
         private val IMPORTABLE_EXTENSIONS = setOf("csv") + XliffTranslationCodec.EXTENSIONS
+
+        /** Shows the preview of [plan], which holds entries, then writes it into [scope]'s files; false when cancelled. */
+        internal suspend fun previewAndApply(project: Project, plan: ImportPlan, scope: ModuleScope): Boolean {
+            val confirmed = withContext(Dispatchers.EDT) { ImportPreviewDialog(project, plan).showAndGet() }
+            if (confirmed) applyPlan(project, plan, scope)
+            return confirmed
+        }
+
+        /**
+         * Applies all planned entries in one WriteCommandAction (single undo step). The summary counts
+         * the values written and names the entries no file took ([routePlan]); [done] tells what was done
+         * before, the keys renamed or the files created by an export's import.
+         */
+        internal suspend fun applyPlan(project: Project, plan: ImportPlan, scope: ModuleScope, done: List<String> = emptyList()) {
+            val routed = withBackgroundProgress(project, PluginBundle.message("action.import.progress.title"), cancellable = false) {
+                val config = Settings.getInstance(project).config()
+                // Scoped to the chosen module: writing against the project-wide source
+                // list would route a value into another module's file sharing the same
+                // namespace and locale.
+                val sources = readAction { TranslationDataLoader.findSources(project, scope.config) }
+                val routed = coroutineToIndicator { indicator ->
+                    indicator.text = PluginBundle.message("action.import.progress.resolving")
+                    routePlan(plan, sources, config).also {
+                        indicator.text = PluginBundle.message("action.import.progress.writing", it.writes.size)
+                    }
+                }
+
+                withContext(Dispatchers.EDT) {
+                    val viewModel = DialogViewModel(project)
+                    WriteCommandAction.runWriteCommandAction(
+                        project, PluginBundle.message("action.import.command"), null,
+                    {
+                        for ((source, fullKey, entry) in routed.writes) {
+                            viewModel.saveTranslation(source, fullKey, entry.value)
+                        }
+                    })
+                }
+                routed
+            }
+            LOG.info("Import Translations: ${routed.writes.size} values written, ${routed.unrouted.size} without a file")
+            withContext(Dispatchers.EDT) {
+                Messages.showInfoMessage(
+                    project,
+                    (done + summaryOf(plan, routed)).joinToString("\n"),
+                    PluginBundle.message("action.import.title")
+                )
+            }
+        }
 
         /**
          * Each entry of [plan] with the file of [sources] it goes to ([translationFileFor]), apart
@@ -218,7 +226,7 @@ class ImportTranslationsAction : AnAction() {
 }
 
 /**
- * Mandatory preview shown before any write: Key | Locale | Action | New value.
+ * Mandatory preview shown before any write: Key | Locale | Action | Current value | New value.
  * Ignored keys/columns are summarized under the table.
  */
 private class ImportPreviewDialog(
@@ -237,6 +245,7 @@ private class ImportPreviewDialog(
             PluginBundle.message("action.import.preview.column.key"),
             PluginBundle.message("action.import.preview.column.locale"),
             PluginBundle.message("action.import.preview.column.action"),
+            PluginBundle.message("action.import.preview.column.current"),
             PluginBundle.message("action.import.preview.column.value")
         )
         val model = object : DefaultTableModel(columns, 0) {
@@ -246,13 +255,13 @@ private class ImportPreviewDialog(
             val action =
                 if (entry.isCreation) PluginBundle.message("action.import.preview.action.create")
                 else PluginBundle.message("action.import.preview.action.update")
-            model.addRow(arrayOf(entry.key, entry.locale, action, entry.value))
+            model.addRow(arrayOf(entry.key, entry.locale, action, entry.current.orEmpty(), entry.value))
         }
         val table = JBTable(model)
         table.setShowGrid(false)
 
         val panel = JPanel(BorderLayout(0, 6))
-        panel.add(JScrollPane(table).apply { preferredSize = Dimension(720, 320) }, BorderLayout.CENTER)
+        panel.add(JScrollPane(table).apply { preferredSize = Dimension(900, 320) }, BorderLayout.CENTER)
 
         val notes = buildList {
             if (plan.ignoredKeys.isNotEmpty())

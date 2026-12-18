@@ -1,12 +1,10 @@
 package com.ibrahimdans.i18n.cli
 
 import com.ibrahimdans.i18n.plugin.format.ArbCatalogue
-import com.ibrahimdans.i18n.plugin.format.ParsedNode
 import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
-import com.ibrahimdans.i18n.plugin.ide.toolwindow.LeafReader
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.ParsedLeaves
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationLeaves
-import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocaleNames
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import java.nio.file.Path
@@ -92,10 +90,4 @@ object LocaleDirectory {
         TranslationLeaves.collect(config, tree, nsPrefix, locale, ParsedLeaves, result)
         files += LocaleFile(locale, nsPrefix, file.toAbsolutePath().normalize())
     }
-}
-
-/** A parsed node names itself: its key, and the text of a leaf. */
-internal object ParsedLeaves : LeafReader<ParsedNode> {
-    override fun nameOf(node: Tree<ParsedNode>): String? = node.value().key
-    override fun valueOf(node: Tree<ParsedNode>): String = node.value().value.orEmpty()
 }

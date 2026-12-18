@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
 import com.ibrahimdans.i18n.plugin.ide.whatsnew.WhatsNewPreferences
+import com.ibrahimdans.i18n.plugin.ide.actions.BundleReportPreferences
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.project.Project
 import com.intellij.ui.components.JBLabel
@@ -266,11 +267,15 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
             }
 
-            // Last, under its own title: the only setting of the page that is not this project's.
+            // Last, under their own title: the only settings of the page that are not this project's.
             group(PluginBundle.message("settings.group.all.projects")) {
                 row {
                     cell(checkbox(PluginBundle.message("settings.announce.updates"), WhatsNewPreferences::announceUpdates))
                         .comment(PluginBundle.message("settings.announce.updates.comment"))
+                }
+                row {
+                    cell(checkbox(PluginBundle.message("settings.bundle.report.window"), BundleReportPreferences::openInWindow))
+                        .comment(PluginBundle.message("settings.bundle.report.window.comment"))
                 }
             }
         }
