@@ -1,0 +1,65 @@
+package com.ibrahimdans.i18n.plugin.ide.actions
+
+import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.check.BundleProblem
+import com.ibrahimdans.i18n.plugin.check.BundleProblemKind
+import com.ibrahimdans.i18n.plugin.check.BundleReport
+import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.testFramework.PlatformTestUtil
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+
+/** The export compared with the project's own files and with the keys its code uses. */
+class CheckTranslationBundleActionTest : PlatformBaseTest() {
+
+    @TempDir
+    lateinit var export: File
+
+    @Test
+    fun theExportIsComparedWithTheProjectAndItsCode() {
+        addFileToProject("locales/en/common.json", """{"save": "Save", "mail": "Write to {{email}}"}""")
+        addFileToProject("locales/fr/common.json", """{"save": "Enregistrer"}""")
+        addFileToProject("src/App.js", "i18n.t('common:added')")
+        File(export, "fr").mkdirs()
+        File(export, "fr/common.json").writeText("""{"mail": "Écrire à {{value}}", "added": "Ajouté", "figma": "Frame"}""")
+
+        val found = ApplicationManager.getApplication().executeOnPooledThread<_> {
+            CheckTranslationBundleAction.check(project, null, export.toPath())
+        }
+        PlatformTestUtil.waitWithEventsDispatching("the check never ended", { found.isDone }, 60)
+
+        Assertions.assertEquals(
+            listOf(
+                BundleProblemKind.MISSING to "common:save",
+                BundleProblemKind.VARIABLES to "common:mail",
+                BundleProblemKind.UNKNOWN to "common:figma",
+            ),
+            found.get()!!.report.problems.map { it.kind to it.key },
+        )
+        Assertions.assertEquals("""{"save": "Enregistrer"}""", String(myFixture.findFileInTempDir("locales/fr/common.json").contentsToByteArray()))
+    }
+
+    @Test
+    fun theDialogHandsOverTheRowsItsFiltersLeave() {
+        val report = BundleReport(
+            "en", listOf("de", "fr"),
+            listOf(
+                BundleProblem(BundleProblemKind.MISSING, listOf("fr"), "save"),
+                BundleProblem(BundleProblemKind.VARIABLES, listOf("de"), "mail"),
+                BundleProblem(BundleProblemKind.UNKNOWN, listOf("de", "fr"), "figma"),
+            ),
+        )
+        val dialog = BundleReportDialog(project, CheckedBundle(report, CsvTranslationCodec.ImportPlan(emptyList(), emptyList(), emptyList())), ModuleScope(null))
+        try {
+            dialog.filter(null, "fr")
+            Assertions.assertEquals(listOf("save", "figma"), dialog.shown().problems.map { it.key })
+            dialog.filter(BundleProblemKind.VARIABLES, null)
+            Assertions.assertEquals(listOf("mail"), dialog.shown().problems.map { it.key })
+        } finally {
+            dialog.close(0)
+        }
+    }
+}

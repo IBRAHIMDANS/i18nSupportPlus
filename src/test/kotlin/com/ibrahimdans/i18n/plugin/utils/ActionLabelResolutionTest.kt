@@ -22,6 +22,7 @@ class ActionLabelResolutionTest : PlatformBaseTest() {
             "com.ibrahimdans.i18n.RunSetupWizard",
             "com.ibrahimdans.i18n.ExportTranslations",
             "com.ibrahimdans.i18n.ImportTranslations",
+            "com.ibrahimdans.i18n.CheckTranslationBundle",
             "com.ibrahimdans.i18n.CleanupUnusedKeys",
             "com.ibrahimdans.i18n.SyncKeys",
             "com.ibrahimdans.i18n.ToggleFolding",

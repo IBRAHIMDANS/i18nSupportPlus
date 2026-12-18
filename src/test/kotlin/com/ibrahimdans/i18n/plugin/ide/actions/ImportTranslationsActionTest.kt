@@ -36,7 +36,7 @@ class ImportTranslationsActionTest {
 
     private val commonByDefault = Config(defaultNs = "common")
 
-    private fun entry(key: String, locale: String = "en", creation: Boolean = true) = ImportEntry(key, locale, "value of $key", creation)
+    private fun entry(key: String, locale: String = "en", creation: Boolean = true) = ImportEntry(key, locale, "value of $key", if (creation) null else "old")
 
     @Test
     fun `a key without a prefix goes to the default namespace's file, not to the first file of the locale`() {

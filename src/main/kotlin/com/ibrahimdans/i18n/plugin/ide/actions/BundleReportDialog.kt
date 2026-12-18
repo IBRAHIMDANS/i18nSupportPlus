@@ -1,0 +1,333 @@
+package com.ibrahimdans.i18n.plugin.ide.actions
+
+import com.ibrahimdans.i18n.plugin.check.BundleProblem
+import com.ibrahimdans.i18n.plugin.check.BundleProblemKind
+import com.ibrahimdans.i18n.plugin.check.BundleReport
+import com.ibrahimdans.i18n.plugin.check.TranslationBundleCheck
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
+import com.ibrahimdans.i18n.plugin.utils.CoreMessages
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
+import com.intellij.CommonBundle
+import com.intellij.icons.AllIcons
+import com.intellij.openapi.application.EDT
+import com.intellij.openapi.application.readAction
+import com.intellij.openapi.fileChooser.FileChooserFactory
+import com.intellij.openapi.fileChooser.FileSaverDescriptor
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.ide.CopyPasteManager
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.ColorUtil
+import com.intellij.ui.DoubleClickListener
+import com.intellij.ui.JBSplitter
+import com.intellij.ui.SimpleListCellRenderer
+import com.intellij.ui.TableSpeedSearch
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTabbedPane
+import com.intellij.ui.table.JBTable
+import com.intellij.util.ui.HTMLEditorKitBuilder
+import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.NamedColorUtil
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.awt.BorderLayout
+import java.awt.Component
+import java.awt.FlowLayout
+import java.awt.datatransfer.StringSelection
+import java.awt.event.ActionEvent
+import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
+import java.io.IOException
+import javax.swing.AbstractAction
+import javax.swing.Action
+import javax.swing.Icon
+import javax.swing.JButton
+import javax.swing.JComponent
+import javax.swing.JEditorPane
+import javax.swing.JMenuItem
+import javax.swing.JPanel
+import javax.swing.JPopupMenu
+import javax.swing.JTable
+import javax.swing.KeyStroke
+import javax.swing.RowFilter
+import javax.swing.table.DefaultTableCellRenderer
+import javax.swing.table.DefaultTableModel
+import javax.swing.table.TableRowSorter
+
+/**
+ * The problems of an export: a tab per kind with its count, a locale filter when the export holds several,
+ * the selected problem in full below the table, its variables that differ in red. From there: open a key in
+ * the project's reference file (double click, Enter or the link of the detail), hand the rows shown to the
+ * translators as Markdown or CSV, import the values without a problem. Not modal: the file it opens can be
+ * read and edited beside it.
+ */
+internal class BundleReportDialog(
+    private val project: Project,
+    private val checked: CheckedBundle,
+    private val scope: ModuleScope,
+) : DialogWrapper(project, true, IdeModalityType.MODELESS) {
+
+    private val report = checked.report
+
+    /** The kinds the tabs show, null for every problem; in the order of the report. */
+    private val tabKinds: List<BundleProblemKind?> = listOf(null) + report.problems.map { it.kind }.distinct()
+    private val tabs = JBTabbedPane()
+    private val exportedLocales = report.problems.flatMap { it.locales }.distinct().sorted()
+    private val locales = ComboBox((listOf(null) + exportedLocales).toTypedArray<String?>())
+    private val showsLocale = exportedLocales.size > 1
+
+    /** Icon, key, then the locale when there are several, source and translation: the rest is in the detail. */
+    private val model = object : DefaultTableModel(columnNames().toTypedArray(), 0) {
+        override fun isCellEditable(row: Int, column: Int) = false
+    }
+    private val table = JBTable(model)
+    private val sorter = TableRowSorter(model)
+    private val detail = JEditorPane().apply {
+        editorKit = HTMLEditorKitBuilder.simple()
+        isEditable = false
+        border = JBUI.Borders.empty(8)
+    }
+    private val openKey = JBLabel(PluginBundle.message("action.bundle.detail.open")).apply { icon = AllIcons.Actions.EditSource }
+
+    init {
+        title = PluginBundle.message("action.bundle.dialog.title", report.problems.size)
+        setOKButtonText(PluginBundle.message("action.bundle.import", checked.importable.entries.size))
+        okAction.isEnabled = checked.importable.entries.isNotEmpty()
+        setCancelButtonText(CommonBundle.getCloseButtonText())
+        init()
+    }
+
+    /** The report on the rows the tab and the locale leave. */
+    internal fun shown(): BundleReport = report.copy(problems = report.problems.filter(::isShown))
+
+    internal fun filter(kind: BundleProblemKind?, locale: String?) {
+        tabs.selectedIndex = tabKinds.indexOf(kind)
+        locales.selectedItem = locale
+    }
+
+    private fun selectedKind(): BundleProblemKind? = tabKinds.getOrNull(tabs.selectedIndex)
+
+    private fun inLocale(problem: BundleProblem) = locales.selectedItem == null || locales.selectedItem in problem.locales
+
+    private fun isShown(problem: BundleProblem): Boolean =
+        (selectedKind() == null || problem.kind == selectedKind()) && inLocale(problem)
+
+    private fun columnNames(): List<String> = buildList {
+        add("")
+        add(CoreMessages.message("bundle.column.key"))
+        if (showsLocale) add(CoreMessages.message("bundle.column.locale"))
+        add(CoreMessages.message("bundle.column.source"))
+        add(CoreMessages.message("bundle.column.value"))
+    }
+
+    private fun rowOf(problem: BundleProblem): Array<Any> = buildList<Any> {
+        add(problem.kind)
+        add(problem.key)
+        if (showsLocale) add(problem.locale)
+        add(problem.source)
+        add(problem.value)
+    }.toTypedArray()
+
+    // ── Actions ──────────────────────────────────────────────────────────────
+
+    /** Import is the dialog's main button, but it keeps the dialog open until the preview is confirmed. */
+    override fun doOKAction() {
+        PluginCoroutineScope.of(project).launch {
+            // The report no longer describes the project once the values are written.
+            if (ImportTranslationsAction.previewAndApply(project, checked.importable, scope)) {
+                withContext(Dispatchers.EDT) { close(OK_EXIT_CODE) }
+            }
+        }
+    }
+
+    override fun createActions(): Array<Action> = arrayOf(
+        object : DialogWrapperAction(PluginBundle.message("action.bundle.export")) {
+            override fun doAction(e: ActionEvent?) {
+                val button = e?.source as? JButton ?: return
+                JPopupMenu().apply {
+                    add(JMenuItem(PluginBundle.message("action.bundle.copy"))).addActionListener {
+                        CopyPasteManager.getInstance().setContents(StringSelection(shown().toMarkdown()))
+                    }
+                    add(JMenuItem(PluginBundle.message("action.bundle.save"))).addActionListener { save() }
+                }.show(button, 0, button.height)
+            }
+        },
+        okAction,
+        cancelAction,
+    )
+
+    private fun save() {
+        val descriptor = FileSaverDescriptor(
+            PluginBundle.message("action.bundle.save.title"), PluginBundle.message("action.bundle.save.description"), "csv",
+        )
+        val file = FileChooserFactory.getInstance().createSaveFileDialog(descriptor, project)
+            .save(null as VirtualFile?, "translation-check.csv")?.file ?: return
+        try {
+            // With a byte order mark: without one, Excel reads the accents of a UTF-8 CSV wrong.
+            file.writeText("\uFEFF" + shown().toCsv())
+        } catch (ex: IOException) {
+            Messages.showErrorDialog(project, ex.message.orEmpty(), title)
+        }
+    }
+
+    private fun selectedProblem(): BundleProblem? =
+        table.selectedRow.takeIf { it >= 0 }?.let { report.problems[table.convertRowIndexToModel(it)] }
+
+    /** Opens the selected key in the reference locale's file; an unknown key is in no file of the project. */
+    private fun openSelectedKey() {
+        val problem = selectedProblem()?.takeIf { it.kind != BundleProblemKind.UNKNOWN } ?: return
+        PluginCoroutineScope.of(project).launch {
+            val (file, offset) = readAction { TableViewModel().locate(project, problem.key, report.reference, scope.config) } ?: return@launch
+            withContext(Dispatchers.EDT) { OpenFileDescriptor(project, file, offset).navigate(true) }
+        }
+    }
+
+    // ── Layout ───────────────────────────────────────────────────────────────
+
+    override fun createCenterPanel(): JComponent {
+        report.problems.forEach { model.addRow(rowOf(it)) }
+        sorter.rowFilter = object : RowFilter<DefaultTableModel, Int>() {
+            override fun include(entry: Entry<out DefaultTableModel, out Int>) = isShown(report.problems[entry.identifier])
+        }
+        table.rowSorter = sorter
+        table.setShowGrid(false)
+        table.emptyText.text = PluginBundle.message("action.bundle.noProblem", report.locales.joinToString(", "))
+        table.columnModel.getColumn(0).apply {
+            cellRenderer = KindRenderer()
+            preferredWidth = JBUI.scale(28)
+            maxWidth = JBUI.scale(28)
+        }
+        val widths = if (showsLocale) listOf(300, 70, 280, 280) else listOf(320, 300, 300)
+        widths.forEachIndexed { index, width -> table.columnModel.getColumn(index + 1).preferredWidth = JBUI.scale(width) }
+        TableSpeedSearch.installOn(table)
+        table.selectionModel.addListSelectionListener { showDetail() }
+
+        object : DoubleClickListener() {
+            override fun onDoubleClick(event: MouseEvent): Boolean {
+                openSelectedKey()
+                return true
+            }
+        }.installOn(table)
+        table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), OPEN_KEY)
+        table.actionMap.put(OPEN_KEY, object : AbstractAction() {
+            override fun actionPerformed(e: ActionEvent) = openSelectedKey()
+        })
+        openKey.cursor = java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR)
+        openKey.addMouseListener(object : java.awt.event.MouseAdapter() {
+            override fun mouseClicked(e: MouseEvent) = openSelectedKey()
+        })
+
+        val splitter = JBSplitter(true, 0.7f).apply {
+            firstComponent = JBScrollPane(table)
+            secondComponent = JPanel(BorderLayout()).apply {
+                add(JBScrollPane(detail), BorderLayout.CENTER)
+                add(JPanel(FlowLayout(FlowLayout.LEFT)).apply { add(openKey) }, BorderLayout.SOUTH)
+            }
+        }
+        // One table for every tab: it moves into the tab selected.
+        tabKinds.forEach { tabs.addTab("", JPanel(BorderLayout())) }
+        tabs.addChangeListener {
+            (tabs.selectedComponent as? JPanel)?.add(splitter, BorderLayout.CENTER)
+            sorter.sort()
+            selectFirstRow()
+        }
+        (tabs.getComponentAt(0) as JPanel).add(splitter, BorderLayout.CENTER)
+        updateTabTitles()
+
+        locales.renderer = SimpleListCellRenderer.create(PluginBundle.message("action.bundle.filter.locales")) { it }
+        locales.addActionListener {
+            updateTabTitles()
+            sorter.sort()
+            selectFirstRow()
+        }
+
+        val notes = buildList {
+            if (checked.importable.ignoredColumns.isNotEmpty())
+                add(PluginBundle.message("action.bundle.note.locales", checked.importable.ignoredColumns.joinToString(", ")))
+            if (report.unread.isNotEmpty()) add(CoreMessages.message("bundle.report.unread", report.unread.joinToString(", ")))
+        }
+        selectFirstRow()
+        return JPanel(BorderLayout(0, JBUI.scale(6))).apply {
+            if (showsLocale) add(JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply { add(locales) }, BorderLayout.NORTH)
+            add(tabs, BorderLayout.CENTER)
+            if (notes.isNotEmpty()) add(JBLabel("<html>${notes.joinToString("<br>") { StringUtil.escapeXmlEntities(it) }}</html>"), BorderLayout.SOUTH)
+            preferredSize = JBUI.size(1100, 620)
+        }
+    }
+
+    override fun getPreferredFocusedComponent(): JComponent = table
+
+    /** Each tab's kind with the count of its problems in the locale chosen. */
+    private fun updateTabTitles() {
+        tabKinds.forEachIndexed { index, kind ->
+            val count = report.problems.count { (kind == null || it.kind == kind) && inLocale(it) }
+            val name = kind?.label ?: PluginBundle.message("action.bundle.tab.all")
+            tabs.setTitleAt(index, "$name  $count")
+            tabs.setIconAt(index, kind?.let(::iconOf))
+        }
+    }
+
+    private fun selectFirstRow() {
+        if (table.rowCount > 0) table.setRowSelectionInterval(0, 0) else showDetail()
+    }
+
+    /** The selected problem in full: no cell cuts it. The variables one side lacks are in red. */
+    private fun showDetail() {
+        val problem = selectedProblem()
+        openKey.isVisible = problem != null && problem.kind != BundleProblemKind.UNKNOWN
+        detail.text = if (problem == null) "" else buildString {
+            val sourceVariables = TranslationBundleCheck.variablesOf(problem.source)
+            val valueVariables = TranslationBundleCheck.variablesOf(problem.value)
+            append("<html><body><b>").append(escape(problem.kind.label)).append("</b> · ").append(escape(problem.locale))
+            append("<br><code>").append(escape(problem.key)).append("</code><br><br>")
+            row(CoreMessages.message("bundle.column.source"), problem.source, sourceVariables - valueVariables)
+            row(CoreMessages.message("bundle.column.value"), problem.value, valueVariables - sourceVariables)
+            if (problem.detail.isNotEmpty()) row(CoreMessages.message("bundle.column.detail"), problem.detail, emptySet())
+            append("</body></html>")
+        }
+        detail.caretPosition = 0
+    }
+
+    private fun StringBuilder.row(label: String, text: String, differing: Set<String>) {
+        append("<b>").append(escape(label)).append("</b><br>")
+        var html = escape(text).replace("\n", "<br>")
+        for (variable in differing) {
+            html = html.replace(escape(variable), "<span style='color:$errorColor'><b>${escape(variable)}</b></span>")
+        }
+        append(html.ifEmpty { "—" }).append("<br><br>")
+    }
+
+    private fun escape(text: String) = StringUtil.escapeXmlEntities(text)
+
+    private val errorColor = "#" + ColorUtil.toHex(NamedColorUtil.getErrorForeground())
+
+    /** The kind's icon, its name as tooltip. */
+    private class KindRenderer : DefaultTableCellRenderer() {
+        override fun getTableCellRendererComponent(table: JTable, value: Any?, selected: Boolean, focused: Boolean, row: Int, column: Int): Component {
+            super.getTableCellRendererComponent(table, null, selected, false, row, column)
+            val kind = value as? BundleProblemKind
+            icon = kind?.let(::iconOf)
+            toolTipText = kind?.label
+            horizontalAlignment = CENTER
+            return this
+        }
+    }
+
+    private companion object {
+        const val OPEN_KEY = "i18n.openKey"
+
+        /** An error stops a translation from working, a warning is likely wrong, an information is to look at. */
+        fun iconOf(kind: BundleProblemKind): Icon = when (kind) {
+            BundleProblemKind.MISSING, BundleProblemKind.VARIABLES -> AllIcons.General.Error
+            BundleProblemKind.PLURALS, BundleProblemKind.UNKNOWN, BundleProblemKind.UNTRANSLATED -> AllIcons.General.Warning
+            BundleProblemKind.TO_REVIEW -> AllIcons.General.Information
+        }
+    }
+}
