@@ -149,7 +149,7 @@ private class BundleImportDialog(
             return when (column) {
                 0 -> row.chosen
                 1 -> row.group
-                2 -> rename?.let { "${it.from} → ${it.to}" } ?: row.entry!!.key
+                2 -> rename?.let { "${it.from} → ${it.to}" } ?: row.entry?.key.orEmpty()
                 3 -> row.entry?.locale.orEmpty()
                 4 -> row.conflict?.let { "${row.entry?.current.orEmpty()}  ⚠ $it" } ?: row.entry?.current.orEmpty()
                 else -> row.entry?.value.orEmpty()

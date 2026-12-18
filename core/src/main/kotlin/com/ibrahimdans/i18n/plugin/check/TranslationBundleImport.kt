@@ -49,7 +49,7 @@ object TranslationBundleImport {
         fun known(key: String) = key in project || PluralKey.groupBase(key) in groups
         fun sound(key: String, locale: String, value: String) = value.isNotBlank() && (key to locale) !in unsound
 
-        val renamed = report.problems.filter { it.kind == BundleProblemKind.RENAMED }.associate { it.key to it.previousKey!! }
+        val renamed = report.problems.filter { it.kind == BundleProblemKind.RENAMED }.mapNotNull { problem -> problem.previousKey?.let { problem.key to it } }.toMap()
         val added = report.problems.filter { it.kind == BundleProblemKind.NEW }.mapTo(HashSet()) { it.key }
 
         val updates = mutableListOf<ImportEntry>()
