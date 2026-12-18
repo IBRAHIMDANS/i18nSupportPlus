@@ -65,13 +65,13 @@ import javax.swing.table.TableRowSorter
  * Enter or the link of the detail), hand the rows shown to the translators as Markdown or CSV, import the
  * values without a problem. Docked rather than a window of its own: it stays beside the code being fixed.
  *
- * [onImported] runs once an import is confirmed: the report no longer describes the project.
+ * Its host sets [onImported], run once an import is confirmed (the report no longer describes the project), and
+ * [moveTo], the button that moves it between the tool window and a window of its own.
  */
 internal class BundleReportPanel(
     private val project: Project,
     private val checked: CheckedBundle,
     private val scope: ModuleScope,
-    private val onImported: () -> Unit = {},
 ) : JPanel(BorderLayout(0, JBUI.scale(6))) {
 
     private val report = checked.report
@@ -97,6 +97,22 @@ internal class BundleReportPanel(
     private val openKey = JBLabel(PluginBundle.message("action.bundle.detail.open")).apply { icon = AllIcons.Actions.EditSource }
 
     private val title = PluginBundle.message("action.bundle.title")
+
+    var onImported: () -> Unit = {}
+
+    private var onMove: () -> Unit = {}
+    private val moveButton = JButton().apply {
+        isVisible = false
+        addActionListener { onMove() }
+    }
+
+    /** Shows the button that moves the report to its other host, labelled [text]. */
+    fun moveTo(text: String, icon: Icon, action: () -> Unit) {
+        onMove = action
+        moveButton.text = text
+        moveButton.icon = icon
+        moveButton.isVisible = true
+    }
 
     init {
         layOut()
@@ -221,13 +237,20 @@ internal class BundleReportPanel(
             override fun mouseClicked(e: MouseEvent) = openSelectedKey()
         })
 
-        val splitter = JBSplitter(true, 0.7f).apply {
+        val splitter = JBSplitter(true, 0.6f).apply {
             firstComponent = JBScrollPane(table)
             secondComponent = JPanel(BorderLayout()).apply {
                 add(JBScrollPane(detail), BorderLayout.CENTER)
                 add(JPanel(FlowLayout(FlowLayout.LEFT)).apply { add(openKey) }, BorderLayout.SOUTH)
             }
         }
+        // Docked at the bottom, the panel is wide and low: the detail goes beside the table rather than below it.
+        splitter.addComponentListener(object : java.awt.event.ComponentAdapter() {
+            override fun componentResized(e: java.awt.event.ComponentEvent) {
+                val vertical = splitter.height * 3 > splitter.width
+                if (splitter.orientation != vertical) splitter.orientation = vertical
+            }
+        })
         // One table for every tab: it moves into the tab selected.
         tabKinds.forEach { tabs.addTab("", JPanel(BorderLayout())) }
         tabs.addChangeListener {
@@ -257,7 +280,10 @@ internal class BundleReportPanel(
                 add(importButton())
                 add(exportButton())
             }, BorderLayout.WEST)
-            if (showsLocale) add(JPanel(FlowLayout(FlowLayout.RIGHT, 0, 0)).apply { add(locales) }, BorderLayout.EAST)
+            add(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(6), 0)).apply {
+                if (showsLocale) add(locales)
+                add(moveButton)
+            }, BorderLayout.EAST)
         }
         border = JBUI.Borders.empty(6)
         add(bar, BorderLayout.NORTH)
