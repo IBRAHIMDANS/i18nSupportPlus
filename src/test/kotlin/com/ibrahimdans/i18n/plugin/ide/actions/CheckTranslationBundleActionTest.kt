@@ -39,6 +39,8 @@ class CheckTranslationBundleActionTest : PlatformBaseTest() {
             ),
             found.get()!!.report.problems.map { it.kind to it.key },
         )
+        // Only `mail` is in the project's files: `added` is used by the code without a translation yet.
+        Assertions.assertEquals(3 to 1, found.get()!!.let { it.exportedKeys to it.sharedKeys })
         Assertions.assertEquals("""{"save": "Enregistrer"}""", String(myFixture.findFileInTempDir("locales/fr/common.json").contentsToByteArray()))
     }
 
@@ -52,7 +54,7 @@ class CheckTranslationBundleActionTest : PlatformBaseTest() {
                 BundleProblem(BundleProblemKind.UNKNOWN, listOf("de", "fr"), "figma"),
             ),
         )
-        val panel = BundleReportPanel(project, CheckedBundle(report, CsvTranslationCodec.ImportPlan(emptyList(), emptyList(), emptyList())), ModuleScope(null))
+        val panel = BundleReportPanel(project, CheckedBundle(report, CsvTranslationCodec.ImportPlan(emptyList(), emptyList(), emptyList()), 3, 2), ModuleScope(null))
         panel.filter(null, "fr")
         Assertions.assertEquals(listOf("save", "figma"), panel.shown().problems.map { it.key })
         panel.filter(BundleProblemKind.VARIABLES, null)

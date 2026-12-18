@@ -13,6 +13,7 @@ import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.intellij.CommonBundle
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -74,6 +75,11 @@ class CheckTranslationBundleAction : AnAction() {
                 when {
                     checked == null -> Messages.showErrorDialog(project, error.orEmpty(), title)
                     checked.report.locales.isEmpty() -> Messages.showInfoMessage(project, PluginBundle.message("action.bundle.noFile"), title)
+                    // Every key unknown: an export of another project, or of another module, rather than 700 problems to read.
+                    checked.sharedKeys == 0 && Messages.showYesNoDialog(
+                        project, PluginBundle.message("action.bundle.noSharedKey", checked.exportedKeys), title,
+                        PluginBundle.message("action.bundle.showAnyway"), CommonBundle.getCancelButtonText(), Messages.getWarningIcon(),
+                    ) != Messages.YES -> Unit
                     else -> BundleReportContent.show(project, path, checked, scope)
                 }
             }
@@ -101,7 +107,10 @@ class CheckTranslationBundleAction : AnAction() {
                 usedByCode = { keys -> index.usageCounts(keys).filterValues { it > 0 }.keys + index.dynamicallyReached(keys) },
                 pluralLocale = { aliases[it] ?: it },
             )
-            val checked = CheckedBundle(report, TranslationBundleImport.plan(bundle, translations, report))
+            val checked = CheckedBundle(
+                report, TranslationBundleImport.plan(bundle, translations, report),
+                exportedKeys = bundle.translations.size, sharedKeys = bundle.translations.keys.count { it in translations },
+            )
             LOG.info(
                 "Check Translation Bundle: ${translations.size} project keys loaded in $loaded ms, ${bundle.translations.size} exported keys " +
                     "read in ${read - loaded} ms, ${report.problems.size} problems and ${checked.importable.entries.size} values to import " +
@@ -112,5 +121,13 @@ class CheckTranslationBundleAction : AnAction() {
     }
 }
 
-/** What checking an export gives: the [report], and the [importable] values it finds nothing to say about. */
-internal class CheckedBundle(val report: BundleReport, val importable: CsvTranslationCodec.ImportPlan)
+/**
+ * What checking an export gives: the [report], the [importable] values it finds nothing to say about, and how many of
+ * its [exportedKeys] the project has ([sharedKeys]): none, and the export was made for another project.
+ */
+internal class CheckedBundle(
+    val report: BundleReport,
+    val importable: CsvTranslationCodec.ImportPlan,
+    val exportedKeys: Int,
+    val sharedKeys: Int,
+)
