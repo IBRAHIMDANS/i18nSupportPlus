@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
+import com.ibrahimdans.i18n.plugin.ide.actions.BundleReportPreferences
 import com.ibrahimdans.i18n.plugin.ide.folding.FoldingBuilderBase
 import com.ibrahimdans.i18n.plugin.ide.preview.EditorRefresh
 import com.ibrahimdans.i18n.plugin.ide.whatsnew.WhatsNewPreferences
@@ -22,12 +23,14 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
 
     private var gui: JPanel? = null
     private var snapshot: Config? = null
-    /** *Announce plugin updates* is an application setting, outside [Config]. */
+    /** *Announce plugin updates* and *Open export reports in a window* are application settings, outside [Config]. */
     private var announceUpdates = true
+    private var reportInWindow = false
 
     override fun createComponent(): JComponent {
         snapshot = Settings.getInstance(project).config()
         announceUpdates = WhatsNewPreferences.announceUpdates
+        reportInWindow = BundleReportPreferences.openInWindow
         val settings = Settings.getInstance(project)
         val page = SettingsPanel(settings, project, ProjectConfigFileExport.viewFor(project))
         val root = page.getRootPanel()
@@ -45,7 +48,8 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
     override fun getId(): String = "preference.i18nPlugin"
 
     override fun isModified(): Boolean =
-        Settings.getInstance(project).config() != snapshot || WhatsNewPreferences.announceUpdates != announceUpdates
+        Settings.getInstance(project).config() != snapshot ||
+            WhatsNewPreferences.announceUpdates != announceUpdates || BundleReportPreferences.openInWindow != reportInWindow
 
     /**
      * Validating is when a change of *Enable folding* reaches the open editors, once, as *Show
@@ -56,6 +60,7 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
         val after = Settings.getInstance(project).config()
         snapshot = after
         announceUpdates = WhatsNewPreferences.announceUpdates
+        reportInWindow = BundleReportPreferences.openInWindow
         if (before != null && before.foldingEnabled != after.foldingEnabled) {
             EditorRefresh.afterSettingsChange(project) { FoldingBuilderBase.refreshOpenEditors(project, fold = after.foldingEnabled) }
         }
@@ -76,6 +81,7 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
                 EditorRefresh.afterSettingsChange(project)
             }
             WhatsNewPreferences.announceUpdates = announceUpdates
+            BundleReportPreferences.openInWindow = reportInWindow
         }
         gui = null
         snapshot = null

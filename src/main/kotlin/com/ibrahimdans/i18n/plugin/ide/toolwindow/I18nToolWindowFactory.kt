@@ -20,6 +20,8 @@ class I18nToolWindowFactory : ToolWindowFactory {
     override fun createToolWindowContent(project: Project, toolWindow: ToolWindow) {
         val panel = I18nToolWindowPanel(project)
         val content = ContentFactory.getInstance().createContent(panel, "", false)
+        // The tool window closes contents (an export's report); its own stays.
+        content.isCloseable = false
         toolWindow.contentManager.addContent(content)
         watchTranslationFiles(project, toolWindow, panel, content)
     }

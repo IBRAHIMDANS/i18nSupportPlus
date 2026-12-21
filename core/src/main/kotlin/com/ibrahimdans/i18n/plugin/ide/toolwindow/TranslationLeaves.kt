@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.plugin.format.ParsedNode
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.tree.Tree
 
@@ -14,6 +15,12 @@ interface LeafReader<N> {
 
     /** The text value of the leaf [node]. */
     fun valueOf(node: Tree<N>): String
+}
+
+/** A parsed node names itself: its key, and the text of a leaf. */
+object ParsedLeaves : LeafReader<ParsedNode> {
+    override fun nameOf(node: Tree<ParsedNode>): String? = node.value().key
+    override fun valueOf(node: Tree<ParsedNode>): String = node.value().value.orEmpty()
 }
 
 /** The leaves of a translation tree, flattened into the key -> (locale -> value) map the tool window shows. */

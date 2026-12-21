@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.history.git
 
 import com.ibrahimdans.i18n.plugin.history.GitHistoryReader
 import com.ibrahimdans.i18n.plugin.history.RenameLog
+import com.ibrahimdans.i18n.plugin.history.commitBeforeArguments
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vcs.VcsException
 import git4idea.commands.Git
@@ -55,6 +56,14 @@ class GitCommandHistoryReader(private val project: Project) : GitHistoryReader {
         } catch (e: VcsException) {
             null // the file did not exist at that commit
         }
+    }
+
+    override fun commitBefore(root: Path, path: String, epochMillis: Long): String? {
+        val repository = repository(root) ?: return null
+        val handler = GitLineHandler(project, repository.root, GitCommand.LOG)
+        handler.addParameters(commitBeforeArguments(path, epochMillis).drop(1))
+        val result = Git.getInstance().runCommand(handler)
+        return if (result.success()) result.output.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() } else null
     }
 
     private fun repository(root: Path): GitRepository? =
