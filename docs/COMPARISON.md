@@ -1,6 +1,6 @@
 # Coming from i18n Ally, Easy I18n, I18n Support or Sherlock?
 
-_Last verified: 2026-11-18. Re-check at every major release of any of the tools below._
+_Last verified: 2026-12-18. Re-check at every major release of any of the tools below._
 
 This page compares **I18n Support Plus** with the two tools people most often use for i18n keys in an editor:
 **i18n Ally** (by Lokalise, for VS Code and for JetBrains IDEs) and **Easy I18n** (for JetBrains IDEs). It also covers
@@ -11,15 +11,15 @@ code or its issue tracker at the version below. If one is wrong or out of date,
 
 | Tool | Version compared | Released | Source |
 |---|---|---|---|
-| I18n Support Plus | 1.22.1 | 2026-11-18 | [CHANGELOG](../CHANGELOG.md) |
+| I18n Support Plus | 1.24.0 | 2026-12-22 | [CHANGELOG](../CHANGELOG.md) |
 | Easy I18n | 5.0.2 | 2026-05-03 | [Marketplace](https://plugins.jetbrains.com/plugin/16316-easy-i18n), [docs](https://marhali.github.io/easy-i18n/), [GitHub](https://github.com/marhali/easy-i18n) |
 | i18n Ally for JetBrains | 1.4.3.2 | 2024-10-12 | [Marketplace](https://plugins.jetbrains.com/plugin/17212-i18n-ally) |
 | i18n Ally for VS Code | 2.13.1 | 2024-12-13 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lokalise.i18n-ally), [wiki](https://github.com/lokalise/i18n-ally/wiki), [GitHub](https://github.com/lokalise/i18n-ally) |
 | I18n Support | 2.8.4 | 2023-03-28 | [Marketplace](https://plugins.jetbrains.com/plugin/12981-i18n-support/versions), [GitHub](https://github.com/nyavro/i18nPlugin) |
-| i18n Ally Next | 3.0.17 | 2026-11-08 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lydanne.i18n-ally-next), [docs](https://lydanne.github.io/i18n-ally-next/), [GitHub](https://github.com/lydanne/i18n-ally-next) |
+| i18n Ally Next | 3.0.18 | 2026-12-08 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lydanne.i18n-ally-next), [docs](https://lydanne.github.io/i18n-ally-next/), [GitHub](https://github.com/lydanne/i18n-ally-next) |
 | Sherlock | 2.6.0 | 2026-11-04 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=inlang.vs-code-extension), [GitHub](https://github.com/generaltranslation/sherlock) |
-| x18n | 0.1.14 | 2026-11-10 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=antfu.x18n), [docs](https://github.com/x18n-dev/x18n/tree/main/docs/content), [GitHub](https://github.com/x18n-dev/x18n) |
-| i18n Studio | 1.0.1 | 2026-11-11 | [Marketplace](https://plugins.jetbrains.com/plugin/35461-i18n-studio) |
+| x18n | 0.2.0 | 2026-12-08 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=antfu.x18n), [docs](https://github.com/x18n-dev/x18n/tree/main/docs/content), [GitHub](https://github.com/x18n-dev/x18n) |
+| i18n Studio | 1.0.3 | 2026-12-16 | [Marketplace](https://plugins.jetbrains.com/plugin/35461-i18n-studio) |
 | Laravel Idea, bundled with PhpStorm | PhpStorm 2026.3 | — | [PhpStorm help](https://www.jetbrains.com/help/phpstorm/laravel-navigation-and-coding-assistance.html), [docs](https://laravel-idea.com/docs/localization) |
 
 In the tables, **—** means the tool's documentation says nothing about it at that version. It does not mean the
@@ -153,10 +153,10 @@ installed 1 314 times on 2026-11-14. **Sherlock** is the inlang extension for VS
 format ([README](https://github.com/generaltranslation/sherlock)), installed 52 427 times on 2026-11-14. **x18n**, by Anthony Fu, calls itself "the spiritual
 successor of i18n-ally" ([README](https://github.com/x18n-dev/x18n)): one engine behind a CLI, a browser UI, a VS Code extension, a language
 server for other editors and an MCP server. Its VS Code extension was installed 229 times on 2026-11-14. None of the
-three ships for JetBrains IDEs; a pull request documenting how to use x18n's language server there, through LSP4IJ,
-is open ([#154](https://github.com/x18n-dev/x18n/pull/154)).
+three ships for JetBrains IDEs; x18n documents how to use its language server there, through LSP4IJ
+([#154](https://github.com/x18n-dev/x18n/pull/154), merged on 2026-12-07).
 
-| | I18n Support Plus | i18n Ally Next 3.0.17 | Sherlock 2.6.0 | x18n 0.1.14 |
+| | I18n Support Plus | i18n Ally Next 3.0.18 | Sherlock 2.6.0 | x18n 0.2.0 |
 |---|---|---|---|---|
 | Setup | Wizard and per-framework presets | Framework detected from `package.json` ([README](https://github.com/lydanne/i18n-ally-next)) | A `project.inlang/settings.json` and a Git repository; a module per file format, a matcher per call syntax ([README](https://github.com/generaltranslation/sherlock)) | 45+ presets detected from the project, no config ([README](https://github.com/x18n-dev/x18n#features)) |
 | Value next to the key | Inlay hint, folding, Ctrl+hover | Inline annotation, hover | Inline annotation, hover | Inline annotation, hover with every locale ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/2.vscode.md)) |
@@ -164,7 +164,7 @@ is open ([#154](https://github.com/x18n-dev/x18n/pull/154)).
 | Unused keys | Inspection, *Count Key Usages*, *Clean Up Keys with No Reference…* | Usage report: idle keys | — | `x18n check` ([README](https://github.com/x18n-dev/x18n#features)) |
 | Extract a hard-coded string | Dialog, file or folder at once | Quick fix, per file, and the whole project at once ([docs](https://github.com/lydanne/i18n-ally-next/blob/main/docs/guide/extraction.md), [announcement](https://github.com/lydanne/i18n-ally-next/blob/main/docs/blog/introducing-i18n-ally-next.md)) | One click | Code action, one string or the whole file ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/2.vscode.md)) |
 | Review | Tool window table, key dialog and translation file gutter, `.i18n-reviews/` | Gutter and comment threads in the translation file, `.vscode/i18n-ally-next-reviews.yml` ([docs](https://github.com/lydanne/i18n-ally-next/blob/main/docs/guide/review.md)) | — | Comment threads in the locale file, from the editor, the CLI, the browser UI and agents; `.x18n/reviews.yml` ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/1.guide/5.reviews.md)) |
-| Translations outdated by a changed source text | Where reviews are kept: source text recorded with each decision, changed ones flagged in the table, the key dialog and an inspection, retranslated in one go. Everywhere: the locales lagging behind a change of the reference, in the working copy or against a branch, retranslated in one go | Snapshot of the source text per key, compared on demand ([announcement](https://github.com/lydanne/i18n-ally-next/blob/main/docs/blog/introducing-i18n-ally-next.md)) | — | From the git history of the locale files, without a prior review ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/9.checks/stale-translation.md)) |
+| Translations outdated by a changed source text | From the git history, with no setup: a value whose reference text changed in a later commit is flagged with the commit and both texts, in the editor and the table, and retranslated in one go ([checks](checks.md)). Where reviews are kept, the source text recorded with each decision is compared as well | Snapshot of the source text per key, compared on demand ([announcement](https://github.com/lydanne/i18n-ally-next/blob/main/docs/blog/introducing-i18n-ally-next.md)) | — | From the git history of the locale files, without a prior review ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/9.checks/stale-translation.md)) |
 | Machine translation | Ollama, OpenAI-compatible API, DeepL, LibreTranslate, Google; opt-in | Google (default), DeepL, Baidu, LibreTranslate, OpenAI, Ollama, the editor's built-in model through Copilot ([docs](https://github.com/lydanne/i18n-ally-next/blob/main/docs/guide/translation.md)) | The command opens an inlang Cloud page, announced as coming, and points to the inlang CLI ([source](https://github.com/generaltranslation/sherlock/blob/main/src/commands/cloud.ts)) | Any model of the AI SDK through `@x18n/translator-ai`; values marked machine-translated until approved ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/1.guide/6.machine-translation.md)) |
 | AI agents (MCP) | Tools on the IDE's MCP server; stale translations listed and retranslated | — | — | MCP server over stdio (`x18n mcp`) or HTTP next to the browser UI, without an editor open; agent skills shipped with the CLI ([MCP](https://github.com/x18n-dev/x18n/blob/main/docs/content/3.agents/3.mcp.md), [skills](https://github.com/x18n-dev/x18n/blob/main/docs/content/3.agents/4.skill.md)) |
 | Paraglide JS `m.hello()` | Yes, from the `project.inlang` settings | Static `m.hello()` calls detected ([changelog](https://github.com/lydanne/i18n-ally-next/blob/main/CHANGELOG.md)) | Its own format: the m-function matcher plugin reads `m.hello()` ([README](https://github.com/generaltranslation/sherlock)) | `paraglide` preset: `m.key()` calls ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/4.presets/33.paraglide.md)) |
@@ -199,7 +199,7 @@ first released on 2026-10-25 and downloaded 9 times on 2026-11-14. It is freemiu
 30-day trial. It was not installed for this page: the right column says what its
 [Marketplace page](https://plugins.jetbrains.com/plugin/35461-i18n-studio) says, and nothing more.
 
-| | I18n Support Plus | i18n Studio 1.0.1 |
+| | I18n Support Plus | i18n Studio 1.0.3 |
 |---|---|---|
 | Price | Free, open source (MIT) | Free part; Pro after a 30-day trial |
 | Keys in the code | Need the JavaScript plugin (WebStorm, IntelliJ IDEA Ultimate, PhpStorm) | "Works without the JavaScript plugin" |
@@ -217,12 +217,6 @@ first released on 2026-10-25 and downloaded 9 times on 2026-11-14. It is freemiu
   itself, over stdio, with no IDE open ([MCP](https://github.com/x18n-dev/x18n/blob/main/docs/content/3.agents/3.mcp.md)). In CI it writes SARIF and keeps a baseline,
   so a build fails only on new problems ([CI](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/5.ci.md)). I18n Support Plus's agent tools live on the
   IDE's MCP server, and `i18n-check` has neither.
-- **i18n Ally Next and x18n detect translations left behind by a changed source text.** i18n Ally Next offers to translate them again,
-  one by one or all at once ([announcement](https://github.com/lydanne/i18n-ally-next/blob/main/docs/blog/introducing-i18n-ally-next.md)).
-  x18n finds them in the git history of the locale files
-  ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/9.checks/stale-translation.md)).
-  I18n Support Plus records the source text only in modules keeping reviews; elsewhere it catches the locales lagging behind
-  a change of the reference, in the working copy or against a branch, not a translation outdated by an older change.
 - **i18n Ally reviews from the editor**: approvals, requested changes, comments and suggested values in the gutter, the side panel and its Editor UI,
   stored in the repository ([wiki](https://github.com/lokalise/i18n-ally/wiki/Review-&-Collaboration-System)).
   I18n Support Plus reviews from the tool window table, the key dialog and the gutter of a JSON or YAML translation file;
