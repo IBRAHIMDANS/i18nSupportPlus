@@ -4,6 +4,8 @@
 
 ### Features
 
+- [Translation files] **An export of Crowdin, Lokalise or another platform is checked before you import it**: *Check Translation Bundle…* (Tools menu, or the I18n tool window's toolbar) reads a folder or a zip and lists the missing keys, the variables that differ, the incomplete plurals, the untranslated values, in a tab of the I18n tool window. It also shows what the translators changed on the platform: new keys, renamed keys (found by their reference text) and edited source texts. The import creates the new keys and languages, renames keys in the translation files and the code, and leaves out by default a value the project changed after the export (read from git). Filter the report, send it to your translators as Markdown or CSV, then choose what to import, group by group or line by line.
+- [Import] **The import preview shows the value each translation replaces**, next to the new one: you see what an export would overwrite before anything is written.
 - [Inspections] **A key written nested and flat can be cleaned in one click**: on `{"a": {"b": "x"}, "a.b": "y"}`, a quick fix removes the flat spelling and keeps the one that is read, in JSON and YAML.
 - [Inspections] **A key defined in two files can be removed from one**: a quick fix on the duplicate-key warning removes the key from the file you are in and leaves the other untouched, in JSON and YAML.
 - [Settings] **Nuxt layers with translations are offered to projects already set up**: when a layer holds translation files no module covers, a notification offers to add them as modules, as the setup wizard does.

@@ -16,8 +16,10 @@ object CsvTranslationCodec {
     /** UTF-8 byte order mark as decoded into a string, written by Excel and Notepad. */
     private const val BOM = '\uFEFF'
 
-    /** One value to write during import: [key] in [locale] becomes [value]. */
-    data class ImportEntry(val key: String, val locale: String, val value: String, val isCreation: Boolean)
+    /** One value to write during import: [key] in [locale] goes from [current], null when it has none, to [value]. */
+    data class ImportEntry(val key: String, val locale: String, val value: String, val current: String?) {
+        val isCreation: Boolean get() = current.isNullOrEmpty()
+    }
 
     /**
      * What an import would do, computed by diffing the CSV against the project.
@@ -41,10 +43,12 @@ object CsvTranslationCodec {
         val rows = translations.keys.sorted().map { key ->
             listOf(key) + locales.map { locale -> translations[key]?.get(locale) ?: "" }
         }
-        return (listOf(header) + rows).joinToString("\r\n") { row ->
-            row.joinToString(",") { escape(it) }
-        }
+        return encodeRows(listOf(header) + rows)
     }
+
+    /** [rows] as CSV, each field quoted when it needs to be. */
+    fun encodeRows(rows: List<List<String>>): String =
+        rows.joinToString("\r\n") { row -> row.joinToString(",") { escape(it) } }
 
     private fun escape(field: String): String =
         if (field.any { it == ',' || it == '"' || it == '\n' || it == '\r' })
@@ -148,7 +152,7 @@ object CsvTranslationCodec {
                 if (value.isEmpty()) return@forEachIndexed
                 val current = currentValues[locale]
                 if (value != current) {
-                    entries.add(ImportEntry(key, locale, value, isCreation = current.isNullOrEmpty()))
+                    entries.add(ImportEntry(key, locale, value, current))
                 }
             }
         }

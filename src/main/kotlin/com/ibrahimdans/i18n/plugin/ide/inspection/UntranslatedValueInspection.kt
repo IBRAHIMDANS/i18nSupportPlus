@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.inspection
 
+import com.ibrahimdans.i18n.plugin.check.isSentence
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
 import com.intellij.codeInspection.LocalInspectionTool
@@ -43,12 +44,6 @@ class UntranslatedValueInspection : LocalInspectionTool() {
     internal companion object {
 
         const val SHORT_NAME = "I18nUntranslatedValue"
-
-        private val WHITESPACE = Regex("\\s+")
-
-        /** More than one word holding a letter: what a translator would have changed. */
-        fun isSentence(text: String): Boolean =
-            text.split(WHITESPACE).count { word -> word.any { it.isLetter() } } > 1
     }
 }
 

@@ -16,6 +16,7 @@ import com.ibrahimdans.i18n.extract.vuei18n.VueSfc
 import com.ibrahimdans.i18n.index.TreeSitterKeyUsageIndex
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.ParsedLeaves
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationLeaves
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.unQuote

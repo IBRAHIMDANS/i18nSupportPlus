@@ -33,7 +33,8 @@ import javax.swing.JPopupMenu
  */
 private val HOSTED_ACTION_IDS = listOf(
     SyncKeysAction.ID,
-    "com.ibrahimdans.i18n.ScanOrphanKeys"
+    "com.ibrahimdans.i18n.ScanOrphanKeys",
+    "com.ibrahimdans.i18n.CheckTranslationBundle"
 )
 
 /**
