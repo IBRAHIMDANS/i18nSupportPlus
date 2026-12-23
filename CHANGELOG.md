@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Fixes
+
+- [Clean Up] **Cleaning up keys can no longer delete them by accident**: once the keys are counted, a notification offers to review them, where a preview used to open over your work with *Delete* ready to answer the next key press. The preview now shows each key's reference value and the locales it is deleted from, *Cancel* is the default button, and the count can be cancelled.
+
 ## 1.24.0 - 2026-12-21
 
 ### Features
