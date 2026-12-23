@@ -84,6 +84,7 @@ class OpenKeyFromBrowserTest : PlatformBaseTest() {
         Assertions.assertFalse(handler.isSupported(request(HttpMethod.GET, null)))
         Assertions.assertFalse(handler.isSupported(request(HttpMethod.POST, null, uri = "/other")))
         Assertions.assertTrue(handler.isAccessible(request(HttpMethod.POST, "http://localhost:5173")))
+        Assertions.assertTrue(handler.isAccessible(request(HttpMethod.POST, null, host = "127.0.0.1:63342")), "a development server")
         Assertions.assertFalse(handler.isAccessible(request(HttpMethod.POST, "https://example.com")))
         Assertions.assertFalse(handler.isAccessible(request(HttpMethod.POST, null, host = "example.com")))
     }

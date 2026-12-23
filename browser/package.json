@@ -1,7 +1,7 @@
 {
   "name": "@ibrahimdans/i18n-support-plus-browser",
   "version": "0.1.0",
-  "description": "Alt+click a text of your running application to open its translation in your JetBrains IDE, with the I18n Support Plus plugin (i18next)",
+  "description": "Alt+click a text of your running application to correct its translations or open them in your JetBrains IDE, with the I18n Support Plus plugin (i18next)",
   "keywords": [
     "i18n",
     "i18next",
@@ -45,6 +45,7 @@
     "test": "node --test"
   },
   "devDependencies": {
-    "i18next": "^27.2.6"
+    "i18next": "^27.2.6",
+    "puppeteer-core": "^24.0.0"
   }
 }

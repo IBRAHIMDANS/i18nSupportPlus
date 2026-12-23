@@ -32,14 +32,16 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
     /** *Let the running application open keys* is this machine's, outside [Config] too. */
     private val browserLink = BrowserLinkPreference(project)
     private var openFromBrowser = false
+    private var editFromBrowser = false
 
     override fun createComponent(): JComponent {
         snapshot = Settings.getInstance(project).config()
         announceUpdates = WhatsNewPreferences.announceUpdates
         reportInWindow = BundleReportPreferences.openInWindow
         openFromBrowser = browserLink.enabled
+        editFromBrowser = browserLink.editing
         val settings = Settings.getInstance(project)
-        val page = SettingsPanel(settings, project, ProjectConfigFileExport.viewFor(project), browserLink::enabled)
+        val page = SettingsPanel(settings, project, ProjectConfigFileExport.viewFor(project), browserLink::enabled, browserLink::editing)
         val root = page.getRootPanel()
         gui = root
         LocaleChoice.discover(project, alive = { gui === root }) { page.offerLocales(it) }
@@ -57,7 +59,7 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
     override fun isModified(): Boolean =
         Settings.getInstance(project).config() != snapshot ||
             WhatsNewPreferences.announceUpdates != announceUpdates || BundleReportPreferences.openInWindow != reportInWindow ||
-            browserLink.enabled != openFromBrowser
+            browserLink.enabled != openFromBrowser || browserLink.editing != editFromBrowser
 
     /**
      * Validating is when a change of *Enable folding* reaches the open editors, once, as *Show
@@ -69,6 +71,7 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
         snapshot = after
         announceUpdates = WhatsNewPreferences.announceUpdates
         reportInWindow = BundleReportPreferences.openInWindow
+        editFromBrowser = browserLink.editing
         if (openFromBrowser != browserLink.enabled) {
             openFromBrowser = browserLink.enabled
             ApplicationManager.getApplication().executeOnPooledThread { BrowserLink.getInstance(project).refresh() }
@@ -95,6 +98,7 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
             WhatsNewPreferences.announceUpdates = announceUpdates
             BundleReportPreferences.openInWindow = reportInWindow
             browserLink.enabled = openFromBrowser
+            browserLink.editing = editFromBrowser
         }
         gui = null
         snapshot = null

@@ -37,10 +37,10 @@ after(async () => {
   await rm(folder, { recursive: true })
 })
 
-const post = (headers = {}, body = '{"namespace":"common","key":"save","locale":"fr"}') => {
+const post = (headers = {}, body = '{"namespace":"common","key":"save","locale":"fr"}', action = 'open') => {
   received = null
   const own = `http://127.0.0.1:${dev.address().port}`
-  return fetch(`${own}/__i18n-support-plus/open`, { method: 'POST', body, headers: { Origin: own, 'Content-Type': 'application/json', ...headers } })
+  return fetch(`${own}/__i18n-support-plus/${action}`, { method: 'POST', body, headers: { Origin: own, 'Content-Type': 'application/json', ...headers } })
 }
 
 test('the token of the closest folder above is added, and never sent back', async () => {
@@ -61,7 +61,16 @@ test('a page of another site, or one that hides what it sends, is refused', asyn
 
 test('a body that is no request is refused', async () => {
   assert.equal((await post({}, 'nothing')).status, 403)
-  assert.equal((await post({}, JSON.stringify({ key: 'x'.repeat(20_000) }))).status, 403)
+  assert.equal((await post({}, JSON.stringify({ key: 'x'.repeat(200_000) }))).status, 403)
+})
+
+test('a value to write is relayed with the one it replaces, and nothing else of the body', async () => {
+  await post({}, '{"namespace":"common","key":"save","locale":"fr","value":"","expected":"Sauver","token":"mine"}', 'write')
+  assert.deepEqual(received, {
+    url: '/i18n-support-plus/write',
+    body: { token: 'secret', namespace: 'common', key: 'save', locale: 'fr', value: '', expected: 'Sauver', directory: app },
+  })
+  assert.equal(await (await post({}, '{}', 'delete')).text(), 'the page')
 })
 
 test('any other request goes to the server', async () => {

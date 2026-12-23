@@ -22,7 +22,7 @@ after(() => { delete globalThis.document; delete globalThis.Element; delete glob
 /** The key Alt+click asks for on `text`. */
 async function askedFor(text) {
   let asked
-  globalThis.fetch = async (_, { body }) => { asked = JSON.parse(body); return { json: async () => ({ result: 'opened' }) } }
+  globalThis.fetch = async (_, { body }) => { asked ??= JSON.parse(body); return { json: async () => ({ result: body.length ? 'not allowed' : '' }) } }
   const target = Object.assign(new Element(), {
     childNodes: [{ nodeType: 3, nodeValue: text }], getAttribute: () => null,
   })

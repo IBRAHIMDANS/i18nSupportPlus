@@ -1,14 +1,22 @@
-# Open a translation from your running application
+# Correct translations from your running application
 
-Hold Alt (Option on a Mac) and click a text of your application, in development: its translation opens in your JetBrains
-IDE, in the language displayed. It works with **i18next** (react-i18next included) and the
+In development, on your own application:
+
+- **Alt+click a text** (Option on a Mac) to see its translations in every language, correct them and save: the files of
+  your project are changed, and the page at once. Or open them in your JetBrains IDE.
+- **Alt+Shift+click anywhere** to show the page in each language in turn and list the texts cut off, sticking out of
+  their box, not translated, or shown as a raw key. Each one opens its translations.
+
+It works with **i18next** (react-i18next included) and the
 [I18n Support Plus](https://plugins.jetbrains.com/plugin/com.ibrahimdans.i18n) plugin.
 
 ## Set it up
 
 The package is not on npm yet. Until then, run `npm pack` in this folder and install the archive it writes in place of step 2.
 
-1. In the IDE, turn on **Settings | Tools | i18n Support Plus | Let the running application open keys**.
+1. In the IDE, turn on **Settings | Tools | i18n Support Plus | Let the running application open keys**, and
+   **Let it change translations too** to correct them from the page. With the first alone, Alt+click opens the
+   translation in the IDE.
 2. `npm install --save-dev @ibrahimdans/i18n-support-plus-browser`
 3. In `vite.config.ts`:
 
@@ -36,5 +44,9 @@ your development server: Express, webpack-dev-server and any other taking `(requ
 - Each text starts with a few characters the browser does not draw, which hold the number of its key. They change what
   `t` returns: a comparison such as `t('x') === 'Save'` fails, and `maxLength` counts them. This is why the module
   belongs under `import.meta.env.DEV`, never in production nor in tests. They are removed from what you copy.
+- A correction is one command in the IDE: undo it there. A text changed in the project since the page read it is not
+  overwritten.
+- The layout check compares with the fallback language: a text already cut there is taken as cut on purpose. It checks
+  the page as displayed, at its present width, not the menus and dialogs that are closed.
 - Nothing leaves your computer. Your development server reads the IDE's token from your home folder and never sends it
   to the page. It only answers its own page, opened on this computer.

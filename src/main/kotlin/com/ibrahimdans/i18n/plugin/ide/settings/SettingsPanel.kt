@@ -83,7 +83,9 @@ internal fun configFileEditButton(action: () -> Unit): JButton =
  */
 class SettingsPanel(val settings: Settings, val project: Project, private val configFile: ConfigFileView = ConfigFileView(),
     /** *Let the running application open keys*, kept outside [settings]; the page does without it when none is given. */
-    private val openKeyFromBrowser: KMutableProperty0<Boolean>? = null) {
+    private val openKeyFromBrowser: KMutableProperty0<Boolean>? = null,
+    /** *… and edit translations*, of use only with the one above. */
+    private val editFromBrowser: KMutableProperty0<Boolean>? = null) {
 
     private val diagnosticsPanel: ConfigDiagnosticsPanel = ConfigDiagnosticsPanel(
         project,
@@ -273,9 +275,19 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
 
             openKeyFromBrowser?.let { property ->
                 group(PluginBundle.message("settings.group.browser")) {
+                    val open = checkbox(PluginBundle.message("settings.browser.open.key"), property)
                     row {
-                        cell(checkbox(PluginBundle.message("settings.browser.open.key"), property))
-                            .comment(PluginBundle.message("settings.browser.open.key.comment"), maxLineLength = COMMENT_WIDTH)
+                        cell(open).comment(PluginBundle.message("settings.browser.open.key.comment"), maxLineLength = COMMENT_WIDTH)
+                    }
+                    editFromBrowser?.let { editing ->
+                        indent {
+                            row {
+                                val edit = checkbox(PluginBundle.message("settings.browser.edit"), editing)
+                                edit.isEnabled = open.isSelected
+                                open.addItemListener { edit.isEnabled = open.isSelected }
+                                cell(edit).comment(PluginBundle.message("settings.browser.edit.comment"), maxLineLength = COMMENT_WIDTH)
+                            }
+                        }
                     }
                 }
             }
