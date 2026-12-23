@@ -105,6 +105,43 @@ class TranslationStatsPanelTest {
         assertNotNull(selectReferenceLocale(stats))
     }
 
+    // ---- wholePercent, toDoText, summaryOf ----
+
+    @Test
+    fun `wholePercent never says 100 while a key is missing`() {
+        assertEquals(99, wholePercent(LocaleStats("fr", 1000, 999, 1, 99.9)))
+        assertEquals(100, wholePercent(LocaleStats("fr", 3, 3, 0, 100.0)))
+    }
+
+    @Test
+    fun `toDoText tells missing keys from empty ones`() {
+        assertEquals("4 missing", toDoText(4, 0))
+        assertEquals("1 empty", toDoText(0, 1))
+        assertEquals("3 missing, 1 empty", toDoText(3, 1))
+        assertEquals("Complete", toDoText(0, 0))
+    }
+
+    private val en = LocaleStats("en", 50, 50, 0, 100.0)
+    private val fr = LocaleStats("fr", 50, 46, 4, 92.0)
+
+    private fun total(vararg locales: LocaleStats) = NamespaceStats(null, 50, locales.toList())
+
+    @Test
+    fun `summaryOf names the only incomplete locale`() {
+        assertEquals("fr is 92% translated" to "4 of 50 keys left to translate · reference: en", summaryOf(total(en, fr), "en"))
+    }
+
+    @Test
+    fun `summaryOf counts the incomplete locales when there are several`() {
+        val de = LocaleStats("de", 50, 40, 8, 80.0, empty = 2)
+        assertEquals("2 of 3 locales are incomplete" to "14 values left to translate · reference: en", summaryOf(total(de, en, fr), "en"))
+    }
+
+    @Test
+    fun `summaryOf says when nothing is left`() {
+        assertEquals("All 2 locales are fully translated" to "50 keys", summaryOf(total(en, en.copy(locale = "fr")), null))
+    }
+
     // ---- reviewCounts ----
 
     private fun review(state: ReviewState, value: String, source: String? = null) =

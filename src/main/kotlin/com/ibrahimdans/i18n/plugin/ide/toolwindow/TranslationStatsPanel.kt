@@ -14,63 +14,102 @@ import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.intellij.openapi.actionSystem.ActionManager
+import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.ui.JBColor
 import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
+import com.intellij.util.ui.GraphicsUtil
+import com.intellij.util.ui.JBFont
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
-import java.awt.Color
 import java.awt.Component
 import java.awt.Cursor
 import java.awt.Font
 import java.awt.Graphics
+import java.awt.KeyboardFocusManager
 import java.awt.Point
+import java.awt.event.ActionEvent
+import java.awt.event.FocusAdapter
+import java.awt.event.FocusEvent
+import java.awt.event.KeyEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
-import java.text.DecimalFormat
+import javax.swing.AbstractAction
+import javax.swing.BorderFactory
+import javax.swing.JButton
+import javax.swing.JComponent
 import javax.swing.JPanel
-import javax.swing.JScrollPane
 import javax.swing.JTable
+import javax.swing.KeyStroke
+import javax.swing.ListSelectionModel
 import javax.swing.table.DefaultTableCellRenderer
 import javax.swing.table.DefaultTableModel
 
-private val PERCENT_FORMAT = DecimalFormat("0.0")
+/** Unscaled size of the coverage bar at the left of a locale cell; it shrinks in a narrow column. */
+private const val BAR_WIDTH = 130
+private const val BAR_HEIGHT = 6
 
-/** Coverage tiers, in percent, shared by the % column renderer and the legend. */
-private const val COMPLETE_THRESHOLD = 90
-private const val PARTIAL_THRESHOLD = 50
+/** Unscaled width kept for the percentage at the right of the bar. */
+private const val PERCENT_AREA_WIDTH = 48
 
-/** Height, in pixels, of the coverage bar drawn under the percentage. */
-private const val BAR_HEIGHT = 3
+/** Unscaled inset of a cell's contents, and gap between the bar and the percentage. */
+private const val CELL_INSET = 8
 
-/** Unscaled width, in pixels, of the area at the right of a locale cell where the percentage sits. */
-private const val PERCENT_AREA_WIDTH = 60
-
-/** Unscaled inset of a locale cell's contents; the bar and the count start there. */
-private const val CELL_INSET = 4
-
-/** Unscaled preferred widths of the Namespace and Keys columns; the locales share the rest. */
+/** Unscaled preferred widths of the columns around the locales, which share the rest. */
 private const val NAMESPACE_COLUMN_WIDTH = 180
 private const val KEYS_COLUMN_WIDTH = 60
+private const val TO_DO_COLUMN_WIDTH = 160
+
+private const val ACTION_LIST_MISSING = "i18n.stats.listMissing"
+private const val FILL_ACTION_ID = "com.ibrahimdans.i18n.FillMissingTranslations"
 
 // Colors come from the IDE scheme rather than hand-picked RGB values, so the bar follows
 // the active theme (and any custom one). The RGB arguments are only fallbacks, taken from
 // the default light/dark themes. No `ProgressBar.*` key carries a warning tint, hence
-// `Component.warningFocusColor` for the middle tier.
+// `Component.warningFocusColor`. Two colors, as in the tree: complete, or not.
 // Built lazily: the file also holds plain functions covered by a non-platform unit test,
 // and initializing Swing colors just to call one of them would be a needless dependency.
 private val COVERAGE_COMPLETE by lazy { JBColor.namedColor("ProgressBar.passedColor", 0x55A76A, 0x57965C) }
-private val COVERAGE_PARTIAL by lazy { JBColor.namedColor("Component.warningFocusColor", 0xFFAF0F, 0x9E814A) }
-private val COVERAGE_LOW by lazy { JBColor.namedColor("ProgressBar.failedColor", 0xE55765, 0xBD5757) }
+private val COVERAGE_INCOMPLETE by lazy { JBColor.namedColor("Component.warningFocusColor", 0xFFAF0F, 0x9E814A) }
 private val COVERAGE_TRACK by lazy { JBColor.namedColor("ProgressBar.trackColor", 0xDFE1E5, 0x43454A) }
 private val SECONDARY_TEXT by lazy { JBColor.namedColor("Label.infoForeground", JBColor.GRAY) }
+
+/** Whole percents, rounded down as in the tree: 100 is only said of a locale with nothing left to translate. */
+internal fun wholePercent(stats: LocaleStats): Int = if (stats.untranslated == 0) 100 else stats.percent.toInt()
+
+/** What is left to translate, in words: `4 missing`, `3 missing, 1 empty`, or `Complete`. */
+internal fun toDoText(missing: Int, empty: Int): String = when {
+    missing > 0 && empty > 0 -> PluginBundle.message("toolwindow.stats.todo.both", missing, empty)
+    missing > 0 -> PluginBundle.message("toolwindow.stats.todo.missing", missing)
+    empty > 0 -> PluginBundle.message("toolwindow.stats.todo.empty", empty)
+    else -> PluginBundle.message("toolwindow.stats.todo.none")
+}
+
+/** The answer the tab opens on, as a headline and its detail: which locale lacks something, and how much. */
+internal fun summaryOf(total: NamespaceStats, reference: String?): Pair<String, String> {
+    val incomplete = total.byLocale.filter { it.untranslated > 0 }
+    val headline = when (incomplete.size) {
+        0 -> PluginBundle.message("toolwindow.stats.summary.complete", total.byLocale.size)
+        1 -> PluginBundle.message("toolwindow.stats.summary.one", incomplete.single().locale, wholePercent(incomplete.single()))
+        else -> PluginBundle.message("toolwindow.stats.summary.several", incomplete.size, total.byLocale.size)
+    }
+    val left = when (incomplete.size) {
+        0 -> PluginBundle.message("toolwindow.stats.summary.keys", total.total)
+        1 -> PluginBundle.message("toolwindow.stats.summary.left.one", incomplete.single().untranslated, total.total)
+        else -> PluginBundle.message("toolwindow.stats.summary.left.several", incomplete.sumOf { it.untranslated })
+    }
+    return headline to if (reference == null) left else "$left · ${PluginBundle.message("toolwindow.stats.summary.reference", reference)}"
+}
 
 internal fun parseTranslationKey(fullKey: String, config: Config = Config()): Pair<String?, List<String>> =
     KeySpelling.namespaceOf(fullKey) to KeySpelling.segmentsOf(fullKey, config)
@@ -123,20 +162,24 @@ internal fun reviewTooltip(count: ReviewCount): String =
     if (count.sourceChanged > 0) PluginBundle.message("toolwindow.stats.cell.tooltip.review.stale", count.toReview, count.sourceChanged)
     else PluginBundle.message("toolwindow.stats.cell.tooltip.review", count.toReview)
 
+/** A line of the popup asking which locale of a row to list. */
+private class IncompleteLocale(val stats: LocaleStats) {
+    override fun toString(): String = "${stats.locale} — ${toDoText(stats.missing, stats.empty)}"
+}
+
 /** Columns before the locales: the row's namespace, then how many keys it holds. */
 private const val LEADING_COLUMNS = 2
 
 /**
- * Panel displaying translation coverage statistics, one row per namespace under a total row
- * and one column per locale — see [CoverageReport].
- * Columns: Namespace | Keys | one % per locale
- * Every locale cell carries a coverage bar tinted per tier (see [COMPLETE_THRESHOLD] /
- * [PARTIAL_THRESHOLD]); the legend spells the tiers out and the percentage stays
- * printed as text, so nothing depends on telling the hues apart.
+ * Panel displaying translation coverage: a sentence saying what is missing, then one row per
+ * namespace under a row for all of them — see [CoverageReport].
+ * Columns: Namespace | Keys | one per locale | To do
+ * A locale cell is a bar and its percentage, green when complete and orange otherwise; the last
+ * column says in words what is left, so nothing depends on telling the hues apart.
  *
- * Clicking a locale cell with missing keys opens a popup listing those keys — the ones of
- * that namespace in that locale, so the list stays short. Each key navigates to its
- * position in the reference locale file.
+ * A click on a locale cell or on *To do*, or Enter on a row, opens a popup listing the untranslated
+ * keys — the ones of that namespace in that locale, so the list stays short. Each key navigates to
+ * its position in the reference locale file.
  *
  * Where the module has reviews (a `.i18n-reviews/` folder), a locale cell's tooltip also counts
  * its keys to review, and the stale ones among them — see [reviewCounts].
@@ -161,7 +204,12 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
             return "<html>$coverage<br>${reviewTooltip(review)}</html>"
         }
     }
-    private val statusLabel = JBLabel(PluginBundle.message("toolwindow.stats.loading"))
+    private val headline = JBLabel(PluginBundle.message("toolwindow.stats.loading")).apply { font = JBFont.label().asBold() }
+    private val detail = JBLabel().apply { foreground = SECONDARY_TEXT }
+    private val fillButton = JButton().apply {
+        isVisible = false
+        addActionListener { fillMissing() }
+    }
     private var report: CoverageReport? = null
 
     /** What [reviewCounts] read for [report]; empty where the module has no reviews. */
@@ -179,39 +227,35 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
 
     init {
         table.autoResizeMode = JTable.AUTO_RESIZE_ALL_COLUMNS
-        // Nothing is selected in a read-only table whose click opens a popup: a selection
-        // band would only paint over the bar's tint.
-        table.rowSelectionAllowed = false
-        table.columnSelectionAllowed = false
-        table.isFocusable = false
+        table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION)
+        table.accessibleContext.accessibleName = PluginBundle.message("toolwindow.stats.table.name")
+        registerKeyboard()
         installRenderer()
 
         table.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 val row = table.rowAtPoint(e.point)
                 val column = table.columnAtPoint(e.point)
-                val cell = cellAt(row, column) ?: return
-                if (cell.untranslated == 0) return
-                val rect = table.getCellRect(row, column, true)
-                showMissingKeysPopup(rowLabel(row), cell, RelativePoint(table, Point(rect.x, rect.y + rect.height)))
+                if (opensList(row, column)) listMissing(row, column)
             }
         })
         // Hand cursor over drillable cells, so the click affordance is visible.
         table.addMouseMotionListener(object : MouseAdapter() {
             override fun mouseMoved(e: MouseEvent) {
-                val cell = cellAt(table.rowAtPoint(e.point), table.columnAtPoint(e.point))
-                table.cursor = if (cell != null && cell.untranslated > 0)
+                table.cursor = if (opensList(table.rowAtPoint(e.point), table.columnAtPoint(e.point)))
                     Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
                 else
                     Cursor.getDefaultCursor()
             }
         })
 
-        val legend = JBLabel(PluginBundle.message("toolwindow.stats.legend", COMPLETE_THRESHOLD, PARTIAL_THRESHOLD))
-        legend.border = JBUI.Borders.empty(2, 4)
-        add(legend, BorderLayout.NORTH)
-        add(JScrollPane(table), BorderLayout.CENTER)
-        add(statusLabel, BorderLayout.SOUTH)
+        add(JPanel(BorderLayout(JBUI.scale(CELL_INSET), 0)).apply {
+            border = JBUI.Borders.empty(4, CELL_INSET)
+            add(headline, BorderLayout.WEST)
+            add(detail, BorderLayout.CENTER)
+            add(fillButton, BorderLayout.EAST)
+        }, BorderLayout.NORTH)
+        add(JBScrollPane(table), BorderLayout.CENTER)
     }
 
     /**
@@ -227,7 +271,7 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
 
     fun refresh() {
         loadRequested = true
-        statusLabel.text = PluginBundle.message("toolwindow.stats.loading")
+        if (report == null) headline.text = PluginBundle.message("toolwindow.stats.loading")
         setLoading(+1)
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the table painting busy for good.
@@ -259,31 +303,43 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
 
     private fun rebuildTable(newReport: CoverageReport) {
         report = newReport
-        // Locales are spelled the way the tree's badges spell them.
+        val reference = referenceLocale()
+        // Locales are spelled as the project spells them, here as in the tree and the table.
         val columns: Array<Any?> = (listOf(
             PluginBundle.message("toolwindow.stats.column.namespace"),
             PluginBundle.message("toolwindow.stats.column.keys"),
-        ) + newReport.locales.map { it.uppercase() }).toTypedArray()
+        ) + newReport.locales.map { if (it == reference) PluginBundle.message("toolwindow.stats.column.reference", it) else it }
+            + PluginBundle.message("toolwindow.stats.column.todo")).toTypedArray()
         val rows: Array<Array<Any?>> = newReport.rows.map { row ->
             val cells: List<Any?> = listOf(rowLabel(row), row.total) + newReport.locales.map { locale ->
-                row.of(locale)?.let { PERCENT_FORMAT.format(it.percent) + "%" }
-            }
+                row.of(locale)?.let { PluginBundle.message("toolwindow.stats.percent", wholePercent(it)) }
+            } + toDoText(row.byLocale.sumOf { it.missing }, row.byLocale.sumOf { it.empty })
             cells.toTypedArray()
         }.toTypedArray()
         tableModel.setDataVector(rows, columns)
         sizeColumns()
+        showSummary(newReport, reference)
+    }
 
-        if (newReport.locales.isEmpty()) {
-            statusLabel.text = PluginBundle.message("toolwindow.stats.empty")
-        } else {
-            statusLabel.text = PluginBundle.message("toolwindow.stats.status", newReport.locales.size)
-        }
+    private fun showSummary(report: CoverageReport, reference: String?) {
+        val (title, rest) = if (report.locales.isEmpty()) PluginBundle.message("toolwindow.stats.empty") to ""
+            else summaryOf(report.total, reference)
+        headline.text = title
+        detail.text = rest
+        fillButton.text = ActionManager.getInstance().getAction(FILL_ACTION_ID)?.templateText
+        fillButton.isVisible = report.total.byLocale.any { it.untranslated > 0 }
+    }
+
+    /** Runs *Fill Missing Translations…*, which asks for the locale and shows its own preview. */
+    private fun fillMissing() {
+        val action = ActionManager.getInstance().getAction(FILL_ACTION_ID) ?: return
+        ActionManager.getInstance().tryToExecute(action, null, this, ActionPlaces.TOOLWINDOW_CONTENT, true)
     }
 
     /**
      * A namespace is a word and a key count two digits: neither deserves the equal share of
      * the viewport `AUTO_RESIZE_ALL_COLUMNS` hands out, which put the count half a screen
-     * away from its label. The two keep a fixed width; the locale columns take the rest.
+     * away from its label. They keep a fixed width, as *To do*; the locale columns take the rest.
      */
     private fun sizeColumns() {
         if (table.columnCount < LEADING_COLUMNS) return
@@ -295,11 +351,15 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
             preferredWidth = JBUI.scale(KEYS_COLUMN_WIDTH)
             maxWidth = JBUI.scale(KEYS_COLUMN_WIDTH)
         }
+        table.columnModel.getColumn(table.columnCount - 1).apply {
+            preferredWidth = JBUI.scale(TO_DO_COLUMN_WIDTH)
+            maxWidth = JBUI.scale(TO_DO_COLUMN_WIDTH * 2)
+        }
     }
 
     /** One renderer for every cell: the key count is a number, and must read in bold on the total row too. */
     private fun installRenderer() {
-        val renderer = PercentCellRenderer()
+        val renderer = StatsCellRenderer()
         table.setDefaultRenderer(String::class.java, renderer)
         table.setDefaultRenderer(Integer::class.java, renderer)
     }
@@ -311,6 +371,54 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         return report.rows.getOrNull(row)?.of(locale)
     }
 
+    private fun isToDo(column: Int): Boolean = column == LEADING_COLUMNS + report?.locales.orEmpty().size
+
+    /** The locales a list can be opened for from ([row], [column]): the cell's own, or every incomplete one of the row. */
+    private fun incompleteAt(row: Int, column: Int): List<LocaleStats> =
+        (cellAt(row, column)?.let(::listOf) ?: report?.rows?.getOrNull(row)?.byLocale.orEmpty()).filter { it.untranslated > 0 }
+
+    /** Whether a click there opens a list: on a locale or *To do*, never on the name of the namespace. */
+    private fun opensList(row: Int, column: Int): Boolean =
+        (isToDo(column) || cellAt(row, column) != null) && incompleteAt(row, column).isNotEmpty()
+
+    /** Lists what ([row], [column]) lacks; with several incomplete locales, asks for one first. */
+    private fun listMissing(row: Int, column: Int) {
+        val incomplete = incompleteAt(row, column)
+        val rect = table.getCellRect(row, column, true)
+        val at = RelativePoint(table, Point(rect.x, rect.y + rect.height))
+        when (incomplete.size) {
+            0 -> return
+            1 -> showMissingKeysPopup(rowLabel(row), incomplete.single(), at)
+            else -> JBPopupFactory.getInstance().createPopupChooserBuilder(incomplete.map(::IncompleteLocale))
+                .setTitle(rowLabel(row))
+                .setItemChosenCallback { showMissingKeysPopup(rowLabel(row), it.stats, at) }
+                .createPopup()
+                .show(at)
+        }
+    }
+
+    /** Arrows move in the table, Enter lists what the selected cell lacks, Tab leaves for the next component. */
+    private fun registerKeyboard() {
+        table.cellSelectionEnabled = true
+        table.setFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS, null)
+        table.setFocusTraversalKeys(KeyboardFocusManager.BACKWARD_TRAVERSAL_KEYS, null)
+        // Reached with Tab, the table would otherwise show nothing until an arrow is pressed.
+        table.addFocusListener(object : FocusAdapter() {
+            override fun focusGained(e: FocusEvent) {
+                if (table.selectedRow < 0 && table.rowCount > 0) table.changeSelection(0, 0, false, false)
+            }
+        })
+        table.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), ACTION_LIST_MISSING)
+        table.actionMap.put(ACTION_LIST_MISSING, object : AbstractAction() {
+            override fun actionPerformed(e: ActionEvent?) {
+                if (table.selectedRow >= 0) listMissing(table.selectedRow, table.selectedColumn)
+            }
+        })
+    }
+
+    private fun referenceLocale(): String? =
+        selectReferenceLocale(report?.total?.byLocale.orEmpty(), moduleConfig, config.modules)
+
     private fun rowLabel(row: Int): String = report?.rows?.getOrNull(row)?.let { rowLabel(it) }.orEmpty()
 
     private fun rowLabel(row: NamespaceStats): String =
@@ -321,7 +429,7 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
      * against the reference locale, the one with the highest coverage when the module declares none.
      */
     private fun showMissingKeysPopup(rowLabel: String, cell: LocaleStats, at: RelativePoint) {
-        val referenceLocale = selectReferenceLocale(report?.total?.byLocale.orEmpty(), moduleConfig, config.modules) ?: return
+        val referenceLocale = referenceLocale() ?: return
         MissingKeysPopup(report?.translations.orEmpty(), ::editTranslation, ::navigateToKeyInReferenceFile)
             .show(rowLabel, cell, referenceLocale, at)
     }
@@ -375,18 +483,13 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
     }
 
     /**
-     * Cell renderer for the locale columns, laid out as `11/13 [=====    ] 84.6%`: the
-     * translated count over the key count in secondary text on the left, the coverage bar
-     * beside it — its width the ratio, its tint the tier — and the percentage in a fixed
-     * area on the right. The bar used to run under the whole cell with the percentage at
-     * its far end, so `84.6%` sat over the *empty* part of the track; and the counts, the
-     * one thing the old per-locale table showed that this one did not, were only in the
-     * tooltip. The namespace and key columns use default rendering, the total row in bold.
+     * Renders a locale cell as `[=====    ] 84%`: the bar in a fixed width at the left, its tint
+     * saying complete or not, then the percentage, written by the label itself. *To do* reads as a
+     * link when it opens something. The row of all the namespaces is in bold.
      */
-    private inner class PercentCellRenderer : DefaultTableCellRenderer() {
+    private inner class StatsCellRenderer : DefaultTableCellRenderer() {
         private var cell: LocaleStats? = null
-        private var barColor: Color? = null
-        private var cellBackground: Color? = null
+        private var barWidth = 0
 
         override fun getTableCellRendererComponent(
             table: JTable,
@@ -396,57 +499,38 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
             row: Int,
             column: Int
         ): Component {
-            val component = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column)
-            cell = null
-            font = table.font
-            val bold = report?.rows?.getOrNull(row)?.let { it.group == null } == true
-            if (bold) font = table.font.deriveFont(Font.BOLD)
-            if (column >= LEADING_COLUMNS) {
-                cell = cellAt(row, column)
-                val pct = cell?.percent ?: 0.0
-                barColor = when {
-                    pct >= COMPLETE_THRESHOLD -> COVERAGE_COMPLETE
-                    pct >= PARTIAL_THRESHOLD  -> COVERAGE_PARTIAL
-                    else                      -> COVERAGE_LOW
-                }
-                horizontalAlignment = RIGHT
-                border = JBUI.Borders.empty(0, CELL_INSET)
-                isOpaque = false
-                cellBackground = if (isSelected) table.selectionBackground else table.background
-            } else {
-                isOpaque = true
-                if (!isSelected) background = table.background
-                horizontalAlignment = if (column == 1) RIGHT else LEFT
+            foreground = null
+            super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column)
+            val allNamespaces = report?.rows?.getOrNull(row)?.let { it.group == null } == true
+            font = if (allNamespaces) table.font.deriveFont(Font.BOLD) else table.font
+            horizontalAlignment = if (column == 1) RIGHT else LEFT
+            cell = cellAt(row, column)
+            val inset = JBUI.scale(CELL_INSET)
+            var left = inset
+            if (cell != null) {
+                val available = table.columnModel.getColumn(column).width - JBUI.scale(PERCENT_AREA_WIDTH) - 2 * inset
+                barWidth = available.coerceIn(0, JBUI.scale(BAR_WIDTH))
+                left += barWidth + inset
+            } else if (isToDo(column) && !isSelected) {
+                foreground = if (opensList(row, column)) JBUI.CurrentTheme.Link.Foreground.ENABLED else SECONDARY_TEXT
             }
-            return component
+            // The border the table draws around the focused cell, outside the contents.
+            border = BorderFactory.createCompoundBorder(border, BorderFactory.createEmptyBorder(0, left, 0, inset))
+            return this
         }
 
         override fun paintComponent(g: Graphics) {
-            val stats = cell
-            if (stats == null) {
-                super.paintComponent(g)
-                return
-            }
-            g.color = cellBackground
-            g.fillRect(0, 0, width, height)
-            // The percentage, right-aligned by the label itself.
             super.paintComponent(g)
-
-            val left = JBUI.scale(CELL_INSET)
-            val barRight = width - JBUI.scale(PERCENT_AREA_WIDTH)
-            val barWidth = (barRight - left).coerceAtLeast(0)
-
-            val count = "${stats.translated}/${stats.total}"
-            val metrics = g.getFontMetrics(font)
-            g.color = SECONDARY_TEXT
-            g.font = font
-            g.drawString(count, left, (height + metrics.ascent - metrics.descent) / 2)
-
-            val top = height - BAR_HEIGHT - 1
+            val stats = cell ?: return
+            val config = GraphicsUtil.setupAAPainting(g)
+            val left = insets.left - barWidth - JBUI.scale(CELL_INSET)
+            val barHeight = JBUI.scale(BAR_HEIGHT)
+            val top = (height - barHeight) / 2
             g.color = COVERAGE_TRACK
-            g.fillRect(left, top, barWidth, BAR_HEIGHT)
-            g.color = barColor
-            g.fillRect(left, top, (barWidth * stats.percent / 100.0).toInt().coerceIn(0, barWidth), BAR_HEIGHT)
+            g.fillRoundRect(left, top, barWidth, barHeight, barHeight, barHeight)
+            g.color = if (stats.untranslated == 0) COVERAGE_COMPLETE else COVERAGE_INCOMPLETE
+            g.fillRoundRect(left, top, barWidth * wholePercent(stats) / 100, barHeight, barHeight, barHeight)
+            config.restore()
         }
     }
 }
