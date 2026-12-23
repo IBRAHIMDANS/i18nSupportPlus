@@ -62,7 +62,10 @@ internal class ListEditorPanel<T : Any>(
 ) : JPanel(BorderLayout(JBUI.scale(8), 0)) {
 
     private val listModel = DefaultListModel<T>()
-    private val list = JList(listModel)
+    /** As wide as its column: a long label ends in an ellipsis, its tooltip gives the whole of it. */
+    private val list = object : JList<T>(listModel) {
+        override fun getScrollableTracksViewportWidth(): Boolean = true
+    }
     private val addButton = labelledButton(PluginBundle.message("settings.list.add"), addLabel)
     private val removeButton = labelledButton(PluginBundle.message("settings.list.remove"), removeLabel)
     /** *Add* of the empty list, which says what it adds: there is no list next to it. */
@@ -101,6 +104,7 @@ internal class ListEditorPanel<T : Any>(
                 val component = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus)
                 val label = component as JLabel
                 label.text = if (value == null) "" else labelOf(value as T)
+                label.toolTipText = label.text.ifEmpty { null }
                 return component
             }
         }

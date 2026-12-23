@@ -212,6 +212,16 @@ class TranslationGlossaryTest {
     }
 
     @Test
+    fun `a long request leaves the page its width`() {
+        fun widthWith(body: String): Int {
+            val engine = EngineState.of(TranslationEngines.presets.first()).copy(body = body)
+            return MachineTranslationPanel(MachineTranslationSettings.Settings(engines = mutableListOf(engine)), { _, _ -> }) { _, _, _ -> }.preferredSize.width
+        }
+
+        assertTrue(widthWith("{}") == widthWith("{\"content\": \"${"word ".repeat(200)}\"}"))
+    }
+
+    @Test
     fun `the glossary waits for an engine, unless it already holds a term`() {
         fun glossaryShown(settings: MachineTranslationSettings.Settings, act: (MachineTranslationPanel) -> Unit = {}): Boolean {
             val panel = MachineTranslationPanel(settings, { _, _ -> }) { _, _, _ -> }

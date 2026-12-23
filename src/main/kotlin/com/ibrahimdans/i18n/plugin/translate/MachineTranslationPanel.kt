@@ -193,9 +193,10 @@ internal class MachineTranslationPanel(
         row(PluginBundle.message("settings.translate.url")) { cell(urlField) }
         row("") { cell(localNote) }
         row(PluginBundle.message("settings.translate.apiKey")) { cell(keyField) }
-        row(PluginBundle.message("settings.translate.headers")) { cell(headersArea).align(AlignX.FILL) }
+        row(PluginBundle.message("settings.translate.headers")) { scrollCell(headersArea).align(AlignX.FILL) }
         row(PluginBundle.message("settings.translate.body")) {
-            cell(bodyArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.body.glossaryComment"), maxLineLength = FORM_COMMENT_WIDTH)
+            // On its own, the area asks for the width of its longest line, and the page grows past its window.
+            scrollCell(bodyArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.body.glossaryComment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.translate.responsePath")) { cell(pathField) }
         row("") { cell(unescapeBox) }
@@ -256,6 +257,8 @@ internal class MachineTranslationPanel(
     private fun fill(engine: EngineState?) = load(engine) { selected ->
         presetCombo.selectedItem = selected?.preset
         nameField.text = selected?.name.orEmpty()
+        // Shown from its start: the caret left at the end of a long name hides which engine it is.
+        nameField.caretPosition = 0
         urlField.text = selected?.url.orEmpty()
         headersArea.text = selected?.headers.orEmpty()
         bodyArea.text = selected?.body.orEmpty()
