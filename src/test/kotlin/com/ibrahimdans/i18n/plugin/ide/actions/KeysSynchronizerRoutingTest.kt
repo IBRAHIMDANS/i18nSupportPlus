@@ -79,4 +79,13 @@ class KeysSynchronizerRoutingTest {
 
         assertEquals(listOf("actions.save" to "fr"), missing.map { it.key to it.locale })
     }
+
+    @Test
+    fun `a missing key comes with its reference value`() {
+        val translations = mapOf("actions.save" to mapOf("en" to "Save"))
+
+        val missing = KeysSynchronizer().findMissingEntries(translations, listOf("en", "fr"), perNamespace, listOf("common"), referenceLocale = "en")
+
+        assertEquals(listOf("Save"), missing.map { it.reference })
+    }
 }

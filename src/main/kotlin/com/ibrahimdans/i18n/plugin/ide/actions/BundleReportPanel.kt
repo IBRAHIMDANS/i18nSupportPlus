@@ -22,6 +22,7 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.DoubleClickListener
+import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.TableSpeedSearch
@@ -93,6 +94,9 @@ internal class BundleReportPanel(
         editorKit = HTMLEditorKitBuilder.simple()
         isEditable = false
         border = JBUI.Borders.empty(8)
+        // Its own default is white, in a dark theme too.
+        background = JBColor.PanelBackground
+        accessibleContext.accessibleName = PluginBundle.message("action.bundle.detail.name")
     }
     private val openKey = JBLabel(PluginBundle.message("action.bundle.detail.open")).apply { icon = AllIcons.Actions.EditSource }
 

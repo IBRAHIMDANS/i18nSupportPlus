@@ -10,6 +10,16 @@ import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 
 /**
+ * Characters a comment of the settings pages holds on a line. The platform's 70 set the width of the
+ * page: next to its label, or in the form beside a list, it scrolled sideways in a window of 1100
+ * pixels, the text cut on the right.
+ */
+internal const val COMMENT_WIDTH = 50
+
+/** The same in the form beside a list, which has less room. */
+internal const val FORM_COMMENT_WIDTH = 40
+
+/**
  * Shared plumbing for a typed detail form editing one item of a [ListEditorPanel].
  *
  * Every control it builds keeps the settings convention the UI test relies on: the

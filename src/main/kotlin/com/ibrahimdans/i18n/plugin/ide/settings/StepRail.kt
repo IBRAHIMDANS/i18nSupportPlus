@@ -4,6 +4,7 @@ import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.util.ui.JBUI
 import java.awt.FlowLayout
+import java.awt.Font
 import javax.swing.JPanel
 
 /**
@@ -14,7 +15,7 @@ import javax.swing.JPanel
 internal class StepRail(private val titles: List<String>) : JPanel(FlowLayout(FlowLayout.LEFT, 0, 0)) {
 
     private val labels = titles.mapIndexed { index, title ->
-        JBLabel("${index + 1}. $title").apply { border = JBUI.Borders.empty(8, 12) }
+        JBLabel("${index + 1}. $title")
     }
 
     init {
@@ -25,14 +26,18 @@ internal class StepRail(private val titles: List<String>) : JPanel(FlowLayout(Fl
 
     fun select(index: Int) {
         labels.forEachIndexed { position, label ->
-            label.foreground = if (position == index) ACTIVE else INACTIVE
-            label.font = label.font.deriveFont(if (position == index) 1 else 0)
+            // Bold and underlined, never greyed: the grey of a disabled label could hardly be read.
+            val current = position == index
+            label.font = label.font.deriveFont(if (current) Font.BOLD else Font.PLAIN)
+            label.border = JBUI.Borders.compound(
+                if (current) JBUI.Borders.customLineBottom(UNDERLINE) else JBUI.Borders.emptyBottom(1),
+                JBUI.Borders.empty(8, 12)
+            )
         }
     }
 
     private companion object {
         // From the IDE scheme rather than hand-picked RGB, as the stats bar does since #209.
-        val ACTIVE = JBColor.namedColor("Label.foreground", 0x000000, 0xBBBBBB)
-        val INACTIVE = JBColor.namedColor("Label.disabledForeground", 0x8C8C8C, 0x777777)
+        val UNDERLINE = JBColor.namedColor("TabbedPane.underlineColor", 0x3574F0, 0x3574F0)
     }
 }

@@ -22,24 +22,26 @@ import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.RangeMarker
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlAttributeValue
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlText
+import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBCheckBox
+import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextField
+import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.RowLayout
+import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.concurrency.AppExecutorUtil
-import com.intellij.util.ui.UIUtil
+import com.intellij.util.ui.JBUI
 import java.awt.Dimension
-import java.awt.GridBagConstraints
-import java.awt.GridBagLayout
-import java.awt.Insets
 import javax.swing.JComponent
-import javax.swing.JLabel
-import javax.swing.JPanel
-import javax.swing.JTextField
+import javax.swing.event.DocumentEvent
 
 private val JS_EXTENSIONS = setOf("js", "jsx", "ts", "tsx")
 
@@ -240,43 +242,55 @@ private class BatchExtractDialog(
 
     private val rows: List<Row> = candidates.map { Row(it) }
 
+    private val selectAll = JBCheckBox().apply {
+        addActionListener {
+            rows.filter { it.checkBox.isEnabled }.forEach { it.checkBox.isSelected = isSelected }
+            refresh()
+        }
+    }
+
     init {
         title = PluginBundle.message("action.batch.extract.title")
         init()
+        rows.forEach { row ->
+            row.checkBox.addItemListener { refresh() }
+            row.keyField.document.addDocumentListener(object : DocumentAdapter() {
+                override fun textChanged(e: DocumentEvent) = refresh()
+            })
+        }
+        refresh()
     }
 
     override fun createCenterPanel(): JComponent {
-        val content = JPanel(GridBagLayout())
-        val gc = GridBagConstraints().apply {
-            fill = GridBagConstraints.HORIZONTAL
-            insets = Insets(2, 4, 2, 4)
+        val content = panel {
+            row {
+                cell(selectAll)
+                label(PluginBundle.message("action.i18nize.preview.column.key"))
+                label(PluginBundle.message("action.i18nize.preview.column.result"))
+            }.layout(RowLayout.PARENT_GRID)
+            rows.forEach { row ->
+                row {
+                    cell(row.checkBox)
+                    cell(row.keyField).align(AlignX.FILL).resizableColumn()
+                    cell(row.resultLabel)
+                }.layout(RowLayout.PARENT_GRID)
+            }
         }
-
-        rows.forEachIndexed { index, row ->
-            gc.gridy = index
-            gc.gridx = 0
-            gc.weightx = 0.0
-            content.add(row.checkBox, gc)
-
-            gc.gridx = 1
-            gc.weightx = 0.3
-            content.add(JLabel(row.candidate.originalText.take(40)), gc)
-
-            gc.gridx = 2
-            gc.weightx = 0.7
-            content.add(row.keyField, gc)
-
-            gc.gridx = 3
-            gc.weightx = 0.0
-            content.add(row.existingLabel, gc)
-
-            gc.gridx = 4
-            content.add(row.reasonLabel, gc)
+        return JBScrollPane(content).apply {
+            border = JBUI.Borders.empty()
+            preferredSize = Dimension(JBUI.scale(WIDTH), minOf(JBUI.scale(MAX_HEIGHT), content.preferredSize.height + JBUI.scale(20)))
         }
+    }
 
-        val scroll = JBScrollPane(content)
-        scroll.preferredSize = Dimension(820, minOf(400, rows.size * 34 + 20))
-        return scroll
+    /** The button says how many texts it extracts, and extracts none when none is checked. */
+    private fun refresh() {
+        val selectable = rows.filter { it.checkBox.isEnabled }
+        val selected = getSelectedCandidates().size
+        selectAll.isEnabled = selectable.isNotEmpty()
+        selectAll.isSelected = selectable.isNotEmpty() && selectable.all { it.checkBox.isSelected }
+        selectAll.text = PluginBundle.message("action.i18nize.preview.selected", rows.count { it.checkBox.isSelected }, rows.size)
+        setOKButtonText(PluginBundle.message("action.i18nize.preview.ok", selected))
+        isOKActionEnabled = selected > 0
     }
 
     fun getSelectedCandidates(): List<Pair<Candidate, String>> =
@@ -285,22 +299,33 @@ private class BatchExtractDialog(
             .filter { (_, key) -> key.isNotEmpty() }
 
     private inner class Row(val candidate: Candidate) {
-        val checkBox = JBCheckBox("", isCheckedByDefault(candidate)).apply { isEnabled = candidate.refusal == null }
-        val keyField = JTextField(candidate.proposedKey, 30)
+        private val shown = StringUtil.shortenTextWithEllipsis(candidate.originalText, TEXT_WIDTH, 0)
 
-        /** Why the row starts unchecked; hidden once the user checks it, as in the *Internationalize…* preview. */
-        val reasonLabel = JLabel(uncheckedReasonText(candidate).orEmpty()).apply {
-            foreground = UIUtil.getContextHelpForeground()
-            isVisible = !checkBox.isSelected
-            checkBox.addItemListener { isVisible = !checkBox.isSelected }
+        val checkBox = JBCheckBox(shown, isCheckedByDefault(candidate)).apply {
+            isEnabled = candidate.refusal == null
+            toolTipText = candidate.originalText
+        }
+        val keyField = JBTextField(candidate.proposedKey, KEY_COLUMNS).apply {
+            accessibleContext.accessibleName = PluginBundle.message("action.i18nize.preview.key.name", shown)
         }
 
-        /** Says the proposed key exists, and which others hold the same text. */
-        val existingLabel = JLabel(
-            if (candidate.existingKeys.isEmpty()) ""
-            else PluginBundle.message("action.batch.extract.existing")
-        ).apply {
+        /** Why the row starts unchecked, as in the *Internationalize…* preview; once checked, what its key is. */
+        val resultLabel = JBLabel().apply {
             if (candidate.existingKeys.size > 1) toolTipText = candidate.existingKeys.joinToString("<br>", "<html>", "</html>")
+            showResult(this)
+            checkBox.addItemListener { showResult(this) }
         }
+
+        private fun showResult(label: JBLabel) {
+            label.text = uncheckedReasonText(candidate).takeIf { !checkBox.isSelected }
+                ?: PluginBundle.message(if (candidate.existingKeys.isEmpty()) "action.i18nize.status.new" else "action.i18nize.status.reused")
+        }
+    }
+
+    private companion object {
+        const val WIDTH = 820
+        const val MAX_HEIGHT = 400
+        const val KEY_COLUMNS = 28
+        const val TEXT_WIDTH = 40
     }
 }

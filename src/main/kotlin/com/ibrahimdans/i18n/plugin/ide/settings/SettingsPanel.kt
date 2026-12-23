@@ -1,7 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
-import com.ibrahimdans.i18n.plugin.ide.whatsnew.WhatsNewPreferences
 import com.ibrahimdans.i18n.plugin.ide.actions.BundleReportPreferences
+import com.ibrahimdans.i18n.plugin.ide.whatsnew.WhatsNewPreferences
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.project.Project
 import com.intellij.ui.components.JBLabel
@@ -9,6 +9,8 @@ import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.UIUtil
+import kotlin.reflect.KMutableProperty0
+import kotlin.reflect.KProperty
 import java.awt.Component
 import java.awt.event.KeyAdapter
 import java.awt.event.KeyEvent
@@ -26,8 +28,6 @@ import javax.swing.UIManager
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
 import javax.swing.text.JTextComponent
-import kotlin.reflect.KMutableProperty0
-import kotlin.reflect.KProperty
 
 private fun addLimitationsAndHandlers(component: JTextComponent, maxLength: Int, onChange: (newText: String) -> Unit = {}, isValid: (e: Char) -> Boolean = { true }) {
     component.addKeyListener(object: KeyAdapter() {
@@ -122,7 +122,7 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
 
             if (configFile.held.isNotEmpty()) {
                 row {
-                    comment(PluginBundle.message("settings.config.file.held.comment", ProjectConfigFile.PATH, configFile.held.keys.joinToString(", ")))
+                    comment(PluginBundle.message("settings.config.file.held.comment", ProjectConfigFile.PATH, configFile.held.keys.joinToString(", ")), maxLineLength = COMMENT_WIDTH)
                 }
             }
             val fileButtons = listOfNotNull(
@@ -133,7 +133,7 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 row { fileButtons.forEach { cell(it) } }.rowComment(PluginBundle.message("settings.config.file.export.comment", ProjectConfigFile.PATH))
             }
 
-            row { comment(PluginBundle.message("settings.modules.moved.comment")) }
+            row { comment(PluginBundle.message("settings.modules.moved.comment"), maxLineLength = COMMENT_WIDTH) }
 
             group(PluginBundle.message("settings.group.namespaces")) {
                 row(PluginBundle.message("settings.namespace.separator")) {
@@ -147,22 +147,22 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
                 row {
                     cell(checkbox(PluginBundle.message("settings.first.component.ns"), settings::firstComponentNs))
-                        .comment(PluginBundle.message("settings.first.component.ns.comment"))
+                        .comment(PluginBundle.message("settings.first.component.ns.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row {
                     cell(checkbox(PluginBundle.message("settings.flat.keys"), settings::flatKeys))
-                        .comment(PluginBundle.message("settings.flat.keys.comment"))
+                        .comment(PluginBundle.message("settings.flat.keys.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row(PluginBundle.message("settings.plural.separator")) {
                     separatorCells(PluginBundle.message("settings.plural.separator"), settings::pluralSeparator, SeparatorRules.Separator.PLURAL)
                 }
                 row(PluginBundle.message("settings.default.namespace")) {
                     cell(defaultNamespace)
-                        .comment(PluginBundle.message("settings.default.namespace.comment"))
+                        .comment(PluginBundle.message("settings.default.namespace.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row(PluginBundle.message("settings.fallback.namespace")) {
                     cell(textField(PluginBundle.message("settings.fallback.namespace"), settings::fallbackNs, maxLength = 1000, columns = 20))
-                        .comment(PluginBundle.message("settings.fallback.namespace.comment"))
+                        .comment(PluginBundle.message("settings.fallback.namespace.comment"), maxLineLength = COMMENT_WIDTH)
                 }
             }
 
@@ -174,24 +174,25 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                     cell(textField(PluginBundle.message("settings.translations.root"), settings::translationsRoot, columns = 25))
                         .comment(
                             PluginBundle.message("settings.translations.root.comment") + "<br>" +
-                                PluginBundle.message("settings.translations.root.modules.comment")
+                                PluginBundle.message("settings.translations.root.modules.comment"),
+                            maxLineLength = COMMENT_WIDTH
                         )
                 }
                 row(PluginBundle.message("settings.js.configuration")) {
                     cell(textField(PluginBundle.message("settings.js.configuration"), settings::jsConfiguration, maxLength = 500, columns = 25))
-                        .comment(PluginBundle.message("settings.js.configuration.comment"))
+                        .comment(PluginBundle.message("settings.js.configuration.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row(PluginBundle.message("settings.excluded.directories")) {
                     cell(textField(PluginBundle.message("settings.excluded.directories"), settings::excludedDirectories, columns = 25))
-                        .comment(PluginBundle.message("settings.excluded.directories.comment"))
+                        .comment(PluginBundle.message("settings.excluded.directories.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row(PluginBundle.message("settings.excluded.file.extensions")) {
                     cell(textField(PluginBundle.message("settings.excluded.file.extensions"), settings::excludedFileExtensions, columns = 25))
-                        .comment(PluginBundle.message("settings.excluded.file.extensions.comment"))
+                        .comment(PluginBundle.message("settings.excluded.file.extensions.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row(PluginBundle.message("settings.locale.aliases")) {
                     cell(textField(PluginBundle.message("settings.locale.aliases"), settings::localeAliases, columns = 25))
-                        .comment(PluginBundle.message("settings.locale.aliases.comment"))
+                        .comment(PluginBundle.message("settings.locale.aliases.comment"), maxLineLength = COMMENT_WIDTH)
                 }
             }
 
@@ -203,15 +204,15 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
                 row(PluginBundle.message("settings.ignored.locales")) {
                     cell(textField(PluginBundle.message("settings.ignored.locales"), settings::ignoredLocales, columns = 25))
-                        .comment(PluginBundle.message("settings.ignored.locales.comment"))
+                        .comment(PluginBundle.message("settings.ignored.locales.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row {
                     cell(checkbox(PluginBundle.message("settings.regional.fallback"), settings::regionalFallback))
-                        .comment(PluginBundle.message("settings.regional.fallback.comment"))
+                        .comment(PluginBundle.message("settings.regional.fallback.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row(PluginBundle.message("settings.kept.keys")) {
                     cell(textField(PluginBundle.message("settings.kept.keys"), settings::keptKeys, maxLength = 2000, columns = 25))
-                        .comment(PluginBundle.message("settings.kept.keys.comment"))
+                        .comment(PluginBundle.message("settings.kept.keys.comment"), maxLineLength = COMMENT_WIDTH)
                 }
             }
 
@@ -226,7 +227,7 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                     cell(numberField(PluginBundle.message("settings.folding.maxLength"), settings::foldingMaxLength))
                 }
                 row(PluginBundle.message("settings.preview.locale")) {
-                    cell(previewLocale).comment(PluginBundle.message("settings.preview.locale.comment"))
+                    cell(previewLocale).comment(PluginBundle.message("settings.preview.locale.comment"), maxLineLength = COMMENT_WIDTH)
                 }
             }
 
@@ -239,7 +240,7 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
                 row(PluginBundle.message("settings.key.order")) {
                     cell(keyOrderField(PluginBundle.message("settings.key.order"), settings::keyOrder))
-                        .comment(PluginBundle.message("settings.key.order.comment"))
+                        .comment(PluginBundle.message("settings.key.order.comment"), maxLineLength = COMMENT_WIDTH)
                 }
             }
 
@@ -271,11 +272,11 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
             group(PluginBundle.message("settings.group.all.projects")) {
                 row {
                     cell(checkbox(PluginBundle.message("settings.announce.updates"), WhatsNewPreferences::announceUpdates))
-                        .comment(PluginBundle.message("settings.announce.updates.comment"))
+                        .comment(PluginBundle.message("settings.announce.updates.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row {
                     cell(checkbox(PluginBundle.message("settings.bundle.report.window"), BundleReportPreferences::openInWindow))
-                        .comment(PluginBundle.message("settings.bundle.report.window.comment"))
+                        .comment(PluginBundle.message("settings.bundle.report.window.comment"), maxLineLength = COMMENT_WIDTH)
                 }
             }
         }
@@ -338,7 +339,7 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
     private fun Row.separatorCells(label: String, property: KMutableProperty0<String>, separator: SeparatorRules.Separator, comment: String? = null) {
         val fault = JBLabel().apply { foreground = UIUtil.getErrorForeground() }
         val field = cell(separatorField(label, property, separator, fault))
-        comment?.let { field.comment(it) }
+        comment?.let { field.comment(it, maxLineLength = COMMENT_WIDTH) }
         cell(fault)
     }
 

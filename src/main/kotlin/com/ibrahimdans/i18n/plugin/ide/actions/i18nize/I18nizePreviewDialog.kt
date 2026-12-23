@@ -11,18 +11,21 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.ValidationInfo
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiFile
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextField
+import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.Panel
+import com.intellij.ui.dsl.builder.RowLayout
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
-import java.awt.BorderLayout
+import com.intellij.util.ui.UIUtil
 import javax.swing.JComponent
-import javax.swing.JPanel
 import javax.swing.event.DocumentEvent
 
 /**
@@ -61,7 +64,7 @@ internal class I18nizePreviewModel(
         fun status(): Status = statusOf(this)
     }
 
-    /** What a row's key would do; [isError] blocks *Apply*. */
+    /** What a row's key would do; [isError] blocks the extraction. */
     enum class Status(val isError: Boolean) {
         /** A new key, holding the text. */
         NEW(false),
@@ -98,8 +101,12 @@ internal class I18nizePreviewModel(
         return if (value.trim() == row.text.trim()) Status.REUSED else Status.TAKEN
     }
 
-    /** The first checked row whose key blocks *Apply*. */
+    /** The first checked row whose key blocks the extraction. */
     fun firstError(): Row? = rows.firstOrNull { it.selected && it.status().isError }
+
+    /** How many keys the accepted plan creates: two texts sharing one count once, an existing one not at all. */
+    fun newKeys(): Int = rows.filter { it.selected && it.selectable && it.status() == Status.NEW }
+        .distinctBy { it.namespace() to it.key.trim() }.size
 
     /** The plan as accepted: the checked texts only, each with its key as typed. */
     fun accepted(): I18nizePlan = I18nizePlan(files.mapNotNull { (file, rows) ->
@@ -125,13 +132,13 @@ internal class I18nizePreviewModel(
 }
 
 /**
- * The preview of *Internationalize…*: one collapsible group per file, a row per text — its check
- * box, the text, its key (editable, checked while typed, as in the *Create key* dialog), what the
- * key does (new, reused, holding another value) and the value the reference locale will hold.
- * A file's own check box checks or unchecks all its texts.
+ * The preview of *Internationalize…*: one collapsible group per file, and in it a row per text under
+ * the same three columns — the text with its check box, its key (editable, checked while typed, as
+ * in the *Create key* dialog) and what extracting it does (new key, reused, or why it is skipped).
+ * The box above checks or unchecks every text, a file's own box those of the file.
  *
  * [translatable] — the project has opted in to machine translation — adds a check box, checked, to
- * translate the new keys into the other locales once *Apply* is pressed.
+ * translate the new keys into the other locales once the texts are extracted.
  */
 internal class I18nizePreviewDialog(
     project: Project,
@@ -143,42 +150,48 @@ internal class I18nizePreviewDialog(
     internal val translateBox: JBCheckBox? =
         if (translatable) JBCheckBox(PluginBundle.message("action.i18nize.preview.translate"), true) else null
 
+    /** Every text at once; its text says how many are checked. */
+    internal val selectAll = JBCheckBox()
+
+    /** What the button will add. */
+    internal val consequence = JBLabel()
+
     private val fields = mutableMapOf<I18nizePreviewModel.Row, JBTextField>()
     private val statuses = mutableMapOf<I18nizePreviewModel.Row, JBLabel>()
-    private val values = mutableMapOf<I18nizePreviewModel.Row, JBLabel>()
     private val rowBoxes = mutableMapOf<I18nizePreviewModel.Row, JBCheckBox>()
     private val fileBoxes = mutableMapOf<PsiFile, JBCheckBox>()
 
     init {
-        val texts = model.rows.size
-        title = PluginBundle.message("action.i18nize.preview.title", texts, model.files.size)
-        setOKButtonText(PluginBundle.message("action.i18nize.preview.ok"))
+        title = PluginBundle.message("action.i18nize.title")
         init()
         initValidation()
         refresh()
     }
 
-    /** The plan as accepted, once the dialog closed with *Apply*. */
+    /** The plan as accepted, once the dialog closed with its button. */
     fun accepted(): I18nizePlan = model.accepted()
 
     /** Whether the new keys are to be machine-translated into the other locales. */
     fun translateOthers(): Boolean = translateBox?.isSelected == true
 
+    /** Opens after a computation, over whatever is being typed: not on the button that writes. */
+    override fun getPreferredFocusedComponent(): JComponent = selectAll
+
     override fun createCenterPanel(): JComponent {
+        selectAll.addActionListener { check(model.rows, selectAll.isSelected) }
         val content = panel {
             model.files.forEach { (file, rows) ->
-                val path = file.virtualFile?.presentableUrl ?: file.name
                 collapsibleGroup(PluginBundle.message("action.i18nize.preview.file", file.name, rows.size)) {
                     row {
-                        val all = JBCheckBox(PluginBundle.message("action.i18nize.preview.all"), rows.any { it.selected })
-                        all.toolTipText = path
-                        all.addActionListener {
-                            rows.filter { it.selectable }.forEach { row -> row.selected = all.isSelected; rowBoxes[row]?.isSelected = all.isSelected }
-                            refresh()
-                        }
+                        val all = JBCheckBox(PluginBundle.message("action.i18nize.preview.column.text"))
+                        all.toolTipText = PluginBundle.message("action.i18nize.preview.all")
+                        all.accessibleContext.accessibleName = PluginBundle.message("action.i18nize.preview.all")
+                        all.addActionListener { check(rows, all.isSelected) }
                         fileBoxes[file] = all
                         cell(all)
-                    }
+                        cell(header(PluginBundle.message("action.i18nize.preview.column.key")))
+                        cell(header(PluginBundle.message("action.i18nize.preview.column.result")))
+                    }.layout(RowLayout.PARENT_GRID)
                     rows.forEach { row -> textRow(row) }
                 }.expanded = model.files.size <= EXPANDED_FILES
             }
@@ -187,16 +200,28 @@ internal class I18nizePreviewDialog(
             border = JBUI.Borders.empty()
             preferredSize = JBUI.size(WIDTH, HEIGHT)
         }
-        val translate = translateBox ?: return scroll
-        return JPanel(BorderLayout(0, JBUI.scale(6))).apply {
-            add(scroll, BorderLayout.CENTER)
-            add(translate, BorderLayout.SOUTH)
+        return panel {
+            row { cell(selectAll) }
+            row { cell(scroll).align(Align.FILL) }.resizableRow()
+            row { cell(consequence) }
+            translateBox?.let { box -> row { cell(box) } }
         }
     }
 
-    private fun com.intellij.ui.dsl.builder.Panel.textRow(row: I18nizePreviewModel.Row) {
+    private fun header(text: String) = JBLabel(text).apply { foreground = UIUtil.getContextHelpForeground() }
+
+    private fun check(rows: List<I18nizePreviewModel.Row>, checked: Boolean) {
+        rows.filter { it.selectable }.forEach { row ->
+            row.selected = checked
+            rowBoxes[row]?.isSelected = checked
+        }
+        refresh()
+    }
+
+    private fun Panel.textRow(row: I18nizePreviewModel.Row) {
         row {
-            val box = JBCheckBox(row.text.take(TEXT_WIDTH).let { if (it.length < row.text.length) "$it…" else it }, row.selected).apply {
+            val shown = StringUtil.shortenTextWithEllipsis(row.text, TEXT_WIDTH, 0)
+            val box = JBCheckBox(shown, row.selected).apply {
                 toolTipText = row.text
                 isEnabled = row.selectable
                 addActionListener {
@@ -207,6 +232,7 @@ internal class I18nizePreviewDialog(
             rowBoxes[row] = box
             cell(box)
             val field = JBTextField(row.key, KEY_COLUMNS).apply {
+                accessibleContext.accessibleName = PluginBundle.message("action.i18nize.preview.key.name", shown)
                 document.addDocumentListener(object : DocumentAdapter() {
                     override fun textChanged(e: DocumentEvent) {
                         row.key = text
@@ -217,19 +243,19 @@ internal class I18nizePreviewDialog(
             fields[row] = field
             cell(field).align(AlignX.FILL).resizableColumn()
             statuses[row] = JBLabel().also { cell(it) }
-            values[row] = JBLabel().also { cell(it) }
-        }
+        }.layout(RowLayout.PARENT_GRID)
     }
 
     /**
-     * Says, under every key, what it does now — a key typed in one row can clash with another —
-     * and keeps each file's box in step with its texts.
+     * Says, next to every key, what it does now — a key typed in one row can clash with another —
+     * and keeps the boxes, the count and the button in step with the texts.
      */
     private fun refresh() {
         model.rows.forEach { row ->
             val status = row.status()
             statuses[row]?.apply {
                 text = reasonText(row) ?: statusText(row, status)
+                toolTipText = text
                 icon = when {
                     !row.selected -> null
                     status.isError -> AllIcons.General.Error
@@ -238,21 +264,30 @@ internal class I18nizePreviewDialog(
                 }
                 isEnabled = row.selected
             }
-            values[row]?.apply {
-                text = row.value().take(TEXT_WIDTH)
-                toolTipText = row.value()
-                isEnabled = row.selected
-            }
             fields[row]?.isEnabled = row.selected
         }
-        model.files.forEach { (file, rows) -> fileBoxes[file]?.isSelected = rows.any { it.selected } }
-        isOKActionEnabled = model.accepted().files.isNotEmpty()
+        model.files.forEach { (file, rows) ->
+            fileBoxes[file]?.isSelected = allChecked(rows)
+            fileBoxes[file]?.isEnabled = rows.any { it.selectable }
+        }
+        val selected = model.rows.count { it.selected && it.selectable }
+        selectAll.isSelected = allChecked(model.rows)
+        selectAll.text = PluginBundle.message("action.i18nize.preview.selected", selected, model.rows.size)
+        consequence.text = PluginBundle.message("action.i18nize.preview.consequence", model.newKeys())
+        setOKButtonText(PluginBundle.message("action.i18nize.preview.ok", selected))
+        isOKActionEnabled = selected > 0
     }
+
+    /** Whether every text that can be checked is: the next click on the box unchecks them. */
+    private fun allChecked(rows: List<I18nizePreviewModel.Row>): Boolean =
+        rows.filter { it.selectable }.let { selectable -> selectable.isNotEmpty() && selectable.all { it.selected } }
 
     private fun statusText(row: I18nizePreviewModel.Row, status: I18nizePreviewModel.Status): String = when (status) {
         I18nizePreviewModel.Status.NEW -> PluginBundle.message("action.i18nize.status.new")
         I18nizePreviewModel.Status.REUSED -> PluginBundle.message("action.i18nize.status.reused")
-        I18nizePreviewModel.Status.TAKEN -> PluginBundle.message("action.i18nize.status.taken")
+        I18nizePreviewModel.Status.TAKEN -> PluginBundle.message(
+            "action.i18nize.status.taken", StringUtil.shortenTextWithEllipsis(row.value(), TEXT_WIDTH, 0)
+        )
         I18nizePreviewModel.Status.EMPTY -> PluginBundle.message("dialog.translation.error.key.empty")
         I18nizePreviewModel.Status.INVALID -> PluginBundle.message("dialog.translation.key.status.invalid")
         I18nizePreviewModel.Status.CLASH -> PluginBundle.message(
@@ -271,8 +306,8 @@ internal class I18nizePreviewDialog(
     }
 
     private companion object {
-        const val WIDTH = 900
-        const val HEIGHT = 520
+        const val WIDTH = 860
+        const val HEIGHT = 440
         const val KEY_COLUMNS = 28
         const val TEXT_WIDTH = 40
         /** Up to this many files, every group opens expanded; past it, the list of files comes first. */

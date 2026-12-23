@@ -721,4 +721,20 @@ class TableViewPanelTest : PlatformBaseTest() {
         assertFalse(searchCleared, "no query, so the search field is left alone")
         assertEquals(2, table.rowCount)
     }
+
+    @Test
+    fun `the locale columns share the room left, and scroll when there is none`() {
+        fun widths(localeCount: Int, viewport: Int): List<Int> {
+            val table = JTable(1, 1 + localeCount + 1)
+            val columns = table.columnModel.columns.toList()
+            columns.first().preferredWidth = 320
+            columns.last().preferredWidth = 110
+            columns.subList(1, 1 + localeCount).forEach { it.preferredWidth = 180 }
+            stretchLocaleColumns(table, 1, localeCount, viewport)
+            return columns.map { it.preferredWidth }
+        }
+
+        assertEquals(listOf(320, 485, 485, 110), widths(2, 1400))
+        assertEquals(listOf(320) + List(12) { 180 } + 110, widths(12, 1400))
+    }
 }

@@ -45,8 +45,8 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
 import com.intellij.psi.search.searches.ReferencesSearch
+import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
-import java.awt.Dimension
 import javax.swing.JComponent
 import javax.swing.JLabel
 import javax.swing.JPanel
@@ -172,7 +172,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         }
 
         val targetNs = showNamespaceCombo(
-            project, PluginBundle.message("action.move.target.prompt", sourceNs, keyPath), namespaces
+            project, PluginBundle.message("action.move.target.prompt", sourceNs, keyPath), namespaces,
+            okText = PluginBundle.message("action.move.ok")
         ) ?: return
 
         if (hasCollision(project, targetNs, resolved.compositeKey, resolved.sourceCodeElement, config)) {
@@ -525,18 +526,20 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     private fun emptyRootContent(ext: String): String =
         if (ext == "json" || ext == "json5") "{}" else ""
 
-    private fun showNamespaceCombo(project: Project, label: String, namespaces: List<String>): String? {
+    private fun showNamespaceCombo(project: Project, label: String, namespaces: List<String>, okText: String? = null): String? {
         val combo = ComboBox(namespaces.toTypedArray())
-        val panel = JPanel(BorderLayout(0, 8)).apply {
-            preferredSize = Dimension(380, 60)
-            add(JLabel(label), BorderLayout.NORTH)
+        val panel = JPanel(BorderLayout(0, JBUI.scale(8))).apply {
+            add(JLabel(label).apply { labelFor = combo }, BorderLayout.NORTH)
             add(combo, BorderLayout.CENTER)
         }
         val dialog = object : DialogWrapper(project, true) {
             init {
                 title = PluginBundle.message("action.move.title")
+                okText?.let(::setOKButtonText)
                 init()
             }
+
+            override fun getPreferredFocusedComponent(): JComponent = combo
 
             override fun createCenterPanel(): JComponent = panel
         }

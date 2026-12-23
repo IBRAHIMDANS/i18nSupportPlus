@@ -30,9 +30,9 @@ import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.components.JBTextField
 import com.intellij.util.concurrency.AppExecutorUtil
+import org.jetbrains.concurrency.CancellablePromise
 import javax.swing.JButton
 import javax.swing.event.DocumentEvent
-import org.jetbrains.concurrency.CancellablePromise
 
 /**
  * The translation dialog's machine translation: *Translate Empty Locales*, each locale's *Translate*,
@@ -75,6 +75,7 @@ internal class DialogMachineTranslation(
      * nothing leaves the IDE unseen, and a wrong guess can be put right. Follows the key until edited.
      */
     val contextField = JBTextArea(CONTEXT_ROWS, TEXT_AREA_COLUMNS).apply {
+        accessibleContext.accessibleName = PluginBundle.message("dialog.translation.context.label")
         name = "dialog.translation.context"
         lineWrap = true
         wrapStyleWord = true

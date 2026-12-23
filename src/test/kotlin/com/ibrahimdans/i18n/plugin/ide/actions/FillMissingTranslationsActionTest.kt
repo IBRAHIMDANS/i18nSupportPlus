@@ -871,4 +871,35 @@ class FillMissingTranslationsActionTest : PlatformBaseTest() {
         Assertions.assertNull(scoped.memory)
         Assertions.assertEquals(listOf("Save"), requests.single().texts)
     }
+
+    private fun withPreview(vararg results: Translation, test: (MachineTranslationPreviewDialog) -> Unit) = myFixture.runWithConfig(config) {
+        val proposals = results.mapIndexed { index, result -> MachineFill.Proposal(MachineFill.Item("common:k$index", "Text $index"), result) }
+        val dialog = MachineTranslationPreviewDialog(project, "fr", proposals)
+        try {
+            test(dialog)
+        } finally {
+            Disposer.dispose(dialog.disposable)
+        }
+    }
+
+    @Test
+    fun `a total failure says why in full and leaves nothing to write`() {
+        val reason = "HTTP 403: the key <abc> has no quota left for this month, see the console"
+        withPreview(Translation.Failed(reason), Translation.Failed(reason)) { dialog ->
+            Assertions.assertFalse(dialog.isOKActionEnabled)
+            Assertions.assertEquals(
+                listOf(PluginBundle.message("action.fill.preview.failed.reason", 2, reason.replace("<", "&lt;").replace(">", "&gt;"))),
+                dialog.failureNotes()
+            )
+        }
+    }
+
+    @Test
+    fun `a partial failure writes the rest, and nothing once unchecked`() =
+        withPreview(Translation.Done("Texte"), Translation.Failed("quota")) { dialog ->
+            Assertions.assertTrue(dialog.isOKActionEnabled)
+            Assertions.assertEquals(1, dialog.failureNotes().size)
+            dialog.model.setValueAt(false, 0, 0)
+            Assertions.assertFalse(dialog.isOKActionEnabled)
+        }
 }

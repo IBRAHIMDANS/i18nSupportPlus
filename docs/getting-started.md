@@ -60,7 +60,7 @@ Open the **I18n** tool window (bottom panel, or *View › Tool Windows › I18n*
 
 - **Stats** gives the coverage of each namespace in each locale; click a cell to list the untranslated keys, with what they say in the reference locale.
 - **Table** shows one column per locale, editable in place; its status filter keeps the keys missing or empty somewhere.
-- **Sync Keys…** in the toolbar creates in every locale the keys it lacks, with a dialog to fill the values.
+- **Sync Keys…** in the toolbar adds to every locale the keys it lacks, with an empty value, after a preview where each key can be unchecked.
 
 ![The table view](img/toolwindow-table.png)
 

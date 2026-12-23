@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.ide.dialog.CheckedRows
 import com.ibrahimdans.i18n.plugin.ide.settings.Configurable
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -25,18 +26,14 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import com.intellij.psi.util.PsiModificationTracker
-import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.panel
-import com.intellij.ui.table.JBTable
-import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.swing.JButton
 import javax.swing.JComponent
-import javax.swing.table.DefaultTableModel
+import javax.swing.JTable
 
 /**
  * Scans the whole project for translation keys with no code usage and deletes
@@ -236,43 +233,38 @@ internal class CleanupPreviewDialog(
     var settingsRequested = false
         private set
 
-    private val model = object : DefaultTableModel(
-        arrayOf(
-            "",
+    private val rows = CheckedRows(
+        listOf(
             PluginBundle.message("action.cleanup.preview.column.key"),
             PluginBundle.message("action.cleanup.preview.column.reference"),
             PluginBundle.message("action.cleanup.preview.column.deletedFrom")
         ),
-        0
-    ) {
-        override fun getColumnClass(columnIndex: Int): Class<*> =
-            if (columnIndex == 0) java.lang.Boolean::class.java else String::class.java
-        override fun isCellEditable(row: Int, column: Int) = column == 0
-    }
-    private val selectAll = JBCheckBox()
+        candidates.map { listOf(it.label, it.reference, it.locales.joinToString(", ")) },
+        accessibleName = PluginBundle.message("action.cleanup.title"),
+        headline = { checked, total -> PluginBundle.message("action.cleanup.preview.selected", checked, total) },
+        onChange = ::refresh,
+    )
+    /** For the tests, which never show the dialog. */
+    internal val table: JTable get() = rows.table
+
     private val consequence = JBLabel()
 
     init {
         title = PluginBundle.message("action.cleanup.title")
-        candidates.forEach { model.addRow(arrayOf<Any>(true, it.label, it.reference, it.locales.joinToString(", "))) }
-        selectAll.addActionListener { check(selectAll.isSelected) }
         // Before init(), which creates the buttons.
         okAction.putValue(DEFAULT_ACTION, null)
         cancelAction.putValue(DEFAULT_ACTION, true)
         init()
-        model.addTableModelListener { refresh() }
         refresh()
     }
 
-    fun selected(): List<CleanupCandidate> = candidates.filterIndexed { row, _ -> model.getValueAt(row, 0) == true }
+    fun selected(): List<CleanupCandidate> = rows.checked().map(candidates::get)
 
     /** Checks or unchecks every row. */
-    fun check(checked: Boolean) = candidates.indices.forEach { model.setValueAt(checked, it, 0) }
+    fun check(checked: Boolean) = rows.check(checked)
 
     private fun refresh() {
         val selected = selected()
-        selectAll.isSelected = selected.size == candidates.size
-        selectAll.text = PluginBundle.message("action.cleanup.preview.selected", selected.size, candidates.size)
         consequence.text = PluginBundle.message("action.cleanup.preview.consequence", selected.sumOf { it.locales.size })
         setOKButtonText(PluginBundle.message("action.cleanup.preview.delete", selected.size))
         isOKActionEnabled = selected.isNotEmpty()
@@ -283,33 +275,21 @@ internal class CleanupPreviewDialog(
 
     override fun getPreferredFocusedComponent(): JComponent? = cancelButton
 
-    override fun createCenterPanel(): JComponent {
-        val table = JBTable(model)
-        table.setShowGrid(false)
-        table.accessibleContext.accessibleName = title
-        table.columnModel.getColumn(0).maxWidth = JBUI.scale(CHECKBOX_WIDTH)
-        table.columnModel.getColumn(3).preferredWidth = JBUI.scale(LOCALES_WIDTH)
-
-        return panel {
-            row { cell(selectAll) }
-            row {
-                comment(PluginBundle.message("action.cleanup.preview.keep"), NOTE_WIDTH) {
-                    settingsRequested = true
-                    doCancelAction()
-                }
+    override fun createCenterPanel(): JComponent = panel {
+        row { cell(rows.selectAll) }
+        row {
+            comment(PluginBundle.message("action.cleanup.preview.keep"), NOTE_WIDTH) {
+                settingsRequested = true
+                doCancelAction()
             }
-            row {
-                cell(JBScrollPane(table).apply { preferredSize = JBUI.size(WIDTH, HEIGHT) }).align(Align.FILL)
-            }.resizableRow()
-            row { cell(consequence) }
         }
+        row { cell(rows.scrollPane(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
+        row { cell(consequence) }
     }
 
     private companion object {
         const val WIDTH = 720
         const val HEIGHT = 300
-        const val CHECKBOX_WIDTH = 36
-        const val LOCALES_WIDTH = 90
         /** In characters: the note wraps instead of setting the width of the dialog. */
         const val NOTE_WIDTH = 100
     }

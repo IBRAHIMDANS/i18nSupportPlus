@@ -34,6 +34,7 @@ import com.intellij.ui.dsl.builder.AlignY
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
+import org.jetbrains.concurrency.CancellablePromise
 import java.awt.BorderLayout
 import java.awt.event.ActionEvent
 import javax.swing.Action
@@ -41,7 +42,6 @@ import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.event.DocumentEvent
-import org.jetbrains.concurrency.CancellablePromise
 
 /**
  * Dialog mode: create a new key or edit an existing one.
@@ -228,6 +228,7 @@ class TranslationDialog(
     private fun buildSourceRows(sourcesMap: Map<LocalizationSource, String?>): JComponent = panel {
         sourcesMap.forEach { (source, currentValue) ->
             val textArea = JBTextArea(currentValue ?: "", TEXT_AREA_ROWS, TEXT_AREA_COLUMNS)
+            textArea.accessibleContext.accessibleName = source.localeLabel()
             textArea.lineWrap = true
             textArea.wrapStyleWord = true
             textArea.document.addDocumentListener(object : DocumentAdapter() {

@@ -91,6 +91,21 @@ internal class TableContextMenu(
             if (column >= 0) table.setColumnSelectionInterval(column, column)
         }
 
+        showMenu(table.columnAtPoint(e.point), e.x, e.y)
+    }
+
+    /** The same menu under the selected cell, for the keyboard. */
+    fun showSelectionMenu() {
+        val table = host.table
+        if (table.selectedRow < 0) return
+        val column = maxOf(table.selectedColumn, 0)
+        table.scrollRectToVisible(table.getCellRect(table.selectedRow, column, true))
+        val cell = table.getCellRect(table.selectedRow, column, true)
+        showMenu(column, cell.x, cell.y + cell.height)
+    }
+
+    private fun showMenu(column: Int, x: Int, y: Int) {
+        val table = host.table
         val selected = table.selectedRows.toList().mapNotNull { selectedRow ->
             val key = table.getValueAt(selectedRow, host.keyColumn) as? String ?: return@mapNotNull null
             key to (table.getValueAt(selectedRow, host.usageColumn) as? Int ?: -1)
@@ -123,13 +138,12 @@ internal class TableContextMenu(
             menu.addSeparator()
             reviewItems.forEach(menu::add)
         }
-        val column = table.columnAtPoint(e.point)
         val machineItems = listOfNotNull(fillMenuItem(column), retranslateMenuItem(column))
         if (machineItems.isNotEmpty()) {
             menu.addSeparator()
             machineItems.forEach(menu::add)
         }
-        menu.show(e.component, e.x, e.y)
+        menu.show(table, x, y)
     }
 
     /**

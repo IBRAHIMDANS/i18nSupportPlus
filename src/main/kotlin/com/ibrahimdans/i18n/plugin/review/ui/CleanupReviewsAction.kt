@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.review.ui
 
+import com.ibrahimdans.i18n.plugin.ide.dialog.CheckedRows
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
@@ -23,18 +24,13 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.platform.ide.progress.withBackgroundProgress
-import com.intellij.ui.components.JBLabel
-import com.intellij.ui.table.JBTable
-import java.awt.BorderLayout
-import java.awt.Dimension
-import javax.swing.JComponent
-import javax.swing.JPanel
-import javax.swing.JScrollPane
-import javax.swing.table.DefaultTableModel
+import com.intellij.ui.dsl.builder.Align
+import com.intellij.ui.dsl.builder.panel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.swing.JComponent
 
 /**
  * *Clean Up Orphan Reviews*: lists the reviews whose key no longer holds a value in their locale —
@@ -87,8 +83,9 @@ class CleanupReviewsAction : AnAction() {
                     PluginNotifications.notify(project, PluginBundle.message("action.cleanup.reviews.none") + skipped.replace("\n", "<br/>"), title = title)
                     return@withContext
                 }
-                if (!PreviewDialog(project, found, skipped).showAndGet()) return@withContext
-                val deleted = delete(project, found)
+                val dialog = CleanupReviewsDialog(project, found, skipped)
+                if (!dialog.showAndGet()) return@withContext
+                val deleted = delete(project, dialog.selected())
                 PluginNotifications.notify(project, PluginBundle.message("action.cleanup.reviews.done", deleted), title = title)
             }
         }
@@ -152,35 +149,67 @@ class CleanupReviewsAction : AnAction() {
             return deleted
         }
     }
+}
 
-    /** The mandatory preview: every review the cleanup deletes — module, locale, key, state. */
-    private class PreviewDialog(project: Project, private val scan: Scan, private val note: String) : DialogWrapper(project) {
+/**
+ * The mandatory preview: every review the cleanup deletes — module, locale, key, state — checked at
+ * first. As in *Clean Up Keys with No Reference*, *Cancel* has the focus and answers Enter.
+ */
+internal class CleanupReviewsDialog(
+    project: Project,
+    scan: CleanupReviewsAction.Scan,
+    private val note: String = "",
+) : DialogWrapper(project) {
 
-        init {
-            title = PluginBundle.message("action.cleanup.reviews.preview.title", scan.count)
-            setOKButtonText(PluginBundle.message("action.cleanup.reviews.preview.ok", scan.count))
-            init()
-        }
+    private val candidates = scan.found.flatMap { found -> found.orphans.map { found to it } }
 
-        override fun createCenterPanel(): JComponent {
-            val model = object : DefaultTableModel(
-                arrayOf(
-                    PluginBundle.message("action.cleanup.reviews.preview.column.module"),
-                    PluginBundle.message("action.cleanup.reviews.preview.column.locale"),
-                    PluginBundle.message("action.cleanup.reviews.preview.column.key"),
-                    PluginBundle.message("action.cleanup.reviews.preview.column.state"),
-                ),
-                0
-            ) {
-                override fun isCellEditable(row: Int, column: Int) = false
-            }
-            scan.found.forEach { found ->
-                found.orphans.forEach { model.addRow(arrayOf<Any>(found.module ?: "", it.locale, it.key.stored, it.review.state.id)) }
-            }
-            val panel = JPanel(BorderLayout(0, 6))
-            panel.add(JScrollPane(JBTable(model)).apply { preferredSize = Dimension(640, 320) }, BorderLayout.CENTER)
-            panel.add(JBLabel(PluginBundle.message("action.cleanup.reviews.preview.note") + note.replace('\n', ' ')), BorderLayout.SOUTH)
-            return panel
-        }
+    private val rows = CheckedRows(
+        listOf(
+            PluginBundle.message("action.cleanup.reviews.preview.column.module"),
+            PluginBundle.message("action.cleanup.reviews.preview.column.locale"),
+            PluginBundle.message("action.cleanup.reviews.preview.column.key"),
+            PluginBundle.message("action.cleanup.reviews.preview.column.state")
+        ),
+        candidates.map { (found, orphan) -> listOf(found.module.orEmpty(), orphan.locale, orphan.key.stored, orphan.review.state.id) },
+        accessibleName = PluginBundle.message("action.cleanup.reviews.title"),
+        headline = { checked, total -> PluginBundle.message("action.cleanup.reviews.preview.selected", checked, total) },
+        onChange = ::refresh,
+    )
+
+    init {
+        title = PluginBundle.message("action.cleanup.reviews.title")
+        // Before init(), which creates the buttons.
+        okAction.putValue(DEFAULT_ACTION, null)
+        cancelAction.putValue(DEFAULT_ACTION, true)
+        init()
+        refresh()
+    }
+
+    /** What is left to delete: the reviews still checked, under their module. */
+    fun selected(): CleanupReviewsAction.Scan = CleanupReviewsAction.Scan(
+        rows.checked().map(candidates::get).groupBy({ it.first }, { it.second }).map { (found, orphans) -> found.copy(orphans = orphans) },
+        emptyList()
+    )
+
+    /** Checks or unchecks every row. */
+    fun check(checked: Boolean) = rows.check(checked)
+
+    private fun refresh() {
+        val checked = rows.checked().size
+        setOKButtonText(PluginBundle.message("action.cleanup.reviews.preview.ok", checked))
+        isOKActionEnabled = checked > 0
+    }
+
+    override fun getPreferredFocusedComponent(): JComponent? = getButton(cancelAction)
+
+    override fun createCenterPanel(): JComponent = panel {
+        row { cell(rows.selectAll) }
+        row { cell(rows.scrollPane(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
+        row { comment(PluginBundle.message("action.cleanup.reviews.preview.note") + note.replace("\n", " ")) }
+    }
+
+    private companion object {
+        const val WIDTH = 720
+        const val HEIGHT = 300
     }
 }

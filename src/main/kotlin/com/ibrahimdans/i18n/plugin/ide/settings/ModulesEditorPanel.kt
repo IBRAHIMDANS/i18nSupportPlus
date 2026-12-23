@@ -5,15 +5,19 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleTemplateResolver.IssueKind
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleTemplateResolver.RootStatus
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleTemplateResolver.TemplateIssue
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleTemplateResolver.TemplateResolution
+import com.ibrahimdans.i18n.plugin.ide.whatsnew.PluginVersion
+import com.ibrahimdans.i18n.plugin.parser.KeyTemplate
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
-import com.ibrahimdans.i18n.plugin.ide.whatsnew.PluginVersion
-import com.intellij.ide.BrowserUtil
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
+import com.intellij.ui.HyperlinkLabel
+import com.intellij.ui.JBColor
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
@@ -25,9 +29,6 @@ import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JTextArea
-import com.ibrahimdans.i18n.plugin.parser.KeyTemplate
-import com.intellij.ui.HyperlinkLabel
-import com.intellij.ui.JBColor
 import javax.swing.event.HyperlinkEvent
 
 /**
@@ -144,18 +145,14 @@ internal class ModulesEditorPanel(
             addName = "modules.add",
             removeLabel = PluginBundle.message("settings.modules.remove"),
             removeName = "modules.remove",
-            onSelectionChanged = ::bind
+            onSelectionChanged = ::bind,
+            listLabel = PluginBundle.message("settings.modules.label")
         )
         add(editor, BorderLayout.CENTER)
         if (heldByFile) {
             add(heldBanner(), BorderLayout.NORTH)
             // Adding or removing a module is a change to the file, not to this page.
-            listOf("modules.add", "modules.remove").forEach { name ->
-                findNamed(editor, name)?.apply {
-                    isEnabled = false
-                    toolTipText = PluginBundle.message("settings.config.file.held.tooltip", ProjectConfigFile.PATH)
-                }
-            }
+            editor.freeze(PluginBundle.message("settings.config.file.held.tooltip", ProjectConfigFile.PATH))
         }
 
         bind(null)
@@ -168,14 +165,14 @@ internal class ModulesEditorPanel(
         //
         // Measured last, and not next to the `add` above: the preset combo is built empty and
         // only receives its items in `bind`, so a width read before that misses them.
-        preferredSize = Dimension(maxOf(EDITOR_MIN_WIDTH, editor.preferredSize.width), EDITOR_HEIGHT)
+        preferredSize = Dimension(maxOf(JBUI.scale(EDITOR_MIN_WIDTH), editor.preferredSize.width), JBUI.scale(EDITOR_HEIGHT))
     }
 
     // --- form ---
 
     private fun detailForm(): JPanel = panel {
         row(PluginBundle.message("settings.modules.name")) { cell(nameField) }
-        row("") { cell(enabledBox).comment(PluginBundle.message("settings.modules.enabled.comment")) }
+        row("") { cell(enabledBox).comment(PluginBundle.message("settings.modules.enabled.comment"), maxLineLength = FORM_COMMENT_WIDTH) }
         row(PluginBundle.message("settings.modules.preset")) { cell(presetCombo) }
         row("") { cell(suggestLink) }
         row(PluginBundle.message("settings.modules.rootDirectory")) {
@@ -183,25 +180,25 @@ internal class ModulesEditorPanel(
             cell(browseButton)
         }
         row(PluginBundle.message("settings.modules.codeRoots")) {
-            cell(codeRootsField).comment(PluginBundle.message("settings.modules.codeRoots.comment"))
+            cell(codeRootsField).comment(PluginBundle.message("settings.modules.codeRoots.comment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.modules.pathTemplate")) {
-            cell(pathField).comment(PluginBundle.message("settings.modules.pathTemplate.comment"))
+            cell(pathField).comment(PluginBundle.message("settings.modules.pathTemplate.comment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.modules.fileTemplate")) { cell(fileField) }
         row(PluginBundle.message("settings.modules.keyTemplate")) {
-            cell(keyField).comment(PluginBundle.message("settings.modules.keyTemplate.comment"))
+            cell(keyField).comment(PluginBundle.message("settings.modules.keyTemplate.comment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row("") { cell(keyTemplateProblem) }
         row(PluginBundle.message("settings.modules.referenceLocale")) {
-            cell(referenceLocaleCombo).comment(PluginBundle.message("settings.modules.referenceLocale.comment"))
+            cell(referenceLocaleCombo).comment(PluginBundle.message("settings.modules.referenceLocale.comment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.modules.callTemplate")) {
-            cell(callTemplateField).comment(PluginBundle.message("settings.modules.callTemplate.comment"))
+            cell(callTemplateField).comment(PluginBundle.message("settings.modules.callTemplate.comment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row("") { cell(callTemplateProblem) }
         row("") {
-            cell(writeDefaultValueBox).comment(PluginBundle.message("settings.modules.writeDefaultValue.comment"))
+            cell(writeDefaultValueBox).comment(PluginBundle.message("settings.modules.writeDefaultValue.comment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         group(PluginBundle.message("settings.modules.resolution")) {
             row { cell(resolutionArea).align(AlignX.FILL) }
@@ -209,7 +206,7 @@ internal class ModulesEditorPanel(
     }
 
     private fun createResolutionArea(): JTextArea {
-        val area = JTextArea(4, 46)
+        val area = JTextArea(4, 30)
         area.name = PluginBundle.message("settings.modules.resolution")
         area.isEditable = false
         area.isOpaque = false
@@ -327,7 +324,7 @@ internal class ModulesEditorPanel(
      */
     private fun heldBanner(): JPanel = panel {
         row {
-            comment(PluginBundle.message("settings.modules.config.file.held", ProjectConfigFile.PATH))
+            comment(PluginBundle.message("settings.modules.config.file.held", ProjectConfigFile.PATH), maxLineLength = FORM_COMMENT_WIDTH)
         }
         configFile.edit?.let { edit -> row { cell(configFileEditButton(edit)) } }
     }
@@ -462,13 +459,6 @@ internal class ModulesEditorPanel(
     private fun basePath(): String? = project.basePath
 
     private companion object {
-        /** The component named [name] under [root], as [ListEditorPanel] names its buttons. */
-        fun findNamed(root: Component, name: String): Component? {
-            if (root.name == name) return root
-            if (root !is java.awt.Container) return null
-            return root.components.firstNotNullOfOrNull { findNamed(it, name) }
-        }
-
         /** Width the editor asks for when the form inside it needs no more. */
         const val EDITOR_MIN_WIDTH = 700
 
