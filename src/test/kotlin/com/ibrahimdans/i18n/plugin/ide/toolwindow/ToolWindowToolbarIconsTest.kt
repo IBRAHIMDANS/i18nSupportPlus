@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.icons.CachedImageIcon
 import org.junit.jupiter.api.Assertions
@@ -50,5 +51,17 @@ class ToolWindowToolbarIconsTest : PlatformBaseTest() {
             names.map { "icons/toolbar/$it.svg" }.toSet(),
             paths.filter { it.startsWith("icons/toolbar/") }.toSet()
         )
+    }
+
+    @Test
+    fun `the views are picked by their name`() {
+        val toolbar = ToolWindowToolbar(project, { null }, {}).create(JPanel())
+        val named = (toolbar.actionGroup as DefaultActionGroup)
+            .getChildren(ActionManager.getInstance())
+            .map { it.templatePresentation }
+            .filter { it.getClientProperty(ActionUtil.SHOW_TEXT_IN_TOOLBAR) == true }
+            .map { it.text }
+
+        Assertions.assertEquals(ToolWindowTab.entries.map { it.label() }, named)
     }
 }
