@@ -15,7 +15,7 @@ import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.wm.ToolWindowManager
-import com.intellij.ui.SimpleListCellRenderer
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 
 /**
  * Switches the modules put aside in one settings change: one application of a monorepo active, the
@@ -93,9 +93,7 @@ class FocusModuleAction : DumbAwareAction() {
         JBPopupFactory.getInstance()
             .createPopupChooserBuilder(modules)
             .setTitle(PluginBundle.message("modules.focus.choose"))
-            .setRenderer(SimpleListCellRenderer.create { label, module, _ ->
-                label.text = module?.name?.ifBlank { module.rootDirectory }.orEmpty()
-            })
+            .setRenderer(textListCellRenderer { module -> module.name.ifBlank { module.rootDirectory } })
             .setItemChosenCallback { ModuleFocus.focus(project, it) }
             .createPopup()
             .showCenteredInCurrentWindow(project)

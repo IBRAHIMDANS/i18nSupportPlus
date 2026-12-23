@@ -24,11 +24,11 @@ import com.intellij.ui.ColorUtil
 import com.intellij.ui.DoubleClickListener
 import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.TableSpeedSearch
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTabbedPane
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.HTMLEditorKitBuilder
 import com.intellij.util.ui.JBUI
@@ -266,7 +266,7 @@ internal class BundleReportPanel(
         (tabs.getComponentAt(0) as JPanel).add(splitter, BorderLayout.CENTER)
         updateTabTitles()
 
-        locales.renderer = SimpleListCellRenderer.create(PluginBundle.message("action.bundle.filter.locales")) { it }
+        locales.renderer = textListCellRenderer { it ?: PluginBundle.message("action.bundle.filter.locales") }
         locales.addActionListener {
             updateTabTitles()
             sorter.sort()

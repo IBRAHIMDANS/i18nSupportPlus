@@ -15,12 +15,13 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DefaultActionGroup
 import com.intellij.openapi.actionSystem.ToggleAction
+import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.IconLoader
-import com.intellij.ui.SimpleListCellRenderer
+import com.intellij.ui.dsl.listCellRenderer.listCellRenderer
 import java.awt.event.ItemEvent
 import javax.swing.DefaultComboBoxModel
 import javax.swing.Icon
@@ -161,7 +162,9 @@ internal class ToolWindowToolbar(
     private inner class ViewToggle(private val view: ToolWindowTab) : ToggleAction(view.label()), DumbAware {
         override fun getActionUpdateThread() = ActionUpdateThread.EDT
 
-        override fun displayTextInToolbar() = true
+        init {
+            templatePresentation.putClientProperty(ActionUtil.SHOW_TEXT_IN_TOOLBAR, true)
+        }
 
         override fun update(e: AnActionEvent) {
             super.update(e)
@@ -191,9 +194,9 @@ internal class ModuleSelector(private val project: Project, private val onShow: 
         isVisible = false
         toolTipText = PluginBundle.message("toolwindow.module.selector.tooltip")
         // A module put aside is greyed: it has nothing on screen until it is focused on.
-        renderer = SimpleListCellRenderer.create { label, item, _ ->
-            label.text = item?.label.orEmpty()
-            if (item?.aside == true) label.foreground = secondaryForeground
+        renderer = listCellRenderer {
+            val item = value
+            text(item?.label.orEmpty()) { if (item?.aside == true) foreground = secondaryForeground }
         }
     }
 

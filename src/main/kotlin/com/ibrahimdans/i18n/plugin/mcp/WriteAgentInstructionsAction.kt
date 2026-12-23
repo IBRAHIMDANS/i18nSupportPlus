@@ -15,10 +15,10 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.ui.SimpleListCellRenderer
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTextArea
+import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import javax.swing.JComponent
@@ -64,8 +64,9 @@ class WriteAgentInstructionsAction : AnAction() {
     private class Dialog(project: Project, private val targets: List<Target>, block: String) : DialogWrapper(project) {
 
         private val combo = ComboBox(targets.toTypedArray()).apply {
-            renderer = SimpleListCellRenderer.create("") { target ->
+            renderer = textListCellRenderer { target ->
                 when {
+                    target == null -> ""
                     !target.exists -> PluginBundle.message("agent.instructions.new", target.path)
                     target.hasBlock -> PluginBundle.message("agent.instructions.replace", target.path)
                     else -> target.path
