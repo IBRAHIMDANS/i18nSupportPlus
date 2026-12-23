@@ -19,9 +19,11 @@ import com.intellij.openapi.project.DumbAware
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.SimpleListCellRenderer
 import java.awt.event.ItemEvent
 import javax.swing.DefaultComboBoxModel
+import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JMenuItem
 import javax.swing.JPopupMenu
@@ -36,6 +38,9 @@ private val HOSTED_ACTION_IDS = listOf(
     "com.ibrahimdans.i18n.ScanOrphanKeys",
     "com.ibrahimdans.i18n.CheckTranslationBundle"
 )
+
+private val ICON_ADD_TRANSLATION: Icon = IconLoader.getIcon("/icons/toolbar/add_translation.svg", ToolWindowToolbar::class.java)
+private val ICON_ADD_NAMESPACE: Icon = IconLoader.getIcon("/icons/toolbar/add_namespace.svg", ToolWindowToolbar::class.java)
 
 /**
  * The actions of the tool window's top bar: the three view toggles, *Add Translation*, *Add
@@ -91,7 +96,7 @@ internal class ToolWindowToolbar(
     private fun addTranslationAction() = object : AnAction(
         PluginBundle.message("toolwindow.action.add.translation"),
         PluginBundle.message("toolwindow.action.add.translation.description"),
-        AllIcons.General.Add
+        ICON_ADD_TRANSLATION
     ) {
         override fun actionPerformed(e: AnActionEvent) {
             val fullKey = FullKey(source = "", ns = null, compositeKey = emptyList())
@@ -105,7 +110,7 @@ internal class ToolWindowToolbar(
     private fun addNamespaceAction() = object : AnAction(
         PluginBundle.message("toolwindow.action.add.namespace"),
         PluginBundle.message("toolwindow.action.add.namespace.description"),
-        AllIcons.Nodes.Package
+        ICON_ADD_NAMESPACE
     ) {
         override fun actionPerformed(e: AnActionEvent) {
             val input = Messages.showInputDialog(

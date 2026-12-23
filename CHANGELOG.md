@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+### Features
+
+- [Tool window] **The toolbar's icons say what they do**: *Add Translation*, *Add Namespace*, *Sync Keys*, *Count Key Usages* and *Check Translation Bundle* each have a coloured icon of their own, in light and dark themes.
 ### Fixes
 
 - [Clean Up] **Cleaning up keys can no longer delete them by accident**: once the keys are counted, a notification offers to review them, where a preview used to open over your work with *Delete* ready to answer the next key press. The preview now shows each key's reference value and the locales it is deleted from, *Cancel* is the default button, and the count can be cancelled.
