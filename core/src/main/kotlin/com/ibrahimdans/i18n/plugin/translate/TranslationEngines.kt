@@ -31,7 +31,7 @@ object TranslationEngines {
         glossaryWarnings: (String) -> Unit = {}
     ): TranslationProvider =
         FallbackTranslationProvider(engines.map { engine ->
-            val http = HttpTranslationProvider(engine, apiKeyOf(engine), transport).also { it.glossaryWarnings = glossaryWarnings }
+            val http = HttpTranslationProvider(engine, { apiKeyOf(engine) }, transport).also { it.glossaryWarnings = glossaryWarnings }
             languageCodes(engine)?.let { LanguageCodeProvider(it, http) } ?: http
         })
 

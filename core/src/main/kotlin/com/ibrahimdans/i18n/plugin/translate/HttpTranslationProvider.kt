@@ -22,12 +22,19 @@ import java.time.Duration
  * a cancellation: a network error, a refused key or an unreadable answer is a [Translation.Failed].
  *
  * [transport] has no default: inside the IDE it is the plugin's, which follows the IDE's proxy.
+ *
+ * [apiKeyOf] is asked once, by the first request: the IDE keeps the key in the system keychain, too slow to
+ * open where a provider is only made to know whether there is one — a menu, an inspection.
  */
 class HttpTranslationProvider(
     private val engine: EngineConfig,
-    private val apiKey: String,
+    apiKeyOf: () -> String,
     private val transport: HttpTransport
 ) : TranslationProvider {
+
+    constructor(engine: EngineConfig, apiKey: String, transport: HttpTransport) : this(engine, { apiKey }, transport)
+
+    private val apiKey: String by lazy(apiKeyOf)
 
     /**
      * Says the engine's glossary could not be used: the translation went on without it. Silent by

@@ -68,6 +68,23 @@ class MachineTranslationSettingsTest {
         assertEquals("DeepL-Auth-Key secret", header)
     }
 
+    /** Opening the keychain can freeze: a menu or an inspection only asks whether there is a provider. */
+    @Test
+    fun `the key store is not read before the first request`() {
+        var reads = 0
+        val keys = object : ApiKeyStore {
+            override fun get(engineId: String) = "secret".also { reads++ }
+            override fun set(engineId: String, key: String) = Unit
+        }
+        val settings = MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(true, mutableListOf(deepl))) }
+        val provider = settings.provider(keys) { _, _, _ -> HttpTransport.Response(200, """{"translations":[{"text":"Bonjour"}]}""") }!!
+        assertEquals(0, reads)
+
+        repeat(2) { provider.translate(TranslationRequest(listOf("Hello"), "en", "fr")) }
+
+        assertEquals(1, reads)
+    }
+
     @Test
     fun `an entry keeps its fields and reads its headers line by line`() {
         val config = deepl.copy(headers = "Authorization: Bearer {apiKey}\nX-Team:  web \nbroken line").toConfig()
