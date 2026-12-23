@@ -9,12 +9,16 @@ import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions.assertEquals
-import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.awt.Container
+import java.awt.KeyboardFocusManager
+import java.awt.event.KeyEvent
+import javax.swing.JComponent
 import javax.swing.JTable
+import javax.swing.KeyStroke
 
 /**
  * What the statistics tab lays out, through its public component tree only — the
@@ -34,15 +38,15 @@ class TranslationStatsPanelLayoutTest : PlatformBaseTest() {
         )
         val table = loadedTable(TranslationStatsPanel(project))
 
-        assertEquals(4, table.columnCount, "Namespace + Keys + en + fr")
+        assertEquals(5, table.columnCount, "Namespace + Keys + en + fr + To do")
         assertEquals(PluginBundle.message("toolwindow.stats.column.namespace"), table.getColumnName(0))
         assertEquals(PluginBundle.message("toolwindow.stats.column.keys"), table.getColumnName(1))
-        // Spelled like the tree's badges. No message: with a String expected value the inherited
+        // Spelled as the project spells them. No message: with a String expected value the inherited
         // junit.framework assertEquals(message, expected, actual) wins the overload.
-        assertEquals("EN", table.getColumnName(2))
-        assertEquals("FR", table.getColumnName(3))
-        assertTrue(table.columnModel.getColumn(1).maxWidth < table.columnModel.getColumn(2).preferredWidth, "two digits never get a locale's share")
-        assertFalse(table.rowSelectionAllowed, "a click opens a popup, nothing to select")
+        assertEquals("en (reference)", table.getColumnName(2))
+        assertEquals("fr", table.getColumnName(3))
+        assertEquals(PluginBundle.message("toolwindow.stats.column.todo"), table.getColumnName(4))
+        assertTrue(table.columnModel.getColumn(1).maxWidth < table.columnModel.getColumn(4).preferredWidth, "two digits never get a wide column")
 
         assertEquals(3, table.rowCount)
         assertEquals(PluginBundle.message("toolwindow.stats.row.total"), table.getValueAt(0, 0))
@@ -50,9 +54,22 @@ class TranslationStatsPanelLayoutTest : PlatformBaseTest() {
         assertEquals("auth", table.getValueAt(1, 0))
         assertEquals("common", table.getValueAt(2, 0))
         assertEquals(2, table.getValueAt(2, 1))
-        assertEquals("100.0%", table.getValueAt(2, 2))
-        assertEquals("50.0%", table.getValueAt(2, 3))
-        assertEquals("66.7%", table.getValueAt(0, 3))
+        assertEquals("100%", table.getValueAt(2, 2))
+        assertEquals("50%", table.getValueAt(2, 3))
+        assertEquals("66%", table.getValueAt(0, 3))
+        assertEquals("Complete", table.getValueAt(1, 4))
+        assertEquals("1 missing", table.getValueAt(2, 4))
+    }
+
+    @Test
+    fun `the table is reached and left with the keyboard, Enter lists the missing keys`() {
+        stub("title" to mapOf("en" to "Title"), "save" to mapOf("en" to "Save", "fr" to "Enregistrer"))
+        val table = loadedTable(TranslationStatsPanel(project))
+
+        assertTrue(table.isFocusable)
+        assertTrue(table.cellSelectionEnabled, "the arrows move from cell to cell")
+        assertNotNull(table.actionMap.get(table.getInputMap(JComponent.WHEN_FOCUSED).get(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0))))
+        assertTrue(table.getFocusTraversalKeys(KeyboardFocusManager.FORWARD_TRAVERSAL_KEYS).any { it.keyCode == KeyEvent.VK_TAB && it.modifiers == 0 })
     }
 
     @Test

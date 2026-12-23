@@ -36,7 +36,7 @@ The toolbar picks the view — **Tree**, **Table** or **Stats** — and holds th
 
 ### Tree View
 
-Keys grouped by **namespace**, then by segment. Every key carries its status three times over — an icon, per-locale badges (`EN✓ FR✗`) and a colour — so it survives a colour-blind reader or a custom theme; a branch shows how many of its keys are fully translated (`12/14 (86%)`), and a namespace row how complete the namespace is. A plural group (`item_one`, `item_other`) counts as one key, as in **Stats**.
+Keys grouped by **namespace**, then by segment. Every key carries its status three times over — an icon, per-locale badges (`en✓ fr✗`) and a colour — so it survives a colour-blind reader or a custom theme; a branch shows how many of its keys are fully translated (`12/14 (86%)`), and a namespace row how complete the namespace is. A plural group (`item_one`, `item_other`) counts as one key, as in **Stats**.
 
 - **Enter** or double-click edits the key — the dialog can also delete it from every locale —, **F4** opens the translation file at the key, typing jumps to a key
 - Right-click: edit, open file, copy key
@@ -77,9 +77,9 @@ Propagates missing keys across all locales in one click. When a key exists in `e
 
 ### Stats
 
-Coverage as a matrix: one row per **namespace** under a **Total** row, one column per **locale**. A cell reads `11/13 [=====    ] 84.6%` — translated keys over the namespace's keys, a bar tinted by tier (≥ 90% complete, ≥ 50% partial, below incomplete), the percentage.
+A sentence says what is left (`fr is 94% translated — 3 of 50 keys left to translate`), next to **Fill Missing Translations…**. Below, one row per **namespace** under a row for all of them, one column per **locale** — a bar and a percentage, green when complete and orange otherwise — and **To do**, what the namespace still lacks.
 
-Clicking a cell lists that namespace's untranslated keys in that locale — **missing** and **empty** told apart, each next to what it says in the reference locale. **Enter** or a click opens the translation dialog on the key; **F4** opens the reference file.
+Clicking a locale or *To do*, or **Enter** on a row, lists the untranslated keys — **missing** and **empty** told apart, each next to what it says in the reference locale. **Enter** or a click opens the translation dialog on the key; **F4** opens the reference file.
 
 ![Stats](img/toolwindow-stats.png)
 ![Stats popup](img/toolwindow-stats-popup.png)

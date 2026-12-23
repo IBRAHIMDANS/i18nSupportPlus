@@ -5,9 +5,12 @@
 ### Features
 
 - [Tool window] **The toolbar's icons say what they do**: *Add Translation*, *Add Namespace*, *Sync Keys*, *Count Key Usages* and *Check Translation Bundle* each have a coloured icon of their own, in light and dark themes.
+- [Tool window] **Stats says what is left to translate**: a sentence gives the answer (*fr is 94% translated, 3 of 50 keys left*) next to *Fill Missing Translations…*, a *To do* column counts the missing keys of each namespace, and the tab now works with the keyboard (*Enter* lists the missing keys).
+
 ### Fixes
 
 - [Clean Up] **Cleaning up keys can no longer delete them by accident**: once the keys are counted, a notification offers to review them, where a preview used to open over your work with *Delete* ready to answer the next key press. The preview now shows each key's reference value and the locales it is deleted from, *Cancel* is the default button, and the count can be cancelled.
+- [Tool window] **An incomplete namespace has the same colour in Tree and Stats**, orange, and both write the locales as your project does (`fr`, not `FR`). In the tree, the Menu key opens the menu of the selected key.
 
 ## 1.24.0 - 2026-12-21
 

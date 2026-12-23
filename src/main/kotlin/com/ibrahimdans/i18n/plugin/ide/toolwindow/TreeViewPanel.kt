@@ -9,10 +9,12 @@ import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.tree.Tree as KeyTree
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.ide.CopyPasteManager
+import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.IconLoader
 import com.intellij.openapi.vfs.VirtualFile
@@ -73,6 +75,7 @@ internal val ICON_MISSING: Icon = IconLoader.getIcon("/icons/gutter_missing.svg"
 
 private const val ACTION_EDIT = "i18n.tree.edit"
 private const val ACTION_OPEN_FILE = "i18n.tree.openFile"
+private const val SHOW_MENU_ACTION_ID = "ShowPopupMenu"
 
 private val NEUTRAL_STATUS = NodeStatus(KeyStatus.COMPLETE, emptyMap(), NodeCompleteness(0, 0))
 
@@ -80,7 +83,7 @@ private val NEUTRAL_STATUS = NodeStatus(KeyStatus.COMPLETE, emptyMap(), NodeComp
  * Panel displaying translations as a hierarchical tree.
  *
  * Each key carries its status three times over — a status icon on the left, a per-locale
- * badge (`EN✓ FR✗`) on the right, and a color — so that neither a color-blind reader nor a
+ * badge (`en✓ fr✗`) on the right, and a color — so that neither a color-blind reader nor a
  * custom theme can erase it. Branch nodes show how many of the keys they hold are fully
  * translated (`12/14 (86%)`), which is what lets a gap be found without expanding
  * everything. A permanent legend sits at the bottom of the panel.
@@ -229,6 +232,11 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
                 selectedNodeData()?.let { openTranslationFile(it) }
             }
         })
+        // Left alone, the platform turns the Menu key into a right click that moves the selection first.
+        val menuShortcuts = ActionManager.getInstance().getAction(SHOW_MENU_ACTION_ID)?.shortcutSet ?: return
+        DumbAwareAction.create {
+            tree.getPathBounds(tree.selectionPath)?.let { showContextMenu(it.x, it.y + it.height) }
+        }.registerCustomShortcutSet(menuShortcuts, tree)
     }
 
     private fun selectedNodeData(): TranslationNodeData? =
@@ -237,6 +245,11 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     private fun showContextMenu(e: MouseEvent) {
         val path = tree.getPathForLocation(e.x, e.y) ?: return
         tree.selectionPath = path
+        showContextMenu(e.x, e.y)
+    }
+
+    /** Shows the menu of the selected node at ([x], [y]). */
+    private fun showContextMenu(x: Int, y: Int) {
         val data = selectedNodeData() ?: return
 
         val menu = JPopupMenu()
@@ -254,7 +267,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
             isEnabled = data.namespace !is NamespaceFilter.Default
             addActionListener { CopyPasteManager.getInstance().setContents(StringSelection(text)) }
         })
-        menu.show(e.component, e.x, e.y)
+        menu.show(tree, x, y)
     }
 
     private fun editTranslation(data: TranslationNodeData) {
@@ -419,7 +432,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
         private fun appendLocaleBadges(data: TranslationNodeData, selected: Boolean) {
             for ((locale, state) in data.status.localeStates) {
                 append(" ")
-                append("${locale.uppercase()}${mark(state)}", badgeAttributes(state, selected))
+                append("$locale${mark(state)}", badgeAttributes(state, selected))
             }
         }
 
@@ -435,7 +448,8 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
                     completeness.percent
                 ),
                 if (selected || completeness.isComplete) SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES
-                else SimpleTextAttributes(SimpleTextAttributes.STYLE_SMALLER, statusColor(data.status.status))
+                // Incomplete is orange, as in the statistics: red is kept for the keys themselves.
+                else SimpleTextAttributes(SimpleTextAttributes.STYLE_SMALLER, COLOR_EMPTY)
             )
         }
 
@@ -450,12 +464,6 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
         KeyStatus.COMPLETE -> ICON_COMPLETE
         KeyStatus.EMPTY -> ICON_EMPTY
         KeyStatus.MISSING -> ICON_MISSING
-    }
-
-    private fun statusColor(status: KeyStatus): Color = when (status) {
-        KeyStatus.COMPLETE -> COLOR_COMPLETE
-        KeyStatus.EMPTY -> COLOR_EMPTY
-        KeyStatus.MISSING -> COLOR_MISSING
     }
 
     private fun statusLabel(status: KeyStatus): String = when (status) {
