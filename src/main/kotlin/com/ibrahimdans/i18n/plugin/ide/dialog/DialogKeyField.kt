@@ -10,19 +10,17 @@ import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.TextFieldWithAutoCompletion
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBTextField
-import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.NamedColorUtil
-import java.awt.BorderLayout
 import javax.swing.JButton
 import javax.swing.JComboBox
-import javax.swing.JPanel
+import javax.swing.JComponent
 import javax.swing.event.DocumentEvent
 
 /**
- * The translation dialog's key: the field, the namespace greyed in front of it, the live status under
- * it and, in CREATE mode, the Namespace combo and its "+" button.
+ * The translation dialog's key: the group it goes under and its name, the live status under them and,
+ * in CREATE mode, the Namespace combo and its "+" button.
  *
  * The key is checked while it is typed rather than at OK time: available, already taken (which stays
  * confirmable — correcting a value is what the dialog is for) or malformed. [onNamespaceSelected] is
@@ -62,23 +60,25 @@ internal class DialogKeyField(
     /** The namespace a CREATE dialog opened on; null in EDIT mode. */
     val initialNamespace: String? = initialState?.first
 
-    val field = JBTextField(initialState?.second ?: fullKey.source).apply {
+    /**
+     * The group a new key goes under, completed from those of the selected namespace; null where a key
+     * is not split into levels: in EDIT mode, which shows it whole, and in a project of flat keys.
+     */
+    val groupField: TextFieldWithAutoCompletion<String>? = initialState?.second?.takeIf { keySeparator.isNotEmpty() }?.let { text ->
+        GroupField(project, emptyList(), text.substringBeforeLast(keySeparator, "")).apply {
+            setPlaceholder(PluginBundle.message("dialog.extract.parent.placeholder"))
+            accessibleContext.accessibleName = PluginBundle.message("dialog.extract.parent.name")
+        }
+    }
+
+    /** The name of the key, or the whole key where there is no [groupField]. */
+    val field = JBTextField(initialState?.second?.let { if (groupField == null) it else it.substringAfterLast(keySeparator) } ?: fullKey.source).apply {
         accessibleContext.accessibleName = PluginBundle.message("dialog.translation.key.label")
     }
     val statusLabel = JBLabel()
-    private val prefixLabel = JBLabel()
 
-    /**
-     * The namespace prefix and the key field as one control.
-     *
-     * They are held together by a [BorderLayout] rather than by two DSL cells so that the row
-     * below — the live status — sits in the same grid column as the whole field and can use its
-     * full width, instead of being clipped to the width of the prefix.
-     */
-    val control = JPanel(BorderLayout(JBUI.scale(PREFIX_GAP), 0)).apply {
-        add(prefixLabel, BorderLayout.WEST)
-        add(field, BorderLayout.CENTER)
-    }
+    /** What the *Key* row holds: the group and the name, or the one field. */
+    val control: JComponent = groupField?.let { groupAndName(it, keySeparator, field) } ?: field
 
     private var namespaceCombo: JComboBox<String>? = null
 
@@ -91,13 +91,13 @@ internal class DialogKeyField(
     /** Makes the field live: [onChange] runs after the status on each keystroke. */
     fun install(onChange: () -> Unit) {
         field.isEditable = (mode == Mode.CREATE)
+        val changed = { refreshStatus(); onChange() }
         field.document.addDocumentListener(object : DocumentAdapter() {
-            override fun textChanged(e: DocumentEvent) {
-                refreshStatus()
-                onChange()
-            }
+            override fun textChanged(e: DocumentEvent) = changed()
         })
-        prefixLabel.foreground = NamedColorUtil.getInactiveTextColor()
+        groupField?.addDocumentListener(object : com.intellij.openapi.editor.event.DocumentListener {
+            override fun documentChanged(event: com.intellij.openapi.editor.event.DocumentEvent) = changed()
+        })
     }
 
     /**
@@ -120,15 +120,10 @@ internal class DialogKeyField(
     }
 
     /**
-     * The "+" button creating a namespace without leaving the dialog.
+     * The "+" button creating a namespace without leaving the dialog, next to [combo].
      */
-    fun addNamespaceButton(): JButton {
-        val addButton = JButton("+")
-        // Same wording as the tool window's own Add Namespace action: the two are the
-        // one feature reached from two places, so they share the bundle keys rather than
-        // drifting apart in a second copy.
-        addButton.toolTipText = PluginBundle.message("toolwindow.action.add.namespace")
-        addButton.accessibleContext.accessibleName = addButton.toolTipText
+    fun addNamespaceButton(combo: JComponent): JButton {
+        val addButton = squareAddButton(combo)
         addButton.addActionListener {
             // Parented on the button, not on the project: this prompt is opened from inside
             // a modal dialog, so it has to be anchored to that dialog's window. A
@@ -143,13 +138,13 @@ internal class DialogKeyField(
                 namespaceValidator()
             )?.trim()
             if (input.isNullOrBlank()) return@addActionListener
-            val combo = namespaceCombo ?: return@addActionListener
+            val namespaces = namespaceCombo ?: return@addActionListener
             viewModel.createNamespace(input)
             // Refresh combo with new namespaces and select the newly created one
             val updated = viewModel.loadNamespaces()
-            combo.removeAllItems()
-            updated.forEach { combo.addItem(it) }
-            combo.selectedItem = input
+            namespaces.removeAllItems()
+            updated.forEach { namespaces.addItem(it) }
+            namespaces.selectedItem = input
             // Selecting an item the combo already held fires no event, so the refresh the
             // listener would have done is asked for explicitly.
             onNamespaceSelected(input)
@@ -159,7 +154,7 @@ internal class DialogKeyField(
 
     /**
      * Re-reads what [namespace] already defines among [sources], so the key check answers about the
-     * namespace actually selected, and shows it in front of the field. Only CREATE mode asks whether a
+     * namespace actually selected, and offers its groups. Only CREATE mode asks whether a
      * key is free; EDIT mode is looking at one that exists, so it never pays for these reads.
      * [otherModules] when the rows are a module's: without a caller or a tab's module they are the
      * project's, and no other module's file is left out to point to.
@@ -167,8 +162,24 @@ internal class DialogKeyField(
     fun scopeTo(namespace: String?, sources: Set<LocalizationSource>, otherModules: Boolean) {
         keysInNamespace = if (mode == Mode.CREATE) viewModel.existingKeys(namespace, sources) else emptySet()
         keysInOtherModules = if (mode == Mode.CREATE && otherModules) viewModel.keysInOtherModules(namespace, sources) else emptyMap()
-        prefixLabel.text =
-            if (mode == Mode.CREATE && !namespace.isNullOrBlank() && nsSeparator.isNotEmpty()) "$namespace$nsSeparator" else ""
+        groupField?.setVariants(DialogViewModel.groupsOf(keysInNamespace, keySeparator).map { it.joinToString(keySeparator) })
+    }
+
+    /**
+     * The key as the two fields spell it, empty without a name: the group alone names no key. A name
+     * carrying its namespace (`cart:promo.applied`, pasted whole) is the whole key.
+     */
+    fun typed(): String {
+        val name = field.text.orEmpty().trim()
+        val group = groupField?.text.orEmpty().trim().removeSuffix(keySeparator)
+        val whole = nsSeparator.isNotEmpty() && name.contains(nsSeparator)
+        return if (name.isEmpty() || group.isEmpty() || whole) name else "$group$keySeparator$name"
+    }
+
+    /** Types [key] into the two fields, for tests. */
+    fun type(key: String) {
+        groupField?.text = key.substringBeforeLast(keySeparator, "")
+        field.text = if (groupField == null) key else key.substringAfterLast(keySeparator)
     }
 
     /**
@@ -176,7 +187,7 @@ internal class DialogKeyField(
      * existing keys both speak in keys relative to their namespace.
      */
     private fun keyText(): String {
-        val typed = field.text.orEmpty().trim()
+        val typed = typed()
         val namespace = selectedNamespace()
         return if (mode == Mode.CREATE && !namespace.isNullOrBlank() && nsSeparator.isNotEmpty()) {
             typed.removePrefix("$namespace$nsSeparator")
@@ -194,37 +205,34 @@ internal class DialogKeyField(
      * noise — OK-time validation still refuses it.
      */
     fun refreshStatus() {
-        if (mode != Mode.CREATE) {
-            statusLabel.text = ""
-            statusLabel.icon = null
-            return
-        }
+        if (mode != Mode.CREATE) return statusLabel.showKeyStatus(null, "")
         when (DialogViewModel.checkKey(keyText(), keySeparator, keysInNamespace)) {
-            KeyCheck.EMPTY -> {
-                statusLabel.text = ""
-                statusLabel.icon = null
-            }
-            KeyCheck.INVALID_SEGMENT -> {
-                statusLabel.text = PluginBundle.message("dialog.translation.key.status.invalid")
-                statusLabel.icon = AllIcons.General.Error
-            }
-            KeyCheck.TAKEN -> {
-                statusLabel.text = PluginBundle.message("dialog.translation.key.status.taken")
-                statusLabel.icon = AllIcons.General.Warning
-            }
+            KeyCheck.EMPTY -> statusLabel.showKeyStatus(null, "")
+            KeyCheck.INVALID_SEGMENT ->
+                statusLabel.showKeyStatus(AllIcons.General.Error, PluginBundle.message("dialog.translation.key.status.invalid"))
+            KeyCheck.TAKEN ->
+                statusLabel.showKeyStatus(AllIcons.General.Warning, PluginBundle.message("dialog.translation.key.status.taken"))
             KeyCheck.AVAILABLE -> {
-                val elsewhere = keysInOtherModules[keyText().trim()]
+                val elsewhere = keysInOtherModules[keyText()]
                 if (elsewhere == null) {
-                    statusLabel.text = PluginBundle.message("dialog.translation.key.status.available")
-                    statusLabel.icon = AllIcons.General.InspectionsOK
-                } else {
-                    statusLabel.text = PluginBundle.message(
-                        "dialog.translation.key.status.other.module", elsewhere.joinToString { "'$it'" }
+                    val key = qualified(keyText())
+                    statusLabel.showKeyStatus(
+                        AllIcons.General.InspectionsOK, PluginBundle.message("dialog.translation.key.status.available", key), key
                     )
-                    statusLabel.icon = AllIcons.General.Information
+                } else {
+                    val message = PluginBundle.message("dialog.translation.key.status.other.module", elsewhere.joinToString { "'$it'" })
+                    statusLabel.showKeyStatus(AllIcons.General.Information, message)
                 }
             }
         }
+    }
+
+    /** [key] under the selected namespace, unless it already carries one of its own. */
+    private fun qualified(key: String): String {
+        val namespace = selectedNamespace()
+        // The separator comes from the settings rather than being a hard-coded ':', so a project
+        // that separates namespaces differently is written the way it reads.
+        return if (namespace.isNullOrBlank() || nsSeparator.isEmpty() || key.contains(nsSeparator)) key else "$namespace$nsSeparator$key"
     }
 
     /**
@@ -233,19 +241,7 @@ internal class DialogKeyField(
      */
     fun effectiveKey(): FullKey? {
         if (mode != Mode.CREATE) return fullKey
-        val typedKey = keyText()
-        val selectedNs = selectedNamespace()
-        // Prepend the namespace, unless the key already carries one of its own. The
-        // separator comes from the settings rather than being a hard-coded ':', so a
-        // project that separates namespaces differently is written the way it reads.
-        val alreadyQualified = nsSeparator.isNotEmpty() && typedKey.contains(nsSeparator)
-        val fullKeyText =
-            if (selectedNs != null && nsSeparator.isNotEmpty() && !alreadyQualified) {
-                "$selectedNs$nsSeparator$typedKey"
-            } else {
-                typedKey
-            }
-        return viewModel.parseKey(fullKeyText)
+        return viewModel.parseKey(qualified(keyText()))
     }
 
     /** Why *OK* cannot take the key typed, or null when it can. EDIT mode never refuses its key. */
@@ -273,8 +269,6 @@ internal class DialogKeyField(
 
     companion object {
         private val NAMESPACE_REGEX = Regex("[a-zA-Z0-9-]+")
-
-        private const val PREFIX_GAP = 2
 
         /**
          * A namespace names a translation file, so it is restricted to letters, digits and

@@ -28,14 +28,14 @@ import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiFile
 import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBTextArea
-import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.AlignY
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
+import com.intellij.util.ui.UIUtil
 import org.jetbrains.concurrency.CancellablePromise
 import java.awt.BorderLayout
 import java.awt.event.ActionEvent
@@ -54,21 +54,21 @@ enum class Mode { CREATE, EDIT }
  * Dialog for editing or creating i18n translation values.
  *
  * One row per localization source, titled by its **locale** — the one thing the user is looking
- * for — with the file path demoted to the row's caption. The path used to be the title, so a
- * dialog over four locales showed four paths and not a single language name.
+ * for. The path the files share is written once, at the end of the *Translations* title
+ * ([LocalePaths]); files that follow no common pattern keep theirs under each row.
  *
  * The key is checked while it is typed rather than at OK time: available, already taken (which
- * stays confirmable — correcting a value is what this dialog is for) or malformed. The namespace
- * the combo contributes is shown greyed next to the field, so what will be written is readable
- * without mentally concatenating it.
+ * stays confirmable — correcting a value is what this dialog is for) or malformed. The status names
+ * the whole key, namespace included, so what will be written is readable without mentally
+ * concatenating it.
  *
  * Values are compared against each other for message variables (`{{count}}`, `{name}`, `%s`):
  * they are highlighted where they appear, and a locale that drops one the others carry says so
  * under its own field. See [DialogViewModel]'s companion object for those rules — they are pure
  * and tested there.
  *
- * In CREATE mode a Namespace combo is displayed below the Key field; changing it refreshes the
- * source list to show only matching files.
+ * In CREATE mode a Namespace combo comes first; changing it refreshes the source list to show only
+ * matching files. The key is typed as a group and a name, as in *Extract i18n Key* ([ExtractKeyDialog]).
  *
  * With machine translation on, *Translate Empty Locales* fills the empty locales and each locale's
  * *Translate* link replaces its own value. An *Instruction* field, shown when an engine's prompt reads
@@ -116,7 +116,13 @@ class TranslationDialog(
         refreshSources(viewModel.loadSourcesForNamespace(namespace, caller, tabModule), namespace)
     }
 
+    /** EDIT only: fills the empty locales at once, where they can be read before OK. */
     private var copyButton: JButton? = null
+
+    /** CREATE only: OK writes the reference locale's text to the locales left empty. */
+    internal val copyReferenceBox = JBCheckBox()
+
+    private val labels = LabelColumn()
 
     /** The review state under each locale, its thread, and the marks left on machine proposals. */
     private val reviews = DialogReviews(project, fullKey, sources, viewModel, caller, tabModule)
@@ -127,7 +133,7 @@ class TranslationDialog(
     /** *Translate*, its *Context* and *Instruction* fields, and the proposals it made. */
     private val machine: DialogMachineTranslation = DialogMachineTranslation(
         project, fullKey, tabModule, key.initialNamespace, viewModel,
-        typedKey = { key.field.text },
+        typedKey = { key.typed() },
         textAreas = { textAreas },
         moduleOf = reviews::moduleOf,
         note = { notes.shown },
@@ -137,6 +143,7 @@ class TranslationDialog(
         title =
             if (mode == Mode.CREATE) PluginBundle.message("dialog.translation.title.create")
             else PluginBundle.message("dialog.translation.title.edit")
+        if (mode == Mode.CREATE) setOKButtonText(PluginBundle.message("dialog.translation.ok.create"))
         init()
         window?.minimumSize = JBUI.size(MIN_WIDTH, MIN_HEIGHT)
     }
@@ -146,10 +153,14 @@ class TranslationDialog(
         machine.start(disposable)
 
         val content = panel {
-            // The prefix sits against the field rather than inside it: a text component renders
-            // no greyed prefix of its own, and an icon extension cannot carry a namespace name.
-            // Glued to the left of the field, it reads as one control.
-            row(PluginBundle.message("dialog.translation.key.label")) {
+            if (mode == Mode.CREATE) {
+                row(labels.label(PluginBundle.message("dialog.translation.namespace.label"))) {
+                    val combo = key.namespaceComboBox()
+                    cell(combo).gap(RightGap.SMALL)
+                    cell(key.addNamespaceButton(combo))
+                }
+            }
+            row(labels.label(PluginBundle.message("dialog.translation.key.label"))) {
                 cell(key.control).align(AlignX.FILL)
             }
             // Nothing to say about a key that cannot be edited.
@@ -157,45 +168,39 @@ class TranslationDialog(
                 cell(key.statusLabel).align(AlignX.FILL)
             }.visible(mode == Mode.CREATE)
 
-            if (mode == Mode.CREATE) {
-                row(PluginBundle.message("dialog.translation.namespace.label")) {
-                    cell(key.namespaceComboBox()).gap(RightGap.SMALL)
-                    cell(key.addNamespaceButton())
-                }
+            row {
+                cell(sourcesHost).align(AlignX.FILL)
             }
 
-            row {
-                cell(sourcesHost).align(Align.FILL)
-            }.resizableRow()
-
-            row(PluginBundle.message("dialog.translation.description.label")) {
-                cell(notes.descriptionField).align(AlignX.FILL).resizableColumn()
-                label(PluginBundle.message("dialog.translation.maxLength.label"))
-                cell(notes.maxLengthField)
-            }.rowComment(PluginBundle.message("dialog.translation.description.comment"))
+            if (mode == Mode.CREATE) {
+                row(labels.label("")) {
+                    cell(underFields(copyReferenceBox))
+                    cell(machine.translateButton)
+                }
+            } else {
+                row(labels.label("")) {
+                    copyButton = button(PluginBundle.message("dialog.translation.copy.button")) { copyToEmptyLocales() }
+                        .applyToComponent { toolTipText = PluginBundle.message("dialog.translation.copy.comment") }
+                        .component
+                    cell(machine.translateButton)
+                }
+            }
+            row("") { cell(machine.translateStatus).align(AlignX.FILL) }
 
             if (machine.enabled) {
-                row(PluginBundle.message("dialog.translation.context.label")) {
-                    cell(JBScrollPane(machine.contextField)).align(AlignX.FILL).comment(PluginBundle.message("dialog.translation.context.comment"))
+                row(labels.label(PluginBundle.message("dialog.translation.context.label"))) {
+                    cell(fieldPane(machine.contextField)).align(AlignX.FILL).comment(PluginBundle.message("dialog.translation.context.comment"), COMMENT_LENGTH)
                 }
             }
 
             // Left out rather than hidden: a hidden row still showed its comment, under no field.
             if (machine.instructionField.isVisible) {
-                row(PluginBundle.message("dialog.translation.instruction.label")) {
-                    cell(machine.instructionField).align(AlignX.FILL).comment(PluginBundle.message("dialog.translation.instruction.comment"))
+                row(labels.label(PluginBundle.message("dialog.translation.instruction.label"))) {
+                    cell(machine.instructionField).align(AlignX.FILL).comment(PluginBundle.message("dialog.translation.instruction.comment"), COMMENT_LENGTH)
                 }
             }
 
-            row {
-                copyButton = button(PluginBundle.message("dialog.translation.copy.button")) {
-                    copyToEmptyLocales()
-                }
-                    .comment(PluginBundle.message("dialog.translation.copy.comment"))
-                    .component
-                cell(machine.translateButton)
-            }
-            row("") { cell(machine.translateStatus).align(AlignX.FILL) }
+            notes.fields.addTo(this, labels)
         }
 
         if (mode == Mode.CREATE) {
@@ -209,10 +214,7 @@ class TranslationDialog(
         }
 
         centerPanel = content
-        val scrollPane = JBScrollPane(content)
-        scrollPane.border = JBUI.Borders.empty()
-        scrollPane.preferredSize = JBUI.size(PREFERRED_WIDTH, PREFERRED_HEIGHT)
-        return scrollPane
+        return dialogBody(content)
     }
 
     /**
@@ -226,9 +228,13 @@ class TranslationDialog(
         reviews.badges.clear()
         key.scopeTo(namespace, sourcesMap.keys, otherModules = caller != null || tabModule != null)
 
+        labels.startOver()
         sourcesHost.removeAll()
         sourcesHost.add(buildSourceRows(sourcesMap), BorderLayout.CENTER)
         prefillReferenceLocale()
+        val reference = viewModel.localeToCopyFrom(sourcesMap.keys)
+        copyReferenceBox.text = PluginBundle.message("dialog.key.copy", reference.orEmpty())
+        copyReferenceBox.isVisible = reference != null && sourcesMap.size > 1
         sourcesHost.revalidate()
         sourcesHost.repaint()
 
@@ -237,15 +243,15 @@ class TranslationDialog(
     }
 
     /**
-     * One row per source: the locale as the row's title, the path as its caption, and a hidden
+     * One row per source under the *Translations* title: the locale as the row's title, and a hidden
      * warning row underneath that surfaces only when that locale drops a variable.
      */
     private fun buildSourceRows(sourcesMap: Map<LocalizationSource, String?>): JComponent = panel {
+        val path = LocalePaths.common(sourcesMap.keys.map { it.displayPath to it.localeLabel() })
+        val reference = viewModel.localeToCopyFrom(sourcesMap.keys)
+        if (sourcesMap.isNotEmpty()) row { cell(translationsTitle(path)).align(AlignX.FILL) }
         sourcesMap.forEach { (source, currentValue) ->
-            val textArea = JBTextArea(currentValue ?: "", TEXT_AREA_ROWS, TEXT_AREA_COLUMNS)
-            textArea.accessibleContext.accessibleName = source.localeLabel()
-            textArea.lineWrap = true
-            textArea.wrapStyleWord = true
+            val textArea = valueArea(source.localeLabel(), currentValue.orEmpty())
             textArea.document.addDocumentListener(object : DocumentAdapter() {
                 override fun textChanged(e: DocumentEvent) = refreshVariables()
             })
@@ -253,10 +259,9 @@ class TranslationDialog(
 
             val warning = variables.warningOf(source)
 
-            row(source.localeLabel()) {
-                cell(JBScrollPane(textArea))
-                    .align(AlignX.FILL)
-                    .comment(source.displayPath)
+            row(labels.rebuiltLabel(localeTitle(source.localeLabel(), source.localeLabel() == reference))) {
+                val area = cell(fieldPane(textArea)).align(AlignX.FILL)
+                if (path == null) area.comment(source.displayPath)
                 // Beside the button, which only fills the empty locales: this one replaces a value too.
                 if (machine.enabled) {
                     link(PluginBundle.message("dialog.translation.translate.locale")) { translateLocale(source.localeLabel()) }
@@ -280,6 +285,17 @@ class TranslationDialog(
         }
     }
 
+    /** A new key's values start on one line and grow; the ones edited show a few lines at once, and *Enter* breaks them. */
+    private fun valueArea(locale: String, value: String): JBTextArea =
+        if (mode == Mode.CREATE) growingValueField(value, locale)
+        else JBTextArea(value, TEXT_AREA_ROWS, TEXT_AREA_COLUMNS).apply {
+            accessibleContext.accessibleName = locale
+            font = UIUtil.getLabelFont()
+            border = null
+            lineWrap = true
+            wrapStyleWord = true
+        }
+
     /** [initialValue] in the empty field of the locale *Copy* would copy from: the reference one. */
     private fun prefillReferenceLocale() {
         if (mode != Mode.CREATE || initialValue.isNullOrEmpty()) return
@@ -292,9 +308,9 @@ class TranslationDialog(
         variables.refresh(textAreas)
 
         // Nothing to copy from, or nowhere to copy to: the button would be a no-op.
-        copyButton?.isEnabled =
-            textAreas.values.any { it.text.isNotBlank() } && textAreas.values.any { it.text.isBlank() }
-        machine.translateButton.isEnabled = copyButton?.isEnabled == true
+        val fillable = textAreas.values.any { it.text.isNotBlank() } && textAreas.values.any { it.text.isBlank() }
+        copyButton?.isEnabled = fillable
+        machine.translateButton.isEnabled = fillable
     }
 
     /** *Translate Empty Locales*, as its button does it. */
@@ -353,6 +369,7 @@ class TranslationDialog(
 
     override fun doOKAction() {
         val effectiveKey = key.effectiveKey() ?: return
+        if (mode == Mode.CREATE && copyReferenceBox.isSelected) copyToEmptyLocales()
         // One command for every locale written and for the review marks: one Ctrl+Z undoes the
         // dialog as a whole. No confirmation: a review file is a by-product of the values.
         CommandProcessor.getInstance().executeCommand(project, {
@@ -377,7 +394,7 @@ class TranslationDialog(
 
     override fun doValidate(): ValidationInfo? {
         key.validate()?.let { return it }
-        notes.validate()?.let { return it }
+        notes.fields.validate()?.let { return it }
         val hasAnyValue = textAreas.values.any { it.text.isNotBlank() }
         if (!hasAnyValue) {
             return ValidationInfo(PluginBundle.message("dialog.translation.error.value.required"))
@@ -389,14 +406,14 @@ class TranslationDialog(
         if (mode == Mode.CREATE) key.field else textAreas.values.firstOrNull() ?: key.field
 
     /** The size the user last gave the dialog is kept: with many locales, it was redone on every opening (#687). */
-    override fun getDimensionServiceKey(): String = DIMENSION_KEY
+    override fun getDimensionServiceKey(): String = if (mode == Mode.CREATE) "$DIMENSION_KEY.Create" else DIMENSION_KEY
 
     /** The value shown for [locale], for tests. */
     internal fun valueOf(locale: String): String? = textAreas.entries.firstOrNull { it.key.localeLabel() == locale }?.value?.text
 
     /** Types [text] into the key field, for tests. */
     internal fun setKey(text: String) {
-        key.field.text = text
+        key.type(text)
     }
 
     internal fun setValue(locale: String, value: String) {
@@ -418,8 +435,8 @@ class TranslationDialog(
 
     /** Types a note into its two fields, for tests. */
     internal fun setNote(description: String, maxLength: String = "") {
-        notes.descriptionField.text = description
-        notes.maxLengthField.text = maxLength
+        notes.fields.descriptionField.text = description
+        notes.fields.maxLengthField.text = maxLength
     }
 
     internal val noteShown: KeyNote get() = notes.shown
@@ -489,8 +506,6 @@ class TranslationDialog(
         // Sizes go through JBUI so a HiDPI screen scales them instead of truncating the dialog.
         private const val MIN_WIDTH = 520
         private const val MIN_HEIGHT = 300
-        private const val PREFERRED_WIDTH = 620
-        private const val PREFERRED_HEIGHT = 420
         private const val DIMENSION_KEY = "com.ibrahimdans.i18n.TranslationDialog"
 
         /** Whether [name] can name a namespace: see [DialogKeyField.isValidNamespace]. */

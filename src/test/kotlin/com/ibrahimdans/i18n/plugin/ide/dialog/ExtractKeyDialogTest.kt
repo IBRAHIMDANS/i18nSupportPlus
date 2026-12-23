@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.factory.MessageVariable
 import com.ibrahimdans.i18n.plugin.ide.actions.ExtractAnswer
 import com.ibrahimdans.i18n.plugin.ide.actions.ExtractKeyModel
+import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.openapi.application.ReadAction
@@ -147,7 +148,8 @@ class ExtractKeyDialogTest : PlatformBaseTest() {
 
     @Test
     fun okReturnsTheKeyTheValuesAndTheEmptyLocalesChoice() = withDialog { dialog ->
-        dialog.copyReferenceButton.doClick()
+        dialog.copyReferenceBox.doClick()
+        dialog.note.descriptionField.text = "Title of the tab"
         dialog.confirm()
 
         val answer = dialog.answer as ExtractAnswer.Create
@@ -155,6 +157,13 @@ class ExtractKeyDialogTest : PlatformBaseTest() {
         assertEquals("myAccount.myTrustees.testExtract", answer.key)
         assertEquals(mapOf("en" to "test extract", "fr" to ""), answer.values.mapKeys { it.key.localeLabel() })
         assertTrue(answer.copyReference)
+        assertEquals(KeyNote("Title of the tab"), answer.note)
+    }
+
+    @Test
+    fun okRefusesALengthThatIsNoNumber() = withDialog { dialog ->
+        dialog.note.maxLengthField.text = "short"
+        assertEquals(PluginBundle.message("dialog.translation.maxLength.error"), dialog.validationError())
     }
 
     /** One key holding the text is the obvious intent: OK reuses it, writing nothing. */

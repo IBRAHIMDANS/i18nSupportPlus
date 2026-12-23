@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
@@ -15,23 +16,22 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.psi.PsiElement
 import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.TextFieldWithAutoCompletion
+import com.intellij.ui.TitledSeparator
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBRadioButton
-import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.components.JBTextArea
 import com.intellij.ui.components.JBTextField
-import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.DslComponentProperty
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.Row
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.ui.dsl.gridLayout.UnscaledGaps
 import com.intellij.util.ui.JBUI
-import com.intellij.util.ui.NamedColorUtil
 import com.intellij.util.ui.UIUtil
 import java.awt.BorderLayout
 import java.awt.Font
-import javax.swing.JButton
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.event.DocumentEvent
@@ -39,7 +39,7 @@ import javax.swing.event.DocumentEvent
 /**
  * *Extract i18n key* in one window: reuse a key already holding the text, or pick a namespace,
  * name the key and fill the locales — the reference one starts with the text — while the call
- * the code will receive is previewed underneath.
+ * the code will receive is previewed underneath. Laid out as *Create Translation*, see [LabelColumn].
  *
  * It replaces a chain of up to five prompts: *Text Already Translated*, *Input i18n key*, a bare
  * *Translation Value*, a popup listing every translation file of the project, then *Fill
@@ -64,19 +64,19 @@ internal class ExtractKeyDialog(
     internal val createButton = JBRadioButton(PluginBundle.message("action.intention.extract.key.reuse.create"))
 
     internal val namespaceCombo = ComboBox(model.namespaces.toTypedArray())
-    private val addNamespaceButton = JButton("+")
-    private val prefixLabel = JBLabel()
+    private val addNamespaceButton = squareAddButton(namespaceCombo)
+
     /** The group the key goes under, completed from the groups of the selected namespace. */
-    internal val parentField = TextFieldWithAutoCompletion.create(
-        project, model.parents(model.initialNamespace), true, model.initialParent(model.initialNamespace)
-    )
-    private val separatorLabel = JBLabel(model.keySeparator)
+    internal val parentField = GroupField(project, model.parents(model.initialNamespace), model.initialParent(model.initialNamespace))
     internal val keyField = JBTextField(model.proposedName(model.initialNamespace))
     private val keyStatus = JBLabel()
     private val localesHost = JPanel(BorderLayout())
-    private val fields = LinkedHashMap<LocalizationSource, JBTextField>()
-    private val leaveEmptyButton = JBRadioButton(PluginBundle.message("dialog.extract.empty.leave"), true)
-    internal val copyReferenceButton = JBRadioButton(PluginBundle.message("dialog.extract.empty.copy"))
+    private val fields = LinkedHashMap<LocalizationSource, JBTextArea>()
+
+    /** Unchecked, the locales left empty hold the key with an empty value. */
+    internal val copyReferenceBox = JBCheckBox(PluginBundle.message("dialog.key.copy", model.referenceLocale.orEmpty()))
+    internal val note = KeyNoteFields()
+    private val labels = LabelColumn()
     internal val previewLabel = JBLabel()
 
     /** The variables as currently named; their placeholders are the ones standing in the fields. */
@@ -85,7 +85,7 @@ internal class ExtractKeyDialog(
 
     /** Writes `key_one`, `key_other`… — offered while a `{{count}}` is passed. */
     internal val pluralBox = JBCheckBox(PluginBundle.message("dialog.extract.plural.label"))
-    private val pluralFields = LinkedHashMap<LocalizationSource, LinkedHashMap<String, JBTextField>>()
+    private val pluralFields = LinkedHashMap<LocalizationSource, LinkedHashMap<String, JBTextArea>>()
     private var pluralRow: Row? = null
     private var pluralOffered = model.canPluralise(model.variables)
 
@@ -114,8 +114,6 @@ internal class ExtractKeyDialog(
             override fun documentChanged(event: com.intellij.openapi.editor.event.DocumentEvent) = refresh()
         })
         parentField.setPlaceholder(PluginBundle.message("dialog.extract.parent.placeholder"))
-        addNamespaceButton.toolTipText = PluginBundle.message("toolwindow.action.add.namespace")
-        addNamespaceButton.accessibleContext.accessibleName = addNamespaceButton.toolTipText
         // One label for the two: neither says which half of the key it is.
         parentField.accessibleContext.accessibleName = PluginBundle.message("dialog.extract.parent.name")
         keyField.accessibleContext.accessibleName = PluginBundle.message("dialog.translation.key.label")
@@ -123,84 +121,68 @@ internal class ExtractKeyDialog(
         keyField.document.addDocumentListener(object : DocumentAdapter() {
             override fun textChanged(e: DocumentEvent) = refresh()
         })
-        prefixLabel.foreground = NamedColorUtil.getInactiveTextColor()
         pluralBox.addActionListener { rebuildLocales(); refresh() }
         variableFields.forEachIndexed { index, field ->
             field.document.addDocumentListener(object : DocumentAdapter() {
                 override fun textChanged(e: DocumentEvent) = renameVariable(index, field.text.trim())
             })
         }
-        separatorLabel.foreground = NamedColorUtil.getInactiveTextColor()
         previewLabel.font = Font(Font.MONOSPACED, Font.PLAIN, UIUtil.getLabelFont().size)
-
-        // `account:` [parent] `.` [name]: the key reads as the code will write it. Flat keys have
-        // no levels, hence no parent.
-        val hasLevels = model.keySeparator.isNotEmpty()
-        val nameControl = JPanel(BorderLayout(JBUI.scale(PREFIX_GAP), 0)).apply {
-            if (hasLevels) add(separatorLabel, BorderLayout.WEST)
-            add(keyField, BorderLayout.CENTER)
-        }
-        val keyControl = JPanel(BorderLayout(JBUI.scale(PREFIX_GAP), 0)).apply {
-            add(prefixLabel, BorderLayout.WEST)
-            if (hasLevels) {
-                add(JPanel(java.awt.GridLayout(1, 2, JBUI.scale(PREFIX_GAP), 0)).apply {
-                    add(parentField)
-                    add(nameControl)
-                }, BorderLayout.CENTER)
-            } else {
-                add(keyField, BorderLayout.CENTER)
-            }
-        }
-        val content = panel {
-            row(PluginBundle.message("dialog.extract.text.label")) {
-                label("« ${model.text.ellipsised()} »")
-            }
-            if (offered.isNotEmpty()) {
-                // The UI DSL only takes radio buttons inside a buttonsGroup, which groups them.
-                buttonsGroup(PluginBundle.message("dialog.extract.existing.label")) {
-                    reuseButtons.forEach { button -> row { cell(button) } }
-                    val hidden = model.existingKeys.size - offered.size
-                    if (hidden > 0) row { comment(PluginBundle.message("action.intention.extract.key.reuse.more", hidden)) }
-                    row { cell(createButton) }
-                }
-            }
-            row(PluginBundle.message("dialog.translation.namespace.label")) {
-                cell(namespaceCombo).gap(RightGap.SMALL)
-                cell(addNamespaceButton)
-            }
-            row(PluginBundle.message("dialog.translation.key.label")) {
-                cell(keyControl).align(AlignX.FILL)
-            }
-            row("") { cell(keyStatus).align(AlignX.FILL) }
-            if (variables.isNotEmpty()) {
-                group(PluginBundle.message("dialog.extract.variables.label")) {
-                    model.variables.forEachIndexed { index, variable ->
-                        row(variable.expression) {
-                            cell(variableFields[index]).comment(PluginBundle.message("dialog.extract.variables.comment"))
-                        }
-                    }
-                    pluralRow = row { cell(pluralBox).comment(PluginBundle.message("dialog.extract.plural.comment")) }
-                        .visible(pluralOffered)
-                }
-            }
-            row { cell(localesHost).align(Align.FILL) }.resizableRow()
-            buttonsGroup {
-                row(PluginBundle.message("dialog.extract.empty.label")) {
-                    cell(leaveEmptyButton)
-                    cell(copyReferenceButton)
-                }
-            }
-            separator()
-            row(PluginBundle.message("dialog.extract.code.label")) {
-                cell(previewLabel).align(AlignX.FILL)
-            }
-        }
+        val content = createContent()
         rebuildLocales()
         refresh()
-        return JBScrollPane(content).apply {
-            border = JBUI.Borders.empty()
-            preferredSize = JBUI.size(PREFERRED_WIDTH, PREFERRED_HEIGHT)
+        return dialogBody(content)
+    }
+
+    private fun createContent(): JComponent = panel {
+        row(labels.label(PluginBundle.message("dialog.extract.text.label"))) {
+            label("“${model.text.ellipsised()}”").bold()
         }
+        if (offered.isNotEmpty()) {
+            // The UI DSL only takes radio buttons inside a buttonsGroup, which groups them.
+            buttonsGroup(PluginBundle.message("dialog.extract.existing.label")) {
+                reuseButtons.forEach { button -> row { cell(button) } }
+                val hidden = model.existingKeys.size - offered.size
+                if (hidden > 0) row { comment(PluginBundle.message("action.intention.extract.key.reuse.more", hidden)) }
+                row { cell(createButton) }
+            }
+        }
+        row(labels.label(PluginBundle.message("dialog.translation.namespace.label"))) {
+            cell(namespaceCombo).gap(RightGap.SMALL)
+            cell(addNamespaceButton)
+        }
+        row(labels.label(PluginBundle.message("dialog.translation.key.label"))) {
+            // Flat keys have no levels, hence no group.
+            cell(if (model.keySeparator.isEmpty()) keyField else groupAndName(parentField, model.keySeparator, keyField)).align(AlignX.FILL)
+        }
+        row("") { cell(keyStatus).align(AlignX.FILL) }
+        if (variables.isNotEmpty()) {
+            group(PluginBundle.message("dialog.extract.variables.label"), indent = false) {
+                model.variables.forEachIndexed { index, variable ->
+                    row(labels.label(variable.expression)) {
+                        cell(variableFields[index]).comment(PluginBundle.message("dialog.extract.variables.comment"))
+                    }
+                }
+                pluralRow = row(labels.label("")) { cell(underFields(pluralBox)).comment(PluginBundle.message("dialog.extract.plural.comment"), COMMENT_LENGTH) }
+                    .visible(pluralOffered)
+            }
+        }
+        row { cell(localesHost).align(AlignX.FILL) }
+        if (model.referenceLocale != null) row(labels.label("")) { cell(underFields(copyReferenceBox)) }
+        note.addTo(this, labels)
+        row { cell(TitledSeparator(PluginBundle.message("dialog.extract.code.label"))).align(AlignX.FILL) }
+        row { cell(codeBox()).align(AlignX.FILL) }
+    }
+
+    /** [previewLabel] on the editor's background: what it shows is code. */
+    private fun codeBox(): JComponent = JPanel(BorderLayout()).apply {
+        val scheme = EditorColorsManager.getInstance().globalScheme
+        background = scheme.defaultBackground
+        previewLabel.foreground = scheme.defaultForeground
+        border = JBUI.Borders.empty(8, 10)
+        // Its padding is part of the box, not room to spill over.
+        putClientProperty(DslComponentProperty.VISUAL_PADDINGS, UnscaledGaps.EMPTY)
+        add(previewLabel, BorderLayout.CENTER)
     }
 
     private fun namespace(): String? = namespaceCombo.selectedItem as? String
@@ -225,26 +207,33 @@ internal class ExtractKeyDialog(
         fields.clear()
         pluralFields.clear()
         val plural = pluralBox.isSelected && pluralOffered
+        labels.startOver()
         localesHost.removeAll()
         localesHost.add(panel {
-            model.sources(namespace()).forEach { source ->
+            val sources = model.sources(namespace())
+            val path = LocalePaths.common(sources.map { it.displayPath to it.localeLabel() })
+            if (sources.isNotEmpty()) row { cell(translationsTitle(path)).align(AlignX.FILL) }
+            sources.forEach { source ->
                 val locale = source.localeLabel()
                 val reference = locale == model.referenceLocale || (fields.isEmpty() && pluralFields.isEmpty())
-                val title = if (locale == model.referenceLocale) PluginBundle.message("dialog.extract.locale.reference", locale) else locale
                 if (plural) {
-                    val forms = LinkedHashMap<String, JBTextField>()
+                    val forms = LinkedHashMap<String, JBTextArea>()
                     pluralFields[source] = forms
                     model.pluralForms(locale).forEach { category ->
                         val initial = typedForms[locale]?.get(category) ?: typed[locale] ?: if (reference) currentText() else ""
-                        val field = JBTextField(initial).also { forms[category] = it }
-                        row("$title · $category") { cell(field).align(AlignX.FILL) }
+                        val title = "$locale · $category"
+                        val field = growingValueField(initial, title).also { forms[category] = it }
+                        row(labels.rebuiltLabel(localeTitle(title, locale == model.referenceLocale))) { cell(fieldPane(field)).align(AlignX.FILL) }
                     }
-                    row("") { comment(source.displayPath) }
+                    if (path == null) row("") { comment(source.displayPath) }
                 } else {
                     val initial = typed[locale] ?: typedForms[locale]?.get(PluralCategories.OTHER) ?: if (reference) currentText() else ""
-                    val field = JBTextField(initial)
+                    val field = growingValueField(initial, locale)
                     fields[source] = field
-                    row(title) { cell(field).align(AlignX.FILL).comment(source.displayPath) }
+                    row(labels.rebuiltLabel(localeTitle(locale, locale == model.referenceLocale))) {
+                        val area = cell(fieldPane(field)).align(AlignX.FILL)
+                        if (path == null) area.comment(source.displayPath)
+                    }
                 }
             }
         }, BorderLayout.CENTER)
@@ -253,7 +242,7 @@ internal class ExtractKeyDialog(
     }
 
     /** Every value field, plural forms included. */
-    private fun valueFields(): List<JBTextField> = fields.values + pluralFields.values.flatMap { it.values }
+    private fun valueFields(): List<JBTextArea> = fields.values + pluralFields.values.flatMap { it.values }
 
     /** The text with its placeholders as the variables are currently named. */
     private fun currentText(): String = model.textFor(variables)
@@ -274,7 +263,7 @@ internal class ExtractKeyDialog(
     /** Enables what the choice needs, and says what the key and the code will be. */
     private fun refresh() {
         val reused = reused()
-        (listOf(namespaceCombo, addNamespaceButton, parentField, keyField, leaveEmptyButton, copyReferenceButton) + variableFields)
+        (listOf(namespaceCombo, addNamespaceButton, parentField, keyField, copyReferenceBox, note.descriptionField, note.maxLengthField) + variableFields)
             .forEach { it.isEnabled = reused == null }
         valueFields().forEach { it.isEnabled = reused == null }
         // i18next picks the form on `count`: renamed, the variable no longer selects any.
@@ -284,21 +273,20 @@ internal class ExtractKeyDialog(
             pluralRow?.visible(pluralisable)
             if (pluralBox.isSelected) rebuildLocales()
         }
+        pluralBox.isVisible = pluralisable
         pluralBox.isEnabled = reused == null
-        prefixLabel.text = model.prefix(namespace())
         val check = if (reused == null) model.checkKey(namespace(), keyText()) else KeyCheck.AVAILABLE
         val conflict = if (reused == null) model.conflict(namespace(), keyText())?.let(::message) else null
-        keyStatus.text = if (conflict != null) conflict else when (check) {
-            KeyCheck.EMPTY -> ""
-            KeyCheck.INVALID_SEGMENT -> PluginBundle.message("dialog.translation.key.status.invalid")
-            KeyCheck.TAKEN -> PluginBundle.message("dialog.translation.key.status.taken")
-            KeyCheck.AVAILABLE -> if (reused == null) PluginBundle.message("dialog.translation.key.status.available") else ""
-        }
-        keyStatus.icon = when {
-            keyStatus.text.isEmpty() -> null
-            conflict != null || check == KeyCheck.INVALID_SEGMENT -> AllIcons.General.Error
-            check == KeyCheck.TAKEN -> AllIcons.General.Warning
-            else -> AllIcons.General.InspectionsOK
+        when {
+            reused != null || check == KeyCheck.EMPTY -> keyStatus.showKeyStatus(null, "")
+            conflict != null -> keyStatus.showKeyStatus(AllIcons.General.Error, conflict)
+            check == KeyCheck.INVALID_SEGMENT ->
+                keyStatus.showKeyStatus(AllIcons.General.Error, PluginBundle.message("dialog.translation.key.status.invalid"))
+            check == KeyCheck.TAKEN ->
+                keyStatus.showKeyStatus(AllIcons.General.Warning, PluginBundle.message("dialog.translation.key.status.taken"))
+            else -> model.codeKey(namespace(), keyText()).let { key ->
+                keyStatus.showKeyStatus(AllIcons.General.InspectionsOK, PluginBundle.message("dialog.translation.key.status.available", key), key)
+            }
         }
         previewLabel.text = when {
             reused != null -> model.reusePreview(reused)
@@ -347,7 +335,7 @@ internal class ExtractKeyDialog(
         if (valueFields().none { it.text.isNotBlank() }) {
             return ValidationInfo(PluginBundle.message("dialog.translation.error.value.required"), valueFields().firstOrNull())
         }
-        return null
+        return note.validate()
     }
 
     override fun doOKAction() {
@@ -355,9 +343,10 @@ internal class ExtractKeyDialog(
             namespace(),
             keyText(),
             fields.mapValues { it.value.text },
-            copyReference = copyReferenceButton.isSelected,
+            copyReference = copyReferenceBox.isSelected,
             variables = variables.toList(),
-            plurals = pluralFields.mapValues { (_, forms) -> forms.mapValues { it.value.text } }
+            plurals = pluralFields.mapValues { (_, forms) -> forms.mapValues { it.value.text } },
+            note = note.shown,
         )
         super.doOKAction()
     }
@@ -388,9 +377,6 @@ internal class ExtractKeyDialog(
         /** Existing keys offered as choices; the rest are counted. */
         const val MAX_OFFERED_KEYS = 5
         const val MAX_TEXT_SHOWN = 80
-        const val PREFIX_GAP = 2
         const val VARIABLE_COLUMNS = 16
-        const val PREFERRED_WIDTH = 620
-        const val PREFERRED_HEIGHT = 420
     }
 }

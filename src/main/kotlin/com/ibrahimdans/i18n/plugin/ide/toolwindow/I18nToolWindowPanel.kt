@@ -320,6 +320,7 @@ class I18nToolWindowPanel internal constructor(
         this.actionToolbar = actionToolbar
 
         searchField.textEditor.toolTipText = PluginBundle.message("toolwindow.search.tooltip")
+        searchField.textEditor.emptyText.text = PluginBundle.message("toolwindow.search.placeholder")
 
         val trailing = JPanel(BorderLayout())
         trailing.add(resultCountLabel, BorderLayout.WEST)

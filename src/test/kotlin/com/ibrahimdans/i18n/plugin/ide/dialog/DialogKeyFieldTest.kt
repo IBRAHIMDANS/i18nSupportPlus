@@ -42,7 +42,7 @@ class DialogKeyFieldTest : PlatformBaseTest() {
         Assertions.assertEquals(PluginBundle.message("dialog.translation.key.status.taken"), field.statusLabel.text)
 
         field.field.text = "farewell"
-        Assertions.assertEquals(PluginBundle.message("dialog.translation.key.status.available"), field.statusLabel.text)
+        Assertions.assertEquals(PluginBundle.message("dialog.translation.key.status.available", "common:farewell"), field.statusLabel.accessibleContext.accessibleName)
     }
 
     @Test
@@ -51,6 +51,21 @@ class DialogKeyFieldTest : PlatformBaseTest() {
         field.field.text = "farewell"
         Assertions.assertEquals("common:farewell", field.effectiveKey()?.source)
         Assertions.assertNull(field.validate())
+    }
+
+    @Test
+    fun `a new key is a group and a name`() = myFixture.runWithConfig(config) {
+        val field = createField()
+        field.type("form.actions.save")
+        Assertions.assertEquals("form.actions" to "save", field.groupField?.text to field.field.text)
+        Assertions.assertEquals("common:form.actions.save", field.effectiveKey()?.source)
+
+        field.field.text = ""
+        Assertions.assertEquals(
+            PluginBundle.message("dialog.translation.error.key.empty"), field.validate()?.message, "a group alone names no key"
+        )
+        field.field.text = "common:other.save"
+        Assertions.assertEquals("common:other.save", field.effectiveKey()?.source, "a whole key pasted is the key")
     }
 
     @Test
@@ -68,6 +83,7 @@ class DialogKeyFieldTest : PlatformBaseTest() {
         val field = DialogKeyField(project, fullKey, Mode.EDIT, DialogViewModel(project)) {}
         field.install {}
         Assertions.assertFalse(field.field.isEditable)
+        Assertions.assertNull(field.groupField, "shown whole")
         Assertions.assertSame(fullKey, field.effectiveKey())
         Assertions.assertNull(field.validate())
         Assertions.assertNull(field.initialNamespace)

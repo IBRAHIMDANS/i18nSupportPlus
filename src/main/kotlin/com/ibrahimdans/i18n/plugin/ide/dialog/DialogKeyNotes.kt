@@ -7,14 +7,9 @@ import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.translate.KeyNote
-import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.components.JBTextField
-import javax.swing.event.DocumentEvent
 
 /**
  * The translation dialog's *Description* and *Maximum length*: the key's note ([KeyNotes]), read when
@@ -27,36 +22,15 @@ internal class DialogKeyNotes(
     mode: Mode,
     sources: Map<LocalizationSource, String?>,
     private val reviews: DialogReviews,
-    private val changed: () -> Unit,
+    changed: () -> Unit,
 ) {
 
     /** The note the key had when the dialog opened. */
     private val stored: KeyNote = if (mode == Mode.EDIT) read(sources) else KeyNote()
 
-    val descriptionField = JBTextField(stored.description).apply {
-        name = "dialog.translation.description"
-        emptyText.text = PluginBundle.message("dialog.translation.description.empty")
-    }
+    val fields = KeyNoteFields(stored, changed)
 
-    val maxLengthField = JBTextField(stored.maxLength?.toString().orEmpty(), MAX_LENGTH_COLUMNS).apply {
-        name = "dialog.translation.maxLength"
-        accessibleContext.accessibleName = PluginBundle.message("dialog.translation.maxLength.label")
-    }
-
-    init {
-        val listener = object : DocumentAdapter() {
-            override fun textChanged(e: DocumentEvent) = changed()
-        }
-        descriptionField.document.addDocumentListener(listener)
-        maxLengthField.document.addDocumentListener(listener)
-    }
-
-    /** The note as typed; a length that is no number is none, [validate] says so. */
-    val shown: KeyNote get() = KeyNote(descriptionField.text.trim(), maxLengthField.text.trim().toIntOrNull()?.takeIf { it > 0 })
-
-    fun validate(): ValidationInfo? =
-        if (maxLengthField.text.isBlank() || shown.maxLength != null) null
-        else ValidationInfo(PluginBundle.message("dialog.translation.maxLength.error"), maxLengthField)
+    val shown: KeyNote get() = fields.shown
 
     /**
      * Keeps the note typed for [key], whose files are [sources], in the current command; nothing when it
@@ -64,9 +38,13 @@ internal class DialogKeyNotes(
      */
     fun save(key: FullKey, sources: Collection<LocalizationSource>) {
         if (shown == stored) return
+        write(key, sources, shown)
+    }
+
+    private fun write(key: FullKey, sources: Collection<LocalizationSource>, note: KeyNote) {
         val (root, reviewKey) = placeOf(key, sources) ?: return
         ApplicationManager.getApplication().runWriteAction {
-            KeyNotes.set(root, entryOf(root, reviewKey) ?: reviewKey, shown)
+            KeyNotes.set(root, entryOf(root, reviewKey) ?: reviewKey, note)
         }
     }
 
@@ -87,7 +65,11 @@ internal class DialogKeyNotes(
         return ReviewLocation.rootOf(project, reviews.moduleOf(source))?.let { it to reviews.keyOf(source, key) }
     }
 
-    private companion object {
-        const val MAX_LENGTH_COLUMNS = 4
+    companion object {
+        /** Keeps [note] for [key], a key an extraction just wrote to [sources], in the current command. */
+        fun keep(project: Project, key: FullKey, sources: List<LocalizationSource>, note: KeyNote) {
+            val reviews = DialogReviews(project, key, emptyMap(), DialogViewModel(project), null, null)
+            DialogKeyNotes(project, key, Mode.CREATE, emptyMap(), reviews) {}.write(key, sources, note)
+        }
     }
 }

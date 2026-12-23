@@ -81,7 +81,7 @@ Autocomplete i18n keys as you type, with full namespace support. Suggestions are
 
 ### Key Extraction
 
-Extract hard-coded strings into translation files with the **Extract i18n key** intention (**Alt+Enter**). The dialog proposes a key, shows one field per locale and writes the value into every translation file; variables become interpolations, and one Ctrl+Z undoes the files and the code. *Insert new keys in key order* keeps the files sorted.
+Extract hard-coded strings into translation files with the **Extract i18n key** intention (**Alt+Enter**). The dialog proposes a group and a name for the key, shows one field per locale and writes the value into every translation file; *Note for translators* adds a description and a maximum length ([describing a key](translation.md#describing-a-key)); variables become interpolations, and one Ctrl+Z undoes the files and the code. *Insert new keys in key order* keeps the files sorted.
 
 ![Extracting a JSX text into a key](img/marketplace/extract-i18n-key.gif)
 
