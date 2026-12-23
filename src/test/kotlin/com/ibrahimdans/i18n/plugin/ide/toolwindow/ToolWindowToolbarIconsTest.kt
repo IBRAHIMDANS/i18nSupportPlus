@@ -3,36 +3,47 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.DefaultActionGroup
-import com.intellij.openapi.util.IconLoader
+import com.intellij.ui.icons.CachedImageIcon
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import javax.swing.JPanel
 import javax.xml.parsers.DocumentBuilderFactory
 
-/** A wrong icon path in plugin.xml breaks no build: the button only shows up blank in the IDE. */
+/**
+ * A wrong icon path in plugin.xml breaks no build: the button only shows up blank in the IDE.
+ *
+ * Paths and files are checked, never a rendered icon: with the icon loader inactive, as on the
+ * CI, every icon is a 1x1 placeholder.
+ */
 class ToolWindowToolbarIconsTest : PlatformBaseTest() {
 
     private val names = listOf("add_translation", "add_namespace", "sync_keys", "count_usages", "check_bundle")
 
     @Test
-    fun everyIconHasAReadableLightAndDarkVariant() {
+    fun everyIconHasALightAndADarkVariantOf16Pixels() {
         val xml = DocumentBuilderFactory.newInstance().newDocumentBuilder()
         names.flatMap { listOf("icons/toolbar/$it.svg", "icons/toolbar/${it}_dark.svg") }.forEach { path ->
             val url = javaClass.classLoader.getResource(path)
             Assertions.assertNotNull(url, "missing $path")
-            Assertions.assertEquals("svg", url!!.openStream().use { xml.parse(it) }.documentElement.tagName, path)
-            Assertions.assertEquals(16, IconLoader.findIcon(url)?.iconWidth, path)
+            val svg = url!!.openStream().use { xml.parse(it) }.documentElement
+            Assertions.assertEquals("svg", svg.tagName, path)
+            Assertions.assertEquals("16x16", "${svg.getAttribute("width")}x${svg.getAttribute("height")}", path)
         }
     }
 
     @Test
     fun everyToolbarButtonHasAnIconOfItsOwn() {
         val toolbar = ToolWindowToolbar(project, { null }, {}).create(JPanel())
-        val icons = (toolbar.actionGroup as DefaultActionGroup)
+        val paths = (toolbar.actionGroup as DefaultActionGroup)
             .getChildren(ActionManager.getInstance())
             .mapNotNull { it.templatePresentation.icon }
-        Assertions.assertEquals(7, icons.size)
-        icons.forEach { Assertions.assertEquals(16, it.iconWidth, it.toString()) }
-        Assertions.assertEquals(icons.size, icons.toSet().size, "two buttons share an icon: $icons")
+            // The platform's own icons are stubs in tests, told apart by their text.
+            .map { (it as? CachedImageIcon)?.originalPath?.removePrefix("/") ?: it.toString() }
+        Assertions.assertEquals(7, paths.size)
+        Assertions.assertEquals(paths.size, paths.toSet().size, "two buttons share an icon: $paths")
+        Assertions.assertEquals(
+            names.map { "icons/toolbar/$it.svg" }.toSet(),
+            paths.filter { it.startsWith("icons/toolbar/") }.toSet()
+        )
     }
 }
