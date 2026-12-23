@@ -7,8 +7,9 @@ import org.junit.jupiter.api.Test
 class ValueReplacementTest {
 
     @Test
-    fun `a text is replaced wherever it reads, ignoring case by default`() {
-        assertEquals("Panier vide, panier plein", ValueReplacement("chariot", "panier").replaceIn("Panier vide, Chariot plein"))
+    fun `a text is replaced wherever it reads, ignoring case by default, its first capital kept`() {
+        assertEquals("Panier vide, Panier plein", ValueReplacement("chariot", "panier").replaceIn("Panier vide, Chariot plein"))
+        assertEquals("panier plein", ValueReplacement("Chariot", "panier").replaceIn("Chariot plein"), "the capital was searched for")
         assertNull(ValueReplacement("chariot", "panier", matchCase = true).replaceIn("Chariot plein"))
     }
 
