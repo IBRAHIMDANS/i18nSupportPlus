@@ -1,41 +1,46 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.ide.settings.Configurable
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationRow
+import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
-import com.intellij.json.psi.JsonProperty
+import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.intellij.notification.NotificationAction
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.application.EDT
-import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.command.CommandProcessor
 import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.options.ShowSettingsUtil
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.platform.ide.progress.withBackgroundProgress
+import com.intellij.psi.util.PsiModificationTracker
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.dsl.builder.Align
+import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.table.JBTable
-import kotlinx.coroutines.Dispatchers
+import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import java.awt.BorderLayout
-import java.awt.Dimension
+import javax.swing.JButton
 import javax.swing.JComponent
-import javax.swing.JPanel
-import javax.swing.JScrollPane
 import javax.swing.table.DefaultTableModel
 
 /**
  * Scans the whole project for translation keys with no code usage and deletes
- * the selected ones from every locale file, in a single WriteCommandAction
+ * the selected ones from every locale file, in a single command
  * (one undo step for the entire cleanup).
  *
  * A key is only proposed for deletion when the scan behind the Table View's
@@ -69,42 +74,111 @@ class CleanupUnusedKeysAction : AnAction() {
     }
 
     /**
-     * Counts the usages of every key in the background, shows the preview on the EDT, and deletes
-     * the keys kept checked. Returns the job running it, launched in the project's [PluginCoroutineScope].
+     * Counts the usages of every key in the background, then says how many have none in a
+     * notification, whose action opens the preview ([review]). Never the preview itself: the count
+     * takes tens of seconds, and a dialog opening over whatever the user is typing in by then took
+     * the next key press as its confirmation. Returns the job running it, launched in the project's
+     * [PluginCoroutineScope] and cancelled with the progress.
      */
     internal fun cleanUp(project: Project): Job = PluginCoroutineScope.of(project).launch {
         LOG.info("Clean Up Keys with No Reference: started")
-        val viewModel = TableViewModel()
-        val orphans = withBackgroundProgress(project, PluginBundle.message("action.cleanup.progress.title"), cancellable = false) {
+        val stamp = stampOf(project)
+        val orphans = withBackgroundProgress(project, PluginBundle.message("action.cleanup.progress.title"), cancellable = true) {
             coroutineToIndicator { indicator ->
                 indicator.text = PluginBundle.message("action.cleanup.progress.loading")
-                orphans(project, viewModel) { rows ->
+                orphans(project) { rows ->
                     indicator.text = PluginBundle.message("action.cleanup.progress.counting", rows)
                 }
             }
         }
         LOG.info("Clean Up Keys with No Reference: ${orphans.size} keys with no reference found")
-        // A key orphaned in several modules is one row per module, told apart by its module.
-        val labels = orphans.associateBy { (module, row) -> if (module == null) row.key else "${row.key} — ${module.name}" }
-
-        withContext(Dispatchers.EDT) {
-            if (orphans.isEmpty()) {
-                PluginNotifications.notify(project, PluginBundle.message("action.cleanup.none"), title = PluginBundle.message("action.cleanup.title"))
-                return@withContext
-            }
-            val dialog = CleanupPreviewDialog(project, labels.map { (label, orphan) -> label to orphan.second.values.size })
-            if (!dialog.showAndGet()) return@withContext
-            val selected = dialog.selectedKeys().mapNotNull(labels::get)
-            if (selected.isEmpty()) return@withContext
-            val deletedEntries = selected.groupBy({ it.first }, { it.second.key })
-                .entries.sumOf { (module, keys) -> TranslationKeyDeletion.deleteKeys(project, keys, module) }
-            LOG.info("Clean Up Keys with No Reference: ${selected.size} keys deleted, $deletedEntries locale entries")
-            PluginNotifications.notify(
-                project,
-                PluginBundle.message("action.cleanup.done", selected.size, deletedEntries),
-                title = PluginBundle.message("action.cleanup.title")
-            )
+        if (orphans.isEmpty()) {
+            notifyNone(project)
+        } else {
+            offer(project, orphans, stamp)
         }
+    }
+
+    /** The notification that opens the preview of [orphans], once the user asks for it. */
+    private fun offer(project: Project, orphans: List<Orphan>, stamp: Any) {
+        PluginNotifications.notify(
+            project,
+            PluginBundle.message("action.cleanup.found", orphans.size),
+            title = PluginBundle.message("action.cleanup.title"),
+            group = PluginNotifications.STICKY,
+            actions = arrayOf(
+                NotificationAction.createSimpleExpiring(PluginBundle.message("action.cleanup.review")) { review(project, orphans, stamp) }
+            )
+        )
+    }
+
+    /**
+     * Opens the preview of [orphans], counted at [stamp], and deletes the keys kept checked. The
+     * notification may be clicked long after the count: when the project changed since, the keys are
+     * counted again first, so that one used meanwhile is not offered.
+     */
+    private fun review(project: Project, orphans: List<Orphan>, stamp: Any) {
+        val now = stampOf(project)
+        val current = if (now == stamp) orphans else recounted(project, orphans) ?: return
+        if (current.isEmpty()) {
+            notifyNone(project)
+            return
+        }
+        val dialog = CleanupPreviewDialog(project, candidates(project, current))
+        if (dialog.showAndGet()) {
+            delete(project, dialog.selected().map { it.orphan })
+        } else if (dialog.settingsRequested) {
+            // Offered again rather than reopened: the settings may be a window that does not block.
+            offer(project, current, now)
+            ShowSettingsUtil.getInstance().showSettingsDialog(project, Configurable::class.java)
+        }
+    }
+
+    /** Deletes [selected] in one command around each module's own: a single undo restores them all. */
+    internal fun delete(project: Project, selected: List<Orphan>) {
+        var entries = 0
+        CommandProcessor.getInstance().executeCommand(project, {
+            entries = selected.groupBy({ it.first }, { it.second.key })
+                .entries.sumOf { (module, keys) -> TranslationKeyDeletion.deleteKeys(project, keys, module) }
+        }, PluginBundle.message("action.cleanup.command"), null)
+        LOG.info("Clean Up Keys with No Reference: ${selected.size} keys deleted, $entries locale entries")
+        PluginNotifications.notify(
+            project,
+            PluginBundle.message("action.cleanup.done", selected.size, entries),
+            title = PluginBundle.message("action.cleanup.title")
+        )
+    }
+
+    private fun notifyNone(project: Project) {
+        PluginNotifications.notify(project, PluginBundle.message("action.cleanup.none"), title = PluginBundle.message("action.cleanup.title"))
+    }
+
+    /** What a count depends on: the code, the translations and the settings (the kept keys). */
+    private fun stampOf(project: Project): Any =
+        PsiModificationTracker.getInstance(project).modificationCount to Settings.getInstance(project).config()
+
+    /** [stillOrphans] under a modal progress; null when the user cancels it. */
+    private fun recounted(project: Project, orphans: List<Orphan>): List<Orphan>? = try {
+        ProgressManager.getInstance().runProcessWithProgressSynchronously<List<Orphan>, RuntimeException>(
+            { stillOrphans(project, orphans) }, PluginBundle.message("action.cleanup.progress.title"), true, project
+        )
+    } catch (_: ProcessCanceledException) {
+        null
+    }
+
+    /** One preview row per orphan; a key orphaned in several modules is told apart by its module. */
+    internal fun candidates(project: Project, orphans: List<Orphan>): List<CleanupCandidate> {
+        val config = Settings.getInstance(project).config()
+        return orphans.map { orphan ->
+            val (module, row) = orphan
+            val reference = ReferenceLocale.of(module, config, row.values.keys)
+            CleanupCandidate(
+                orphan,
+                label = if (module == null) row.key else "${row.key} — ${module.name}",
+                reference = reference?.let(row.values::get).orEmpty(),
+                locales = row.values.keys.sortedBy { it != reference }
+            )
+        }.sortedBy { it.label }
     }
 
     // ── Detection (read actions) ──────────────────────────────────────────────
@@ -118,34 +192,56 @@ class CleanupUnusedKeysAction : AnAction() {
         project: Project,
         viewModel: TableViewModel = TableViewModel(),
         counting: (Int) -> Unit = {},
-    ): List<Pair<ModuleConfig?, TranslationRow>> {
+    ): List<Orphan> {
         return ModuleSources.scopes(Settings.getInstance(project).config().modules).flatMap { module ->
             val rows = viewModel.loadRows(project, module)
             counting(rows.size)
-            KeyUsageCounts.count(project, rows, module).filter { it.usageCount == 0 }.map { module to it }
+            unused(project, rows, module)
         }
     }
+
+    /** Those of [orphans] that still exist and that no code uses, their values read again. */
+    internal fun stillOrphans(project: Project, orphans: List<Orphan>): List<Orphan> =
+        orphans.groupBy({ it.first }, { it.second.key }).flatMap { (module, keys) ->
+            val wanted = keys.toSet()
+            unused(project, TableViewModel().loadRows(project, module).filter { it.key in wanted }, module)
+        }
+
+    private fun unused(project: Project, rows: List<TranslationRow>, module: ModuleConfig?): List<Orphan> =
+        KeyUsageCounts.count(project, rows, module).filter { it.usageCount == 0 }.map { module to it }
 
     private companion object {
         val LOG = Logger.getInstance(CleanupUnusedKeysAction::class.java)
     }
 }
 
+/** A key no code uses, with the module it was scanned in (null: the whole project). */
+internal typealias Orphan = Pair<ModuleConfig?, TranslationRow>
+
+/** A row of the preview: the [reference] value tells what the key is, [locales] what the deletion touches. */
+internal class CleanupCandidate(val orphan: Orphan, val label: String, val reference: String, val locales: List<String>)
+
 /**
- * Mandatory preview: one row per orphan key with a checkbox (all checked by
- * default), the key, and the number of locales it exists in. Unchecking a row
- * keeps the key.
+ * Mandatory preview: one row per orphan key, checked by default, with its reference value and the
+ * locales it is deleted from. Unchecking a row keeps the key.
+ *
+ * *Cancel* has the focus and answers Enter: a deletion is never what a stray key press does.
  */
-private class CleanupPreviewDialog(
+internal class CleanupPreviewDialog(
     project: Project,
-    orphans: List<Pair<String, Int>>,
+    private val candidates: List<CleanupCandidate>,
 ) : DialogWrapper(project) {
+
+    /** True when the dialog was closed to open the settings, where a key can be kept for good. */
+    var settingsRequested = false
+        private set
 
     private val model = object : DefaultTableModel(
         arrayOf(
-            PluginBundle.message("action.cleanup.preview.column.delete"),
+            "",
             PluginBundle.message("action.cleanup.preview.column.key"),
-            PluginBundle.message("action.cleanup.preview.column.locales")
+            PluginBundle.message("action.cleanup.preview.column.reference"),
+            PluginBundle.message("action.cleanup.preview.column.deletedFrom")
         ),
         0
     ) {
@@ -153,33 +249,68 @@ private class CleanupPreviewDialog(
             if (columnIndex == 0) java.lang.Boolean::class.java else String::class.java
         override fun isCellEditable(row: Int, column: Int) = column == 0
     }
+    private val selectAll = JBCheckBox()
+    private val consequence = JBLabel()
 
     init {
-        title = PluginBundle.message("action.cleanup.preview.title", orphans.size)
-        setOKButtonText(PluginBundle.message("action.cleanup.preview.ok"))
-        orphans.sortedBy { it.first }.forEach { (key, localeCount) ->
-            model.addRow(arrayOf<Any>(true, key, localeCount.toString()))
-        }
+        title = PluginBundle.message("action.cleanup.title")
+        candidates.forEach { model.addRow(arrayOf<Any>(true, it.label, it.reference, it.locales.joinToString(", "))) }
+        selectAll.addActionListener { check(selectAll.isSelected) }
+        // Before init(), which creates the buttons.
+        okAction.putValue(DEFAULT_ACTION, null)
+        cancelAction.putValue(DEFAULT_ACTION, true)
         init()
+        model.addTableModelListener { refresh() }
+        refresh()
     }
 
-    fun selectedKeys(): List<String> =
-        (0 until model.rowCount)
-            .filter { model.getValueAt(it, 0) == true }
-            .map { model.getValueAt(it, 1) as String }
+    fun selected(): List<CleanupCandidate> = candidates.filterIndexed { row, _ -> model.getValueAt(row, 0) == true }
+
+    /** Checks or unchecks every row. */
+    fun check(checked: Boolean) = candidates.indices.forEach { model.setValueAt(checked, it, 0) }
+
+    private fun refresh() {
+        val selected = selected()
+        selectAll.isSelected = selected.size == candidates.size
+        selectAll.text = PluginBundle.message("action.cleanup.preview.selected", selected.size, candidates.size)
+        consequence.text = PluginBundle.message("action.cleanup.preview.consequence", selected.sumOf { it.locales.size })
+        setOKButtonText(PluginBundle.message("action.cleanup.preview.delete", selected.size))
+        isOKActionEnabled = selected.isNotEmpty()
+    }
+
+    internal val cancelButton: JButton? get() = getButton(cancelAction)
+    internal val deleteButton: JButton? get() = getButton(okAction)
+
+    override fun getPreferredFocusedComponent(): JComponent? = cancelButton
 
     override fun createCenterPanel(): JComponent {
         val table = JBTable(model)
         table.setShowGrid(false)
-        table.columnModel.getColumn(0).maxWidth = 60
-        table.columnModel.getColumn(2).maxWidth = 80
+        table.accessibleContext.accessibleName = title
+        table.columnModel.getColumn(0).maxWidth = JBUI.scale(CHECKBOX_WIDTH)
+        table.columnModel.getColumn(3).preferredWidth = JBUI.scale(LOCALES_WIDTH)
 
-        val panel = JPanel(BorderLayout(0, 6))
-        panel.add(JScrollPane(table).apply { preferredSize = Dimension(640, 320) }, BorderLayout.CENTER)
-        panel.add(
-            JBLabel(PluginBundle.message("action.cleanup.preview.note")),
-            BorderLayout.SOUTH
-        )
-        return panel
+        return panel {
+            row { cell(selectAll) }
+            row {
+                comment(PluginBundle.message("action.cleanup.preview.keep"), NOTE_WIDTH) {
+                    settingsRequested = true
+                    doCancelAction()
+                }
+            }
+            row {
+                cell(JBScrollPane(table).apply { preferredSize = JBUI.size(WIDTH, HEIGHT) }).align(Align.FILL)
+            }.resizableRow()
+            row { cell(consequence) }
+        }
+    }
+
+    private companion object {
+        const val WIDTH = 720
+        const val HEIGHT = 300
+        const val CHECKBOX_WIDTH = 36
+        const val LOCALES_WIDTH = 90
+        /** In characters: the note wraps instead of setting the width of the dialog. */
+        const val NOTE_WIDTH = 100
     }
 }

@@ -12,7 +12,7 @@ The actions that work on many keys at once, from **Tools > i18n Support Plus** o
 |--------|-------|--------------|
 | Sync Keys… | **Tools > i18n Support Plus**, tool window toolbar | Create in every locale the keys it lacks, with a batch dialog to fill the values |
 | Count Key Usages | tool window toolbar | Count the code usages of every key and fill the table's *Usage* column |
-| Clean Up Keys with No Reference… | **Tools > i18n Support Plus** | Find the keys no code refers to and delete the selected ones from every locale. A key used outside the code (API, config, database) cannot be detected: keep it in *Keys used outside the code* |
+| Clean Up Keys with No Reference… | **Tools > i18n Support Plus** | Find the keys no code refers to, in the background; a notification then opens the preview, where the selected ones are deleted from every locale. A key used outside the code (API, config, database) cannot be detected: keep it in *Keys used outside the code* |
 | Clean Up Reviews of Removed Values… | **Tools > i18n Support Plus** | Delete, once confirmed, the reviews whose key no longer has a value in its locale |
 | Export Translations to CSV… | **Tools > i18n Support Plus** | CSV, one row per key and one column per locale (or the missing keys only), or XLIFF 1.2 for a CAT tool, one file per target locale |
 | Import Translations from CSV… | **Tools > i18n Support Plus** | Write values back from a CSV or XLIFF file, with a preview of what changes before anything is written |
