@@ -14,6 +14,7 @@ import com.ibrahimdans.i18n.plugin.utils.whenNotEmpty
 import com.intellij.openapi.components.service
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.*
+import com.intellij.psi.impl.source.resolve.reference.ReferenceProvidersRegistry
 import com.intellij.util.ProcessingContext
 
 /**
@@ -68,6 +69,16 @@ class I18nReference(element: PsiElement, textRange: TextRange, val references: L
     override fun multiResolve(incompleteCode: Boolean): Array<ResolveResult> =
         findProperties().map(::PsiElementResolveResult).toTypedArray()
 }
+
+/**
+ * The references the contributors give [this] now. [PsiElement.getReferences] may answer from a cache a
+ * JavaScript literal keeps until its own file changes: a translation file edited since then leaves it with
+ * targets that are gone, or with none, and an action looking for the calls of a key would miss this one.
+ */
+internal fun PsiElement.freshReferences(): List<PsiReference> = ReferenceProvidersRegistry.getReferencesFromProviders(this).toList()
+
+/** The key [this] names, resolved in the translations as they are now, or null. */
+internal fun PsiElement.keyReference(): I18nReference? = freshReferences().filterIsInstance<I18nReference>().firstOrNull()
 
 /**
  * Provides navigation from i18n key to it's value in translation

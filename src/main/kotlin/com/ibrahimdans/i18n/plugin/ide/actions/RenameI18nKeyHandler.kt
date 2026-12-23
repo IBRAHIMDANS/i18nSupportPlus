@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIdRenam
 import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PlainObjectTextTree
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
+import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
@@ -417,7 +418,7 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         repeat(MAX_HOPS) {
             val declaration = target?.navigationElement ?: return null
             SyntaxTraverser.psiTraverser(declaration)
-                .mapNotNull { element -> element.references.filterIsInstance<I18nReference>().firstOrNull() }
+                .mapNotNull { element -> element.keyReference() }
                 .distinctBy { it.element }
                 .let { found -> if (found.isNotEmpty()) return found.singleOrNull() }
             // An import specifier is a reference of its own, to the declaration it imports.
@@ -437,8 +438,8 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         val element = psiFile.findElementAt(offset) ?: return null
         // The reference is on the parent literal element
         val literal = element.parent ?: element
-        return literal.references.filterIsInstance<I18nReference>().firstOrNull()
-            ?: element.references.filterIsInstance<I18nReference>().firstOrNull()
+        return literal.keyReference()
+            ?: element.keyReference()
             // A key whose token asks no reference contributor (Twig): the language gives its reference.
             ?: Extensions.LANG.extensionList.firstNotNullOfOrNull { lang ->
                 lang.resolveLiteral(element)?.let { lang.references(it).filterIsInstance<I18nReference>().firstOrNull() }

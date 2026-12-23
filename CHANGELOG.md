@@ -29,6 +29,8 @@
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
 - [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.
 - [Move] **Moving a plural keeps all its forms**; only the last one was left in the new namespace.
+- [Rename] **Renaming a key follows every call**: the calls under a `keyPrefix` were left with the old name, as could be those of a key whose translation file had just changed.
+- [Delete] **Deleting a key always shows where it is still used**, also right after its translation file changed.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
 - [Usages] **Usage counts no longer slow the editor down when the IDE starts indexing while they are read**: they go on in the background once it is done.

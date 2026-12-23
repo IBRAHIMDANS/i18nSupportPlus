@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n
 import com.ibrahimdans.i18n.plugin.factory.FoldingProvider
 import com.ibrahimdans.i18n.plugin.factory.TranslationExtractor
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyRenameSites
+import com.ibrahimdans.i18n.plugin.ide.references.code.freshReferences
 import com.ibrahimdans.i18n.plugin.parser.CodeNode
 import com.ibrahimdans.i18n.plugin.parser.RawKey
 import com.ibrahimdans.i18n.plugin.utils.PsiCodeNode
@@ -67,7 +68,7 @@ interface Lang : CodeLang {
      * The references [literal] holds: its own, unless the language's keys are tokens the reference
      * contributors never reach — a Twig string, whose token asks none — and the language gives them.
      */
-    fun references(literal: PsiElement): List<PsiReference> = literal.references.toList()
+    fun references(literal: PsiElement): List<PsiReference> = literal.freshReferences()
 
     /**
      * Whether [element] bounds a function: the markup above it does not show what the function
