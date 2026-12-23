@@ -88,16 +88,16 @@ class DeleteI18nKeyAction : AnAction() {
         /**
          * Asks the user, then deletes [plan]: the one flow of the action and of the translation
          * dialog's *Delete* button. A key still used is deleted only once the user has seen where.
-         * Returns whether anything was deleted.
+         * Returns whether anything was deleted; [onDeleted] runs on the EDT once it is.
          */
-        fun confirmAndDelete(project: Project, plan: Plan, title: String): Boolean {
+        fun confirmAndDelete(project: Project, plan: Plan, title: String, onDeleted: () -> Unit = {}): Boolean {
             if (plan.keys.isEmpty()) {
                 Messages.showInfoMessage(project, PluginBundle.message("action.delete.key.notFound", plan.shownKey), title)
                 return false
             }
             if (!confirmed(project, plan, title)) return false
             val config = Settings.getInstance(project).config()
-            OrphanKeyDeleter(project, plan.module).delete(plan.keys.map { KeysSynchronizer().buildFullKey(it, config) })
+            OrphanKeyDeleter(project, plan.module).delete(plan.keys.map { KeysSynchronizer().buildFullKey(it, config) }, onDeleted)
             return true
         }
 
@@ -199,7 +199,7 @@ class DeleteI18nKeyAction : AnAction() {
         }
 
         /** The key holding [translation], spelled as the table spells it (`common:menu.home`). */
-        private fun spelledKey(translation: PsiElement, config: Config): String? {
+        fun spelledKey(translation: PsiElement, config: Config): String? {
             val file = translation.containingFile ?: return null
             val path = TranslationFileKeys.pathOf(translation).takeIf { it.isNotEmpty() } ?: return null
             return spelledPath(file, path, config)

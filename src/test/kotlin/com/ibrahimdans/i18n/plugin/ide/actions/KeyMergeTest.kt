@@ -1,0 +1,107 @@
+package com.ibrahimdans.i18n.plugin.ide.actions
+
+import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.inspection.DuplicateTranslationValueInspection
+import com.ibrahimdans.i18n.plugin.ide.runWithConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.fileEditor.FileEditorManager
+import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiFile
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Test
+
+/** Two keys of the same text merged: the calls follow, the key goes; refused as soon as a text or a call would be lost. */
+class KeyMergeTest : PlatformBaseTest() {
+
+    private val config = Config(defaultNs = "translation")
+
+    private fun compact(file: PsiFile): String = textOf(file).filterNot { it.isWhitespace() }
+
+    private fun textOf(file: PsiFile): String = PsiDocumentManager.getInstance(project).getDocument(file)!!.text
+
+    private fun locales(en: String, fr: String): Pair<PsiFile, PsiFile> =
+        addFileToProject("locales/en/common.json", en) to addFileToProject("locales/fr/common.json", fr)
+
+    @Test
+    fun `every call names the kept key, and the other leaves every locale, in one undo`() = myFixture.runWithConfig(config) {
+        val (en, fr) = locales(
+            """{"form": {"save": "Save"}, "button": {"save": "Save", "ok": "OK"}}""",
+            """{"form": {"save": "Enregistrer"}, "button": {"save": "Enregistrer", "ok": "OK"}}""",
+        )
+        val app = addFileToProject("src/App.tsx", "const a = t('common:button.save'); const b = t('common:button.ok');")
+        val hook = addFileToProject(
+            "src/Hook.tsx",
+            "import { useTranslation } from 'react-i18next';\nexport const C = () => { const { t } = useTranslation('common'); return t(\"button.save\"); };"
+        )
+        val before = textOf(en)
+        myFixture.openFileInEditor(en.virtualFile)
+
+        val plan = KeyMerge.plan(project, null, "common:button.save", "common:form.save")
+        Assertions.assertNull(plan.refusal)
+        Assertions.assertEquals(2, plan.edits.size)
+        KeyMerge.apply(project, plan)
+
+        Assertions.assertEquals("const a = t('common:form.save'); const b = t('common:button.ok');", textOf(app))
+        Assertions.assertTrue("t(\"form.save\")" in textOf(hook), textOf(hook))
+        Assertions.assertEquals("""{"form":{"save":"Save"},"button":{"ok":"OK"}}""", compact(en))
+        Assertions.assertEquals("""{"form":{"save":"Enregistrer"},"button":{"ok":"OK"}}""", compact(fr))
+
+        UndoManager.getInstance(project).undo(FileEditorManager.getInstance(project).selectedEditor!!)
+
+        Assertions.assertEquals(before, textOf(en))
+        Assertions.assertTrue("common:button.save" in textOf(app), textOf(app))
+    }
+
+    @Test
+    fun `keys differing in one locale, or read as a plural, are not merged`() = myFixture.runWithConfig(config) {
+        locales(
+            """{"a": "Open", "b": "Open", "item_one": "Item", "item_other": "Item", "friend": "Friend", "pal": "Friend", "friend_male": "Boy"}""",
+            """{"a": "Ouvrir", "b": "Ouvert", "item_one": "Élément", "item_other": "Élément", "friend": "Ami", "pal": "Ami", "friend_male": "Garçon"}""",
+        )
+
+        Assertions.assertNotNull(KeyMerge.plan(project, null, "common:b", "common:a").refusal)
+        Assertions.assertNotNull(KeyMerge.plan(project, null, "common:item_one", "common:item_other").refusal)
+        Assertions.assertNotNull(KeyMerge.plan(project, null, "common:friend", "common:pal").refusal, "`friend_male` would stay behind")
+    }
+
+    @Test
+    fun `a call that cannot be rewritten refuses the merge and is named`() = myFixture.runWithConfig(config) {
+        locales("""{"form": {"save": "Save"}, "button": {"save": "Save"}}""", """{"form": {"save": "OK"}, "button": {"save": "OK"}}""")
+        addFileToProject(
+            "src/Prefix.tsx",
+            "import { useTranslation } from 'react-i18next';\nexport const C = () => { const { t } = useTranslation('common', { keyPrefix: 'button' }); return t('save'); };"
+        )
+
+        val refusal = KeyMerge.plan(project, null, "common:button.save", "common:form.save").refusal
+
+        Assertions.assertTrue(refusal != null && "Prefix.tsx:2" in refusal, "$refusal")
+    }
+
+    @Test
+    fun `a key a runtime key may reach is not merged`() = myFixture.runWithConfig(config) {
+        locales("""{"form": {"save": "Save"}, "button": {"save": "Save"}}""", """{"form": {"save": "OK"}, "button": {"save": "OK"}}""")
+        addFileToProject("src/App.tsx", "const a = t(`common:button.\${kind}`);")
+
+        val refusal = KeyMerge.plan(project, null, "common:button.save", "common:form.save").refusal
+
+        Assertions.assertTrue(refusal != null && "runtime" in refusal, "$refusal")
+    }
+
+    @Test
+    fun `the merge is offered on a duplicate only when every locale agrees`() = myFixture.runWithConfig(config) {
+        val (en, _) = locales(
+            """{"a": "Open", "b": "Open", "c": "Open"}""",
+            """{"a": "Ouvrir", "b": "Ouvrir", "c": "Ouvert"}""",
+        )
+        myFixture.enableInspections(DuplicateTranslationValueInspection())
+        myFixture.configureFromExistingVirtualFile(en.virtualFile)
+        fun offeredOn(key: String): List<String> {
+            myFixture.editor.caretModel.moveToOffset(myFixture.editor.document.text.indexOf("\"$key\"") + 1)
+            return myFixture.filterAvailableIntentions("Merge into").map { it.text }
+        }
+
+        Assertions.assertEquals(listOf("Merge into 'common:b'…"), offeredOn("a"))
+        Assertions.assertEquals(emptyList<String>(), offeredOn("c"))
+    }
+}

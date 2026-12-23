@@ -62,6 +62,24 @@ class RetranslateStaleActionTest : PlatformBaseTest() {
         Review(ReviewState.APPROVED, ReviewHash.of(value), "Alice", "2026-10-01T10:00:00Z", source = source?.let { ReviewSource.of("en", it) })
 
     @Test
+    fun `chosen keys are translated whatever they hold, those without a source left out, their own value never proposed again`() {
+        val translations = mapOf(
+            "common:save" to mapOf("en" to "Save", "fr" to "Enregistrer"),
+            "common:store" to mapOf("en" to "Save", "fr" to "Enregistrer"),
+            "common:title" to mapOf("en" to "Title"),
+            "common:orphan" to mapOf("fr" to "Seul"),
+        )
+
+        val items = MachineFill.chosenItemsOf(translations, listOf("common:title", "common:save", "common:orphan"), "en", "fr", "_")
+
+        Assertions.assertEquals(
+            listOf(MachineFill.Item("common:save", "Save", current = "Enregistrer"), MachineFill.Item("common:title", "Title")), items
+        )
+        val proposals = MachineFill.translate(items, engine, "en", "fr", EmptyProgressIndicator(), translations)!!
+        Assertions.assertEquals(listOf("[fr] Save", "[fr] Title"), proposals.map { (it.result as Translation.Done).text }, "`store` says what is being replaced")
+    }
+
+    @Test
     fun `git history alone proposes the values whose source changed after them, edited ones excepted`() {
         val translations = mapOf(
             "common:save" to mapOf("en" to "Save all", "fr" to "Enregistrer"),

@@ -6,7 +6,7 @@ The checks the IDE runs on translations and code, and how to run them in CI, wit
 
 ## Inspections
 
-The thirty-one inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
+The thirty-two inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
 
 | Inspection | Reports |
 |------------|---------|
@@ -27,15 +27,16 @@ The thirty-one inspections, under *Settings | Editor | Inspections | i18n Suppor
 | Markup consistency across locales | A translation whose tags differ from the reference's, which breaks react-i18next's `<Trans>`; tags may be reordered |
 | ICU message format validation | Unbalanced braces, a `plural` block without `one`/`other`, … |
 | Value copied from the reference locale | A value of more than one word identical to the reference's, counted as translated but never taken up; *Mark as intended* keeps it |
-| Translation much longer than the reference | A value likely to overflow what the reference was sized for; ratio and minimal length are options (off) |
-| Translation not following the glossary | A value that drops a term the [glossary](translation.md) keeps as written (`Acme`), or translates a term its reference holds otherwise than the glossary says for the locale (`cart = fr: panier`); whole words, ignoring case, inflected forms not recognised (off) |
+| Translation much longer than the reference | A value likely to overflow what the reference was sized for; ratio and minimal length are options (off); quick fix: translate it again |
+| Translation longer than the key's maximum length | A value longer than the *Maximum length* set for its key in *Edit Translation* ([describing a key](translation.md#describing-a-key)), in any locale; variables are not counted, an ICU plural or select is not checked; quick fix: translate it again |
+| Translation not following the glossary | A value that drops a term the [glossary](translation.md) keeps as written (`Acme`), or translates a term its reference holds otherwise than the glossary says for the locale (`cart = fr: panier`); whole words, ignoring case, inflected forms not recognised (off); quick fix: translate it again |
 | Final punctuation and whitespace across locales | A final `.`, `:` or `?`, or surrounding whitespace, present in one locale and not in the reference (off) |
 | Empty translation value | A key whose value is blank in a translation file (off) |
-| Duplicate translation value | Two keys of a file holding the same value (off) |
+| Duplicate translation value | Two keys of a file holding the same value (off); quick fix, when the two keys say the same thing in every locale: merge them, the calls rewritten to the key kept. Refused when a call cannot be rewritten (key prefix, key built at runtime) |
 | Translation key defined in two files of one locale | A key another file of the same locale and namespace holds too (`src/a/locales/en.json` and `src/b/locales/en.json`, or `en.json` beside `en.yaml`): only one of the two values is used; the warning names the other file. Files of two modules are never compared |
 | Key both a value and a parent | A key holding a text while another key lies under it (`"user"` and `"user.name"` in one file), or a text in a locale where the reference locale's file has an object; keys split on the key separator |
-| Stale translation: reviewed on a source that changed since | Where a module keeps reviews, a value still the one reviewed while the key's reference text changed since (weak warning) |
-| Stale translation: the source changed in git since | A value whose reference text changed in a later commit than the translation's last change, read from the git history (JSON, YAML, ARB and `.properties`; PO, PHP and XLIFF in the table only; 500 commits, moved files followed, compared per key so sorting changes nothing); no configuration, silent where a module keeps reviews, on a renamed key or a shallow clone (weak warning) |
+| Stale translation: reviewed on a source that changed since | Where a module keeps reviews, a value still the one reviewed while the key's reference text changed since (weak warning); quick fix: translate it again |
+| Stale translation: the source changed in git since | A value whose reference text changed in a later commit than the translation's last change, read from the git history (JSON, YAML, ARB and `.properties`; PO, PHP and XLIFF in the table only; 500 commits, moved files followed, compared per key so sorting changes nothing); no configuration, silent where a module keeps reviews, on a renamed key or a shallow clone (weak warning); quick fix: translate it again |
 | Key naming convention | A key not following the project's convention — camelCase, snake_case, kebab-case or a pattern of your own — segment by segment, plural suffixes aside; quick fix: rename it in every locale and call site (off) |
 
 ## Continuous Integration

@@ -30,8 +30,8 @@ import com.intellij.psi.PsiElementVisitor
  *
  * Silent where the module keeps no reviews (no `.i18n-reviews/` folder), in the reference file
  * itself, and on a review that recorded no source. Reads the reviews through [ReviewStore], whose
- * reads are cached: nothing is run nor written. No quick fix: the key dialog re-translates or
- * approves the value.
+ * reads are cached: nothing is run nor written. The quick fix translates
+ * the value again ([RetranslateValueFix]); the key dialog approves it as it is.
  */
 class StaleTranslationInspection : LocalInspectionTool() {
 
@@ -70,7 +70,7 @@ class StaleTranslationInspection : LocalInspectionTool() {
                 val review = reviews[ReviewKey.fromSpelling(ReviewKey(namespace, path).spelling(defaults), defaults.first())] ?: return
                 val current = ReviewSources.sourceTextOf(path, config.pluralSeparator, referenceText = references::get)?.let { ReviewSource.of(referenceLocale, it) }
                 if (shown(review, value, current) != ShownReview.SOURCE_CHANGED) return
-                holder.registerProblem(literal, PluginBundle.message("inspection.stale.message", referenceLocale))
+                holder.registerProblem(literal, PluginBundle.message("inspection.stale.message", referenceLocale), *RetranslateValueFix.of(literal))
             }
         }
     }

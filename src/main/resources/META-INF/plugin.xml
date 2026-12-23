@@ -155,6 +155,13 @@
             implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.ValueLengthInspection"/>
         <localInspection
             groupName="i18n Support Plus"
+            key="inspection.maxLength.display.name"
+            shortName="I18nKeyMaxLength"
+            enabledByDefault="true"
+            level="WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.KeyMaxLengthInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
             key="inspection.glossary.display.name"
             shortName="I18nGlossaryTerm"
             enabledByDefault="false"
@@ -281,6 +288,8 @@
                     class="com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction"/>
             <action id="com.ibrahimdans.i18n.RetranslateStale"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.RetranslateStaleAction"/>
+            <action id="com.ibrahimdans.i18n.ReplaceInValues"
+                    class="com.ibrahimdans.i18n.plugin.ide.actions.ReplaceInValuesAction"/>
             <separator/>
             <action id="com.ibrahimdans.i18n.ExportTranslations"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.ExportTranslationsAction"/>

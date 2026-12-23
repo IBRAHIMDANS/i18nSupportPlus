@@ -9,6 +9,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.vfs.ReadonlyStatusHandler
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiDocumentManager
 
 /**
@@ -26,9 +27,11 @@ object KeyEdits {
      *
      * The files are made writable first — a file a VCS such as Perforce keeps read-only is checked
      * out, or the rename is dropped when the user refuses — rather than failing halfway through.
+     *
+     * [more] runs last in the same command, on [moreFiles], made writable with the others.
      */
-    fun apply(project: Project, edits: List<Edit>, command: String, reviews: List<ReviewMove>) {
-        val files = edits.mapNotNull { FileDocumentManager.getInstance().getFile(it.document) }.distinct()
+    fun apply(project: Project, edits: List<Edit>, command: String, reviews: List<ReviewMove>, moreFiles: List<VirtualFile> = emptyList(), more: () -> Unit = {}) {
+        val files = edits.mapNotNull { FileDocumentManager.getInstance().getFile(it.document) }.plus(moreFiles).distinct()
         if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(files).hasReadonlyFiles()) return
         WriteCommandAction.writeCommandAction(project)
             .withName(command)
@@ -43,6 +46,7 @@ object KeyEdits {
                     PsiDocumentManager.getInstance(project).commitDocument(document)
                 }
                 ReviewMigration.move(project, reviews)
+                more()
             }
     }
 }

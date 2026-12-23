@@ -19,7 +19,9 @@ class TableContextMenuTest : PlatformBaseTest() {
         override val locales = listOf("en", "fr")
         override val shownLocales = listOf("en", "fr")
         override val hiddenLocales = emptySet<String>()
-        override val rows = emptyList<TranslationRow>()
+        override val rows = listOf(
+            TranslationRow("a", mapOf("en" to "A")), TranslationRow("b", mapOf("en" to "B", "fr" to "Bf"))
+        )
         override val reviews = TableReviews.OFF
         override val reviewRoot: VirtualFile? = null
         var refreshed = 0
@@ -84,5 +86,28 @@ class TableContextMenuTest : PlatformBaseTest() {
         Assertions.assertTrue(host.table.isEditing)
         Assertions.assertEquals(2, host.table.editingColumn)
         Assertions.assertEquals(0, host.refreshed, "no dialog, nothing to reload")
+    }
+
+    @Test
+    fun `only the selected cells are translated, the missing ones when no locale is selected`() {
+        val host = host()
+        host.table.setRowSelectionInterval(0, 1)
+        host.table.setColumnSelectionInterval(1, 2)
+        Assertions.assertEquals(mapOf("fr" to listOf("a", "b")), menu(host).selectedToTranslate("en"), "the reference is never a target")
+
+        host.table.setColumnSelectionInterval(0, 0)
+        Assertions.assertEquals(mapOf("fr" to listOf("a")), menu(host).selectedToTranslate("en"))
+
+        host.table.setRowSelectionInterval(1, 1)
+        Assertions.assertTrue(menu(host).selectedToTranslate("en").isEmpty(), "b lacks nothing")
+        Assertions.assertNull(menu(host).translateSelectionMenuItem(), "machine translation is off")
+    }
+
+    @Test
+    fun `a key is renamed or moved alone, several are only copied`() {
+        val menu = menu(host())
+
+        Assertions.assertEquals(listOf(true, true, true), menu.keyMenuItems(listOf("a")).map { it.isEnabled })
+        Assertions.assertEquals(listOf(true, false, false), menu.keyMenuItems(listOf("a", "b")).map { it.isEnabled })
     }
 }

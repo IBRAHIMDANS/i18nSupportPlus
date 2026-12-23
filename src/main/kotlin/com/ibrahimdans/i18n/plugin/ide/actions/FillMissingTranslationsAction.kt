@@ -184,10 +184,36 @@ internal object MachineFill {
         }
     }
 
+    /**
+     * The values of [wanted] (`locale -> keys`) in [module], translated again from [source] whatever they
+     * hold — or filled when they hold nothing —, previewed next to the value they replace, then written in
+     * one command: the rows selected in the table, or the value an inspection reports.
+     */
+    fun translateKeys(
+        project: Project, module: ModuleConfig?, source: String, wanted: Map<String, Collection<String>>, provider: TranslationProvider, onWritten: () -> Unit = {},
+    ): Job {
+        val separator = Settings.getInstance(project).config().pluralSeparator
+        return preview(project, module, source, wanted.keys.toList(), provider, Pass.CHOSEN, onWritten) { translations, target ->
+            chosenItemsOf(translations, wanted.getValue(target), source, target, separator)
+        }
+    }
+
+    /**
+     * An item for each of [keys] the [source] locale has a text for, its own or, for a plural form it lacks,
+     * its `other`'s ([ReviewSources]): to review then, as *Fill* has it.
+     */
+    fun chosenItemsOf(translations: Map<String, Map<String, String>>, keys: Collection<String>, source: String, target: String, pluralSeparator: String): List<Item> =
+        keys.distinct().sorted().mapNotNull { key ->
+            val text = ReviewSources.sourceTextOf(key, pluralSeparator) { translations[it]?.get(source) }?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val current = translations[key]?.get(target)?.takeIf { it.isNotBlank() }
+            itemOf(key, text, target, current, needsReview = translations[key]?.get(source).isNullOrEmpty())
+        }
+
     /** What tells a fill from a retranslation apart: the bundle keys of its title, its empty case and its undo. */
     private enum class Pass(val title: String, val nothing: String, val command: String) {
         FILL("action.fill.title", "action.fill.nothing", "action.fill.command"),
         RETRANSLATE("action.retranslate.title", "action.retranslate.nothing", "action.retranslate.command"),
+        CHOSEN("action.translate.keys.title", "action.translate.keys.nothing", "action.translate.keys.command"),
     }
 
     /**
@@ -488,11 +514,11 @@ internal object MachineFill {
 
     private fun selectionOf(items: List<Item>, known: Map<String, Map<String, String>>, source: String, target: String): Selection {
         // Every item of the pass is left out of the examples: a stale value being retranslated
-        // must not be shown as the way the project says it.
+        // must not be shown as the way the project says it. Nor is the value being replaced proposed again.
         val examples = known - items.map { it.key }.toSet()
         val memory = TranslationMemory.of(examples, source, target)
         val remembered = items.filter { it.skipped == null && !it.needsReview }
-            .mapNotNull { item -> memory.lookup(item.source)?.let { item to it } }
+            .mapNotNull { item -> memory.lookup(item.source)?.takeIf { it.value != item.current }?.let { item to it } }
             .toMap()
         return Selection(examples, remembered, items.filter { it.skipped == null && it !in remembered })
     }

@@ -58,6 +58,7 @@ class GitStaleTranslationInspection : LocalInspectionTool() {
                 holder.registerProblem(
                     literal,
                     PluginBundle.message("inspection.stale.git.message", referenceLocale, state.commit.orEmpty().take(8), state.oldSource.orEmpty(), state.newSource.orEmpty()),
+                    *RetranslateValueFix.of(literal),
                 )
             }
         }

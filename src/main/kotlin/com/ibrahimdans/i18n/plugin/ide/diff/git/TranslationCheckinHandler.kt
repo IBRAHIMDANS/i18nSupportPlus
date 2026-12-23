@@ -121,21 +121,18 @@ internal class LaggingTranslationsProblem(val found: TranslationChanges) : Commi
         TranslationChangesDialog(project, found).show()
     }
 
-    /** The modal commit dialog: *Review* keeps the commit dialog open behind the changes. */
-    override fun showModalSolution(project: Project, commitInfo: CommitInfo): CheckinHandler.ReturnResult {
-        val answer = Messages.showYesNoCancelDialog(
-            project, text, PluginBundle.message("diff.commit.check.title"),
-            PluginBundle.message("diff.commit.check.review"),
-            PluginBundle.message("diff.commit.check.anyway"),
-            Messages.getCancelButton(), Messages.getWarningIcon(),
-        )
-        return when (answer) {
-            Messages.YES -> {
-                showDetails(project)
-                CheckinHandler.ReturnResult.CANCEL
-            }
-            Messages.NO -> CheckinHandler.ReturnResult.COMMIT
-            else -> CheckinHandler.ReturnResult.CANCEL
-        }
-    }
+    override fun showModalSolution(project: Project, commitInfo: CommitInfo): CheckinHandler.ReturnResult =
+        askReview(project, PluginBundle.message("diff.commit.check.title"))
+}
+
+/** The modal commit dialog's question on this problem: *Review* keeps the commit dialog open behind the details. */
+internal fun CommitProblemWithDetails.askReview(project: Project, title: String): CheckinHandler.ReturnResult {
+    val answer = Messages.showYesNoCancelDialog(
+        project, text, title,
+        PluginBundle.message("diff.commit.check.review"),
+        PluginBundle.message("diff.commit.check.anyway"),
+        Messages.getCancelButton(), Messages.getWarningIcon(),
+    )
+    if (answer == Messages.YES) showDetails(project)
+    return if (answer == Messages.NO) CheckinHandler.ReturnResult.COMMIT else CheckinHandler.ReturnResult.CANCEL
 }

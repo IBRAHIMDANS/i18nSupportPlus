@@ -109,6 +109,9 @@ class CleanupUnusedKeysAction : AnAction() {
         )
     }
 
+    /** Opens the preview of [orphans], just counted, and deletes the keys kept checked. */
+    internal fun review(project: Project, orphans: List<Orphan>) = review(project, orphans, stampOf(project))
+
     /**
      * Opens the preview of [orphans], counted at [stamp], and deletes the keys kept checked. The
      * notification may be clicked long after the count: when the project changed since, the keys are
@@ -204,7 +207,8 @@ class CleanupUnusedKeysAction : AnAction() {
             unused(project, TableViewModel().loadRows(project, module).filter { it.key in wanted }, module)
         }
 
-    private fun unused(project: Project, rows: List<TranslationRow>, module: ModuleConfig?): List<Orphan> =
+    /** The keys of [rows], in [module], no code uses. */
+    internal fun unused(project: Project, rows: List<TranslationRow>, module: ModuleConfig?): List<Orphan> =
         KeyUsageCounts.count(project, rows, module).filter { it.usageCount == 0 }.map { module to it }
 
     private companion object {

@@ -8,20 +8,25 @@ import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
-import com.ibrahimdans.i18n.plugin.ide.settings.ModuleTemplateResolver
+import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
-import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.tree.ContextKey
+import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.deletePropertyAndSeparator
 import com.ibrahimdans.i18n.plugin.utils.of
+import com.ibrahimdans.i18n.plugin.utils.ownerOf
+import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -29,21 +34,17 @@ import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.command.WriteCommandAction
-import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.TextRange
-import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.PsiFileFactory
-import com.intellij.psi.PsiManager
 import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
@@ -59,7 +60,7 @@ import javax.swing.JPanel
  *  1. Resolves the key's value leaves in every locale file of the source namespace
  *  2. Shows a combo to pick the target namespace (e.g. "profile")
  *  3. Copies each value to the target namespace's file of the same locale, creating it if missing
- *     (see [targetSourceFor] for where that file is)
+ *     (see [MoveTargets.targetSourceFor] for where that file is)
  *  4. Deletes the entry from the source files
  *  5. Rewrites all code references with an explicit target namespace in front of the key
  *
@@ -98,7 +99,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     private data class Rewrite(val document: Document, val range: TextRange, val text: String)
 
     /**
-     * Where a moved value goes, decided under a read action before the write ([targetSourceFor]):
+     * Where a moved value goes, decided under a read action before the write ([MoveTargets.targetSourceFor]):
      * the write action only creates the file when missing and writes into it.
      */
     internal sealed interface MoveTarget {
@@ -143,7 +144,14 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             )
             return
         }
+        move(project, resolved)
+    }
 
+    /**
+     * Moves [resolved] once the user chose where to, from the caret or from a row of the table; [onMoved] runs
+     * on the EDT after it.
+     */
+    internal fun move(project: Project, resolved: ResolvedKey, onMoved: () -> Unit = {}) {
         val config = Settings.getInstance(project).config()
         val keyPath = spellPath(resolved.compositeKey, config)
 
@@ -176,7 +184,10 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             okText = PluginBundle.message("action.move.ok")
         ) ?: return
 
-        if (hasCollision(project, targetNs, resolved.compositeKey, resolved.sourceCodeElement, config)) {
+        val targetKeys = ReadAction.compute<List<List<Literal>>, RuntimeException> {
+            sourceLeaves.map { ownKeyOf(it, resolved.compositeKey, config) }.distinctBy { key -> key.map { it.text } }
+        }
+        if (targetKeys.any { hasCollision(project, targetNs, it, resolved.sourceCodeElement, config) }) {
             val choice = Messages.showYesNoDialog(
                 project,
                 PluginBundle.message("action.move.overwrite", keyPath, targetNs),
@@ -186,9 +197,13 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             if (choice != Messages.YES) return
         }
 
-        val (codeUsages, targets) = ReadAction.compute<Pair<List<PsiElement>, Map<PsiElement, MoveTarget>>, RuntimeException> {
-            collectCodeUsages(sourceLeaves, resolved.sourceCodeElement) to planTargets(project, sourceLeaves, targetNs)
-        }
+        // The usages are read from the index of the whole code: off the EDT.
+        val title = PluginBundle.message("action.move.title")
+        val (codeUsages, left) = ProgressManager.getInstance().runProcessWithProgressSynchronously<Pair<List<PsiElement>, List<String>>, RuntimeException>(
+            { usagesOf(project, sourceLeaves, resolved, targetNs) }, title, true, project
+        )
+        if (left.isNotEmpty() && !confirmsLeft(project, keyPath, left, title)) return
+        val targets = ReadAction.compute<Map<PsiElement, MoveTarget>, RuntimeException> { planTargets(project, sourceLeaves, targetNs) }
 
         // Global and without confirmation: the review file it may rewrite has no editor.
         WriteCommandAction.writeCommandAction(project)
@@ -196,6 +211,18 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> { execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
+        onMoved()
+    }
+
+    /** Whether to move the key although the calls at [left] cannot be given its new namespace. */
+    private fun confirmsLeft(project: Project, keyPath: String, left: List<String>, title: String): Boolean {
+        val more = left.size - CALLS_SHOWN
+        val shown = left.take(CALLS_SHOWN).joinToString("\n") { "  $it" }
+        val list = if (more > 0) shown + "\n  " + PluginBundle.message("action.delete.key.used.more", more) else shown
+        return Messages.showYesNoDialog(
+            project, PluginBundle.message("action.move.left", keyPath, left.size, list), title,
+            PluginBundle.message("action.move.anyway"), Messages.getCancelButton(), Messages.getWarningIcon(),
+        ) == Messages.YES
     }
 
     // --- Core (testable; must be called inside a write action) ---
@@ -225,7 +252,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
 
         // 1. Copy into the target namespace, one file per source locale (created if missing).
         sourceLeaves.forEach { leaf ->
-            targets[leaf]?.let { insertIntoTarget(project, leaf, it, compositeKey, targetNs, config) }
+            targets[leaf]?.let { insertIntoTarget(project, leaf, it, ownKeyOf(leaf, compositeKey, config), targetNs, config) }
         }
 
         // 2. Remove the source entries, separating comma included: a bare delete()
@@ -247,14 +274,14 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     // --- Read-phase collection ---
 
     /**
-     * Where each of [sourceLeaves] goes in [targetNs] — see [targetSourceFor]. Read-only: reads the
+     * Where each of [sourceLeaves] goes in [targetNs] — see [MoveTargets.targetSourceFor]. Read-only: reads the
      * source index and creates nothing, so it runs under a read action before the write.
      */
     internal fun planTargets(project: Project, sourceLeaves: List<PsiElement>, targetNs: String): Map<PsiElement, MoveTarget> {
         val config = Settings.getInstance(project).config()
         return sourceLeaves.mapNotNull { leaf ->
             val sourceFile = leaf.containingFile ?: return@mapNotNull null
-            targetSourceFor(project, sourceFile, targetNs, config)?.let { leaf to it }
+            MoveTargets.targetSourceFor(project, sourceFile, targetNs, config)?.let { leaf to it }
         }.toMap()
     }
 
@@ -286,6 +313,42 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         if (leavesByNamespace.isEmpty()) return null
 
         return ResolvedKey(ref.element, compositeKey, leavesByNamespace)
+    }
+
+    /**
+     * The key of a row of the table, [key] as it spells it in [module], as [resolveKey] gives the one at the
+     * caret; null when no file holds it. A plural form takes its group along, as the calls name it. Needs a read
+     * action.
+     */
+    internal fun resolveKey(project: Project, key: String, module: ModuleConfig?): ResolvedKey? {
+        val config = Settings.getInstance(project).config()
+        val sources = ModuleSources.sourcesOf(project, module)
+        val group = PluralKey.stripSuffix(key, config.pluralSeparator)
+        val keys = if (group == key) listOf(key)
+            else TranslationDataLoader.loadAllTranslations(project, module).keys.filter { it != group && PluralKey.stripSuffix(it, config.pluralSeparator) == group }
+        val leaves = keys.flatMap { TranslationKeyDeletion.leafProperties(sources, it, config) }.mapNotNull { TranslationPsi.entryOf(it)?.literal }
+        val source = leaves.firstOrNull()?.containingFile?.let(TranslationFileScope::sourceOf) ?: return null
+        val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
+        return ResolvedKey(leaves.first(), KeySpelling.segmentsOf(group, config).map { Literal(it) }, mapOf(namespace to leaves))
+    }
+
+    /**
+     * The code using the key of [sourceLeaves], and where the calls are that cannot be given [targetNs] — under a
+     * hook's key prefix, built at runtime. From a background thread, outside any read action.
+     */
+    internal fun usagesOf(project: Project, sourceLeaves: List<PsiElement>, resolved: ResolvedKey, targetNs: String): Pair<List<PsiElement>, List<String>> {
+        val config = Settings.getInstance(project).config()
+        val (key, module) = ReadAction.compute<Pair<String?, ModuleConfig?>, RuntimeException> {
+            sourceLeaves.firstOrNull()?.let { DeleteI18nKeyAction.spelledKey(it, config) to ModuleSources.ownerOf(project, it.containingFile?.virtualFile) } ?: (null to null)
+        }
+        val index = CodeUsageIndexService.getInstance(project)
+        val calls = if (key == null) emptyList() else index.usages(listOf(key), module).getValue(key).all.distinct()
+        return ReadAction.compute<Pair<List<PsiElement>, List<String>>, RuntimeException> {
+            val found = calls.map { it to index.elementsOf(listOf(it)).firstOrNull() }
+            val left = found.filter { (_, element) -> element == null || rewriteOf(element, resolved.compositeKey, targetNs, config) == null }
+            val all = (collectCodeUsages(sourceLeaves, resolved.sourceCodeElement) + found.mapNotNull { it.second }).distinct()
+            all to left.map { (usage, element) -> KeyCallSites.locationOf(element, usage) }.sorted()
+        }
     }
 
     /**
@@ -388,8 +451,20 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     }
 
     /**
+     * The key [leaf] is written at in the target: [compositeKey], or its own name when that is a plural group or a
+     * context's base — `item_one` for `item` —, each form being moved under its own.
+     */
+    private fun ownKeyOf(leaf: PsiElement, compositeKey: List<Literal>, config: Config): List<Literal> {
+        val name = TranslationPsi.propertyOf(leaf)?.let(TranslationPsi::nameOf) ?: return compositeKey
+        val base = compositeKey.lastOrNull()?.text ?: return compositeKey
+        val form = PluralKey.stripSuffix(name, config.pluralSeparator)
+        val isForm = name != base && (form == base || ContextKey.split(form)?.first == base)
+        return if (isForm) compositeKey.dropLast(1) + Literal(name) else compositeKey
+    }
+
+    /**
      * Inserts [leaf]'s value into [moveTarget], the target namespace's source of the same locale —
-     * see [targetSourceFor] — creating the file when it does not exist yet (so no locale is silently dropped).
+     * see [MoveTargets.targetSourceFor] — creating the file when it does not exist yet (so no locale is silently dropped).
      */
     private fun insertIntoTarget(
         project: Project,
@@ -400,7 +475,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         config: Config,
     ) {
         val value = readPsiValue(leaf) ?: return
-        val target = sourceOf(project, moveTarget) ?: return
+        val target = MoveTargets.sourceOf(project, moveTarget) ?: return
 
         val ref = resolveCompositeKey(compositeKey, target) ?: return
         val rootOrLeaf = ref.element?.value() ?: return
@@ -412,104 +487,6 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         }
     }
 
-    /**
-     * The source the moved value goes to: [targetNs] in the locale of [sourceFile], which is
-     *  1. the file the module's path template designates for that locale and namespace
-     *     (`locales/{ns}/{lang}.json` puts `profile` in `locales/profile/fr.json`), created when missing;
-     *  2. else a source of that namespace and locale the project already has — beside the source file
-     *     first, for a format naming its files its own way (`errors_fr.properties`), else wherever it lives;
-     *  3. else `<targetNs>.<ext>` beside the source file, created when missing.
-     *
-     * The sibling file used to be the only answer: in a folder-per-namespace module the key landed in
-     * `locales/common/profile.json`, a file no template designates and nothing reads.
-     *
-     * Read-only: a file to create is only named here, [sourceOf] creates it in the write action.
-     */
-    private fun targetSourceFor(project: Project, sourceFile: PsiFile, targetNs: String, config: Config): MoveTarget? {
-        val virtualFile = sourceFile.virtualFile ?: return null
-        val extension = virtualFile.extension ?: return null
-        val source = TranslationFileScope.sourceOf(sourceFile)
-        val localization = source?.localization ?: localizationOf(extension) ?: return null
-
-        if (source != null) {
-            templateTargetOf(project, virtualFile, source, targetNs, config, localization)?.let { return it }
-            val locale = TranslationDataLoader.extractLocale(source)
-            val existing = project.service<LocalizationSourceService>().findSources(listOf(targetNs), sourceFile)
-                .filter { TranslationDataLoader.isOfLocale(it, locale) }
-            (existing.firstOrNull { fileOf(it)?.parent == virtualFile.parent } ?: existing.firstOrNull())
-                ?.let { return MoveTarget.Existing(it) }
-        }
-
-        val directory = virtualFile.parent ?: return null
-        return MoveTarget.File(directory, "", "$targetNs.$extension", localization)
-    }
-
-    /** The source [target] names, its file — and folder — created when missing. Inside the write action. */
-    private fun sourceOf(project: Project, target: MoveTarget): LocalizationSource? = when (target) {
-        is MoveTarget.Existing -> target.source
-        is MoveTarget.File -> {
-            val directory = if (target.folder.isEmpty()) target.anchor
-                else runCatching { VfsUtil.createDirectoryIfMissing(target.anchor, target.folder) }.getOrNull()
-            directory?.let { PsiManager.getInstance(project).findDirectory(it) }
-                ?.let { sourceIn(project, it, target.name, target.localization) }
-        }
-    }
-
-    /**
-     * The file the module template matching [virtualFile] designates for [targetNs] in the locale
-     * of [source], or null when no template designates one — no module template matches the file,
-     * or the template names no namespace (`{lang}.json`: one file per locale, nothing to move to).
-     *
-     * Anchored on the source file rather than on the project directory: the file matched the
-     * template, so its path ends with the template resolved for its own locale and namespace, and
-     * what precedes that is where the target resolves too — in a test fixture as in a project.
-     */
-    private fun templateTargetOf(
-        project: Project,
-        virtualFile: VirtualFile,
-        source: LocalizationSource,
-        targetNs: String,
-        config: Config,
-        localization: Localization<PsiElement>,
-    ): MoveTarget.File? {
-        val locale = source.locale ?: return null
-        val ownNamespace = source.namespace ?: return null
-        val path = ModuleSources.FilePath.of(virtualFile, project.basePath ?: "")
-        val module = ModuleSources.active(config.modules).firstOrNull { ModuleSources.match(listOf(it), path) != null } ?: return null
-        val template = ModuleTemplateResolver.combine(module)
-        val extension = virtualFile.extension ?: return null
-
-        fun resolved(namespace: String): String {
-            val resolved = ModuleTemplateResolver.resolve(template, locale, namespace).trim('/')
-            // A template naming no extension (`{lang}/{ns}`) designates a file of the source's format.
-            return if (resolved.substringAfterLast('/').contains('.')) resolved else "$resolved.$extension"
-        }
-
-        val own = resolved(ownNamespace)
-        if (!virtualFile.path.endsWith("/$own")) return null
-        var anchor: VirtualFile = virtualFile
-        repeat(own.count { it == '/' } + 1) { anchor = anchor.parent ?: return null }
-
-        val target = resolved(targetNs)
-        return MoveTarget.File(anchor, target.substringBeforeLast('/', ""), target.substringAfterLast('/'), localization)
-    }
-
-    /** The source read from [name] in [directory], the file created empty when missing. */
-    private fun sourceIn(project: Project, directory: PsiDirectory, name: String, localization: Localization<PsiElement>): LocalizationSource? {
-        val file: PsiFile = directory.findFile(name) ?: run {
-            val created = PsiFileFactory.getInstance(project)
-                .createFileFromText(name, localization.contentGenerator().getLanguage(), emptyRootContent(name.substringAfterLast('.')))
-            directory.add(created) as PsiFile
-        }
-        val tree = localization.elementsTree(file) ?: return null
-        return LocalizationSource(tree, name, directory.name, file.virtualFile?.path ?: name, localization)
-    }
-
-    private fun fileOf(source: LocalizationSource): VirtualFile? =
-        (source.tree?.value() ?: source.host)?.containingFile?.virtualFile
-
-    private fun localizationOf(extension: String): Localization<PsiElement>? =
-        Extensions.LOCALIZATION.extensionList.find { loc -> loc.types().any { it.extensions().contains(extension) } }
 
     private fun toPropertyElement(element: PsiElement): PsiElement? = TranslationPsi.propertyOf(element)
 
@@ -523,8 +500,6 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             DialogViewModel(project).loadTranslations(fullKeyOf(targetNs, compositeKey, config), caller).any { (_, v) -> v != null }
         }
 
-    private fun emptyRootContent(ext: String): String =
-        if (ext == "json" || ext == "json5") "{}" else ""
 
     private fun showNamespaceCombo(project: Project, label: String, namespaces: List<String>, okText: String? = null): String? {
         val combo = ComboBox(namespaces.toTypedArray())
@@ -544,6 +519,11 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             override fun createCenterPanel(): JComponent = panel
         }
         return if (dialog.showAndGet()) combo.selectedItem as? String else null
+    }
+
+    private companion object {
+        /** How many of the calls left as they are the confirmation names. */
+        const val CALLS_SHOWN = 5
     }
 
     private fun String.isQuoted(): Boolean =

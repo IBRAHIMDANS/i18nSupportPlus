@@ -69,7 +69,8 @@ class ValueLengthInspection : LocalInspectionTool() {
         if (ratio <= maxRatioPercent) return
         holder.registerProblem(
             literal,
-            PluginBundle.message("inspection.length.message", ratio, measuredLength(value), measuredLength(reference))
+            PluginBundle.message("inspection.length.message", ratio, measuredLength(value), measuredLength(reference)),
+            *RetranslateValueFix.of(literal),
         )
     }
 
