@@ -105,7 +105,7 @@ object EditorScreenshots {
                 }
                 // The fix opens Create Translation on the key, which it checks before saying it is free.
                 val dialog = driver.ui.dialog(title = "Create Translation").also { it.waitFound(1.minutes) }
-                dialog.waitOneText("Key is available", timeout = 1.minutes)
+                dialog.x { byAccessibleName("common:actions.archive is available") }.waitFound(1.minutes)
                 dialog.boundsOnScreen
             },
             Screenshot(

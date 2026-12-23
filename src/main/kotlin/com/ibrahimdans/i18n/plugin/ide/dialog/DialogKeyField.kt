@@ -75,7 +75,7 @@ internal class DialogKeyField(
     val field = JBTextField(initialState?.second?.let { if (groupField == null) it else it.substringAfterLast(keySeparator) } ?: fullKey.source).apply {
         accessibleContext.accessibleName = PluginBundle.message("dialog.translation.key.label")
     }
-    val statusLabel = JBLabel()
+    val statusLabel: JBLabel = keyStatusLabel()
 
     /** What the *Key* row holds: the group and the name, or the one field. */
     val control: JComponent = groupField?.let { groupAndName(it, keySeparator, field) } ?: field

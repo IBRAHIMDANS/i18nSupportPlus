@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.ide.dialog.Mode
+import com.ibrahimdans.i18n.plugin.ide.dialog.SECONDARY_TEXT
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -376,7 +377,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
 
     private fun caption(text: String): JBLabel = JBLabel(text).apply {
         font = JBFont.small()
-        foreground = JBUI.CurrentTheme.ContextHelp.FOREGROUND
+        foreground = SECONDARY_TEXT
     }
 
     // ── Node model ────────────────────────────────────────────────────────────
@@ -479,7 +480,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
             if (selected) SimpleTextAttributes.REGULAR_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, color)
 
         /** Texts next to the key, not the key: readable, where the color of a disabled text is not. */
-        private fun secondary() = SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, JBUI.CurrentTheme.ContextHelp.FOREGROUND)
+        private fun secondary() = SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, SECONDARY_TEXT)
     }
 
     private fun oneLine(value: String): String =

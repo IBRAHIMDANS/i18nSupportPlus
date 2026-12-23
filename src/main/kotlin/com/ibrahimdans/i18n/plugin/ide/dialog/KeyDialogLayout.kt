@@ -6,6 +6,7 @@ import com.intellij.icons.AllIcons
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.DocumentAdapter
+import com.intellij.ui.JBColor
 import com.intellij.ui.TitledSeparator
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
@@ -42,8 +43,12 @@ import javax.swing.text.DefaultEditorKit
  * files' path written once, fields that grow with their text.
  */
 
-/** What completes a text without being it — a path, *reference*: readable, where the color of a disabled text is not. */
-internal val SECONDARY_TEXT: Color get() = JBUI.CurrentTheme.ContextHelp.FOREGROUND
+/**
+ * What completes a text without being it: a path, *reference*, the value after a key. Drawn from the
+ * theme's own text, and lighter than its greys for hints, too faint in the dark for a text to be read.
+ */
+internal val SECONDARY_TEXT: Color =
+    JBColor.lazy { ColorUtil.mix(UIUtil.getPanelBackground(), UIUtil.getLabelForeground(), SECONDARY_TEXT_STRENGTH) }
 
 /**
  * The labels at the start of a dialog's rows, all as wide as the widest: the locale rows are a panel
@@ -79,9 +84,31 @@ internal fun dialogBody(content: JComponent): JBScrollPane = object : JBScrollPa
         Dimension(JBUI.scale(BODY_WIDTH), content.preferredSize.height.coerceAtMost(JBUI.scale(MAX_BODY_HEIGHT)))
 }.apply { border = JBUI.Borders.empty() }
 
-/** As wide as the window: [content] scrolls down only, never sideways. */
-private class FittingPanel(content: JComponent) : JPanel(BorderLayout()), Scrollable {
+/**
+ * As wide as the window: [content] scrolls down only, never sideways. When it gets higher — a longer
+ * text, a warning — the window gets as much higher, up to the limit of [dialogBody]; a window the
+ * user made smaller stays that much smaller, and none shrinks under the pointer.
+ */
+private class FittingPanel(private val content: JComponent) : JPanel(BorderLayout()), Scrollable {
+
+    private var contentHeight = 0
+
     init { add(content, BorderLayout.CENTER) }
+
+    override fun doLayout() {
+        super.doLayout()
+        val height = content.preferredSize.height
+        val growth = height - contentHeight
+        val opened = contentHeight > 0
+        contentHeight = height
+        if (opened && growth > 0) SwingUtilities.invokeLater { growWindow(growth) }
+    }
+
+    private fun growWindow(by: Int) {
+        val window = SwingUtilities.getWindowAncestor(this) ?: return
+        val height = (window.height + by).coerceAtMost(window.preferredSize.height)
+        if (height > window.height) window.setSize(window.width, height)
+    }
 
     override fun getPreferredScrollableViewportSize(): Dimension = preferredSize
     override fun getScrollableUnitIncrement(visible: Rectangle?, orientation: Int, direction: Int): Int = JBUI.scale(SCROLL_STEP)
@@ -129,6 +156,12 @@ internal fun squareAddButton(combo: JComponent): JButton = object : JButton(AllI
     // Same wording as the tool window's own Add Namespace action: one feature reached from two places.
     toolTipText = PluginBundle.message("toolwindow.action.add.namespace")
     accessibleContext.accessibleName = toolTipText
+}
+
+/** The line under a key for [showKeyStatus], its room kept while there is nothing to say: the rows below stay in place. */
+internal fun keyStatusLabel(): JBLabel = object : JBLabel() {
+    override fun getPreferredSize(): Dimension =
+        super.getPreferredSize().let { Dimension(it.width, maxOf(it.height, JBUI.scale(STATUS_HEIGHT))) }
 }
 
 /** Shows [text] with [icon]; [key], quoted by the text, is set in the font of the code. */
@@ -179,9 +212,6 @@ private fun JBTextArea.fitLines() {
     rows = lines
     // The scroll pane is a validation root: the row around it has to be told.
     (SwingUtilities.getAncestorOfClass(JBScrollPane::class.java, this)?.parent as? JComponent)?.revalidate()
-    // Up to the limit of [dialogBody], the window follows; it never shrinks under the pointer.
-    val window = SwingUtilities.getWindowAncestor(this) ?: return
-    if (window.preferredSize.height > window.height) window.setSize(window.width, window.preferredSize.height)
 }
 
 /** Where the files of a key are, said once for all of them. */
@@ -211,6 +241,8 @@ internal object LocalePaths {
 private const val CONFIRM = "i18n.dialog.confirm"
 /** Characters on a line of a comment, which fits next to the labels. */
 internal const val COMMENT_LENGTH = 60
+private const val SECONDARY_TEXT_STRENGTH = 0.65
+private const val STATUS_HEIGHT = 18
 private const val SCROLL_STEP = 16
 private const val TITLE_GAP = 8
 private const val BODY_WIDTH = 620
