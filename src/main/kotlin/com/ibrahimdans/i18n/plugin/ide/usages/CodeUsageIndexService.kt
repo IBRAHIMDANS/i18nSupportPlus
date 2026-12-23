@@ -205,7 +205,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         synchronized(buildLock) {
             val running = build
             if (running == null) build = Build(wanted).also { it.job = buildIn(it) }
-            else if (running.state != wanted) running.job.cancel()
+            else if (running.state != wanted) running.job.cancel(null)
         }
         return false
     }

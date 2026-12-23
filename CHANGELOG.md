@@ -9,8 +9,14 @@
 - [Previews] **You choose what is written, and the button says how much**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* show aligned columns with a check box per line, and buttons such as *Add 2 Empty Keys* or *Extract 7 Texts*, disabled when nothing is checked. *Sync Keys* now shows each key's reference value.
 - [Tool window] **The Table uses the whole width**: the translation columns share the room left, and still scroll when there are many locales. *No reference* is no longer cut. The Menu key opens the menu of the selected cell.
 
+- [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured. JSON and YAML files.
+- [Translate] **Say what a key is for**: *Edit Translation* has a description and a maximum length, sent to the translation engines and to AI agents. They are kept in `.i18n-context.json`, committed with your project, and follow the key when it is renamed, moved or deleted.
+- [Git] **Translation changes copied for a pull request**: *Copy as Markdown* in *Translation Changes* gives a summary per locale and the old and new values.
+- [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`, whose words run from right to left.
+
 ### Fixes
 
+- [Translate] **A new key goes where the reference locale has it**, not at the end of the file, when missing keys are filled, synchronized or written by an AI agent. JSON and YAML files.
 - [Clean Up] **Cleaning up keys can no longer delete them by accident**: once the keys are counted, a notification offers to review them, where a preview used to open over your work with *Delete* ready to answer the next key press. The preview now shows each key's reference value and the locales it is deleted from, *Cancel* is the default button, and the count can be cancelled.
 - [Tool window] **An incomplete namespace has the same colour in Tree and Stats**, orange, and both write the locales as your project does (`fr`, not `FR`). In the tree, the Menu key opens the menu of the selected key.
 - [Tool window] **A locale folder added, deleted or renamed shows up at once** in the tool window and in the preview locale list, where it waited for the next edit of a translation file.

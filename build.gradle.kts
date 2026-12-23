@@ -321,6 +321,12 @@ intellijPlatform {
             ),
         )
         ides {
+            // -PverifyIde=2025.2 checks that IntelliJ IDEA alone: the pull request job, where the whole list takes too long.
+            val only = providers.gradleProperty("verifyIde").orNull
+            if (only != null) {
+                create(IntelliJPlatformType.IntellijIdeaUltimate, only)
+                return@ides
+            }
             // recommended() only lists releases of the target platform's own type (IU, from productInfo) within
             // pluginSinceBuild..pluginUntilBuild: it never adds another product.
             recommended()

@@ -8,12 +8,14 @@ import com.intellij.codeInsight.codeVision.CodeVisionEntry
 import com.intellij.codeInsight.codeVision.CodeVisionRelativeOrdering
 import com.intellij.codeInsight.codeVision.ui.model.ClickableTextCodeVisionEntry
 import com.intellij.codeInsight.hints.codeVision.DaemonBoundCodeVisionProvider
-import com.intellij.codeInsight.navigation.actions.GotoDeclarationAction
+import com.intellij.find.actions.ShowUsagesAction
 import com.intellij.json.psi.JsonFile
 import com.intellij.json.psi.JsonProperty
 import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.editor.Editor
+import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.util.TextRange
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.SmartPointerManager
 import com.intellij.psi.util.PsiTreeUtil
@@ -59,9 +61,18 @@ class TranslationUsagesCodeVisionProvider : DaemonBoundCodeVisionProvider {
             }
             val pointer = SmartPointerManager.createPointer(property)
             property.textRange to ClickableTextCodeVisionEntry(text, id, { _, clicked ->
-                pointer.element?.let { GotoDeclarationAction.startFindUsages(clicked, clicked.project ?: return@let, it) }
+                pointer.element?.let { showUsages(it, clicked) }
             })
         }
+    }
+
+    /**
+     * What `GotoDeclarationAction.startFindUsages` does, that class being Java in the oldest IDE supported and
+     * Kotlin in the one compiled against: called from here, it would need a `Companion` older IDEs lack.
+     */
+    private fun showUsages(property: PsiElement, editor: Editor) {
+        if (!TranslationKeyUsages.readyForHighlighting(property.project)) return
+        ShowUsagesAction.startFindUsages(property, JBPopupFactory.getInstance().guessBestPopupLocation(editor), editor)
     }
 
     internal companion object {

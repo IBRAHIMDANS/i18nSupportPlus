@@ -6,6 +6,7 @@ import com.intellij.notification.NotificationAction
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.guessProjectDir
@@ -73,7 +74,7 @@ object ProjectConfigFileExport {
         later: (Runnable) -> Unit = { ApplicationManager.getApplication().invokeLater(it, ModalityState.nonModal()) },
     ) {
         later(Runnable {
-            if (!project.isDisposed && file.isValid) FileEditorManager.getInstance(project).openFile(file, true)
+            if (!project.isDisposed && file.isValid) project.service<FileEditorManager>().openFile(file, true)
         })
     }
 

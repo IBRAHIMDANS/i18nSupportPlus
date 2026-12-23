@@ -109,7 +109,7 @@ class I18nGutterIconProvider : LineMarkerProvider, CompositeKeyResolver<PsiEleme
         // Navigation handler: trigger CreateKeyQuickFix when icon is clicked and key is missing/partial
         val navHandler: GutterIconNavigationHandler<PsiElement>? = if (resolvedCount < total) {
             GutterIconNavigationHandler { _: MouseEvent, psiElement: PsiElement ->
-                val editor = FileEditorManager.getInstance(project).selectedEditor
+                val editor = project.service<FileEditorManager>().selectedEditor
                     ?.let { it as? TextEditor }
                     ?.editor
                     ?: return@GutterIconNavigationHandler

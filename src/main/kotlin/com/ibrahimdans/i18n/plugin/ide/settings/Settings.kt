@@ -14,6 +14,7 @@ import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.State
 import com.intellij.openapi.components.Storage
+import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.EditorFactory
@@ -230,7 +231,7 @@ class Settings(@field:Transient private val project: Project?) : PersistentState
                 NotificationType.WARNING,
                 "",
                 NotificationAction.createSimpleExpiring(PluginBundle.message("settings.config.file.open")) {
-                    if (file.isValid) FileEditorManager.getInstance(project).openFile(file, true)
+                    if (file.isValid) project.service<FileEditorManager>().openFile(file, true)
                 }
             )
             ConfigFileState(file, stamp, null, documentStamp)
@@ -270,7 +271,7 @@ class Settings(@field:Transient private val project: Project?) : PersistentState
             return
         }
         typingUntil = System.currentTimeMillis() + TYPING_PAUSE_MS
-        pauseJob?.cancel()
+        pauseJob?.cancel(null)
         pauseJob = PluginCoroutineScope.of(project).launch {
             delay(TYPING_PAUSE_MS)
             afterTypingPause(project)
@@ -286,7 +287,7 @@ class Settings(@field:Transient private val project: Project?) : PersistentState
 
     /** Ends the pause: the next [config] reads the unsaved document. */
     private fun readDocumentNow() {
-        pauseJob?.cancel()
+        pauseJob?.cancel(null)
         typingUntil = 0L
     }
 
@@ -295,7 +296,7 @@ class Settings(@field:Transient private val project: Project?) : PersistentState
     fun endTypingPause() = readDocumentNow()
 
     override fun dispose() {
-        pauseJob?.cancel()
+        pauseJob?.cancel(null)
     }
 
     /**
