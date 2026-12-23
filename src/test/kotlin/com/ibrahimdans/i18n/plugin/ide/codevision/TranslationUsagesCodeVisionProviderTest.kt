@@ -7,7 +7,9 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.intellij.codeInsight.codeVision.ui.model.ClickableTextCodeVisionEntry
 import com.intellij.codeInsight.hints.codeVision.ModificationStampUtil
+import com.intellij.json.psi.JsonProperty
 import com.intellij.openapi.application.ReadAction
+import com.intellij.psi.util.PsiTreeUtil
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -34,6 +36,21 @@ class TranslationUsagesCodeVisionProviderTest : PlatformBaseTest() {
         val labels = labelsOf("locales/en/common.json")
         assertEquals("2 usages", labels["home"])
         assertEquals("no usages", labels["about"])
+    }
+
+    /** The list a click opens: the calls counted, not the keys of the same name in the other locales. */
+    @Test
+    fun aClickLeadsToTheCallsCounted() = myFixture.runWithConfig(Config(defaultNs = "translation")) {
+        addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}, "page": {"home": "Home"}}""")
+        addFileToProject("locales/fr/common.json", """{"menu": {"home": "Accueil"}, "page": {"home": "Accueil"}}""")
+        addFileToProject("src/App.js", "export const a = (t) =>\n  t('common:menu.home');")
+        labelsOf("locales/en/common.json")
+        val provider = TranslationUsagesCodeVisionProvider()
+        val shown = ReadAction.compute<List<Pair<String, String?>>, RuntimeException> {
+            val home = PsiTreeUtil.findChildrenOfType(myFixture.file, JsonProperty::class.java).first { it.name == "home" }
+            provider.usagesOf(home).map(provider::presentationOf).map { it.presentableText to it.locationText }
+        }
+        assertEquals(listOf("t('common:menu.home');" to "App.js:2"), shown)
     }
 
     /** The index gives the exact count: no cap, a key called 104 times reads so. */
