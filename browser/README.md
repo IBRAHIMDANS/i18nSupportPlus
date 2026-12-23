@@ -6,6 +6,8 @@ IDE, in the language displayed. It works with **i18next** (react-i18next include
 
 ## Set it up
 
+The package is not on npm yet. Until then, run `npm pack` in this folder and install the archive it writes in place of step 2.
+
 1. In the IDE, turn on **Settings | Tools | i18n Support Plus | Let the running application open keys**.
 2. `npm install --save-dev @ibrahimdans/i18n-support-plus-browser`
 3. In `vite.config.ts`:
