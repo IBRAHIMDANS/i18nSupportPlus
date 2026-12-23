@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
+import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -172,7 +173,7 @@ class DeleteI18nKeyAction : AnAction() {
         /** The i18n reference of the code literal [element] belongs to, or null. */
         fun referenceAt(element: PsiElement): I18nReference? =
             listOfNotNull(element, element.parent).firstNotNullOfOrNull { candidate ->
-                candidate.references.filterIsInstance<I18nReference>().firstOrNull()
+                candidate.keyReference()
             }
 
         /**

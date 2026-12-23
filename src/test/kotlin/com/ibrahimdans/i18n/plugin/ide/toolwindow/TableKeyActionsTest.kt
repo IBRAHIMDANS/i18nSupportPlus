@@ -124,6 +124,89 @@ class TableKeyActionsTest : PlatformBaseTest() {
         Assertions.assertTrue("item_one" in textOf(ui) && "item_other" in textOf(ui), textOf(ui))
     }
 
+    /** A hook's `keyPrefix: 'stats'`, whose `t('files.count')` reads `stats.files.count`. */
+    private fun addPrefixedCall(): PsiFile = addFileToProject(
+        "src/Prefix.tsx",
+        "import { useTranslation } from 'react-i18next';\nexport const C = () => { const { t } = useTranslation('common', { keyPrefix: 'stats' }); return t('files.count', { count: 1 }); };"
+    )
+
+    @Test
+    fun `a rename follows the calls under a key prefix`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"stats": {"files": {"count_one": "File", "count_other": "Files"}}}""")
+        val prefixed = addPrefixedCall()
+
+        answer("total")
+        actions().rename("common:stats.files.count_one")
+
+        Assertions.assertTrue("t('files.total', { count: 1 })" in textOf(prefixed), textOf(prefixed))
+    }
+
+    @Test
+    fun `a deletion lists the calls under a key prefix`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"stats": {"files": {"count_one": "File", "count_other": "Files"}}}""")
+        addPrefixedCall()
+        var asked = ""
+        TestDialogManager.setTestDialog { asked = it; Messages.NO }
+
+        actions().delete("common:stats.files.count_one")
+
+        Assertions.assertTrue("Prefix.tsx:2" in asked, asked)
+    }
+
+    /** The calls' references were read while the key was gone: they must not keep what they resolved to then. */
+    private fun removeAndRestore(file: PsiFile, calls: PsiFile) {
+        val document = PsiDocumentManager.getInstance(project).getDocument(file)!!
+        val text = document.text
+        for (state in listOf("{}", text)) {
+            myFixture.configureFromExistingVirtualFile(calls.virtualFile)
+            myFixture.doHighlighting()
+            WriteCommandAction.runWriteCommandAction(project) {
+                document.setText(state)
+                PsiDocumentManager.getInstance(project).commitDocument(document)
+            }
+        }
+    }
+
+    @Test
+    fun `a deletion lists every call once the key was removed and restored`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}, "title": "Title"}""")
+        val app = addFileToProject("src/App.tsx", "const a = t('common:menu.home'); const b = t('common:title');")
+        removeAndRestore(en, app)
+        var asked = ""
+        TestDialogManager.setTestDialog { asked = it; Messages.NO }
+
+        actions().delete("common:menu.home")
+        Assertions.assertTrue("App.tsx:1" in asked, asked)
+        actions().delete("common:title")
+        Assertions.assertTrue("App.tsx:1" in asked, asked)
+    }
+
+    @Test
+    fun `a rename rewrites every call once the key was removed and restored`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}, "title": "Title"}""")
+        val app = addFileToProject("src/App.tsx", "const a = t('common:menu.home'); const b = t('common:title');")
+        removeAndRestore(en, app)
+
+        answer("start")
+        actions().rename("common:menu.home")
+        answer("heading")
+        actions().rename("common:title")
+
+        Assertions.assertEquals("const a = t('common:menu.start'); const b = t('common:heading');", textOf(app))
+    }
+
+    @Test
+    fun `a key held by a constant is still found once it was removed and restored`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}, "title": "Title"}""")
+        val app = addFileToProject("src/App.tsx", "const TITLE = 'common:title';\nconst b = t(TITLE);")
+        removeAndRestore(en, app)
+
+        answer("heading")
+        actions().rename("common:title")
+
+        Assertions.assertEquals("const TITLE = 'common:heading';\nconst b = t(TITLE);", textOf(app))
+    }
+
     @Test
     fun `an unknown key is said to be so, and nothing changes`() = myFixture.runWithConfig(config) {
         val en = addFileToProject("locales/en/common.json", """{"save": "Save"}""")

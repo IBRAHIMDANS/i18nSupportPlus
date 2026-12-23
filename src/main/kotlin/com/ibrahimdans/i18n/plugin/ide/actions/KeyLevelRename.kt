@@ -8,7 +8,7 @@ import com.ibrahimdans.i18n.extensions.technology.paraglide.ParaglideOutdir
 import com.ibrahimdans.i18n.extensions.technology.paraglide.ParaglideTechnology
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
-import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
+import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
@@ -164,7 +164,7 @@ internal class KeyLevelRename(
                 val literal = languages.firstNotNullOfOrNull { it.resolveLiteral(element) }
                 if (literal != null) {
                     val reference = listOfNotNull(literal, literal.parent)
-                        .firstNotNullOfOrNull { candidate -> candidate.references.filterIsInstance<I18nReference>().firstOrNull() }
+                        .firstNotNullOfOrNull { candidate -> candidate.keyReference() }
                     if (reference != null) {
                         if (reference.element.text.contains(DYNAMIC)) {
                             if (writesLevel(reference.element.text.unQuote())) dynamic += locationOf(reference.element)
@@ -207,7 +207,8 @@ internal class KeyLevelRename(
         val fullKey = parser.parse(rawKey, literal) ?: return null
         val prefixSize = fullKey.keyPrefix.size
         val levelIndex = path.size - 1
-        val fullPath = fullKey.keyPrefix.map { it.text } + fullKey.compositeKey.map { it.text }
+        // The parsed key starts with its hook's key prefix already.
+        val fullPath = fullKey.compositeKey.map { it.text }
         if (fullPath.size <= levelIndex || fullPath.take(path.size) != path || levelIndex < prefixSize) return null
 
         val text = literal.text

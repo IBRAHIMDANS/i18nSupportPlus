@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.TranslationSource
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
+import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -368,8 +369,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val offset = editor.caretModel.offset
         val element = psiFile.findElementAt(offset) ?: return null
         val literal = element.parent ?: element
-        return literal.references.filterIsInstance<I18nReference>().firstOrNull()
-            ?: element.references.filterIsInstance<I18nReference>().firstOrNull()
+        return literal.keyReference()
+            ?: element.keyReference()
     }
 
     /**

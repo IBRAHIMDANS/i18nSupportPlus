@@ -1,16 +1,19 @@
 package com.ibrahimdans.i18n.plugin.ide.references.code
 
+import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.plugin.factory.ReferenceAssistant
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.key.FullKey
+import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PropertyReference
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
+import com.ibrahimdans.i18n.plugin.utils.isQuoted
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.unQuote
 import com.ibrahimdans.i18n.plugin.utils.whenMatches
-import com.ibrahimdans.i18n.plugin.utils.whenNotEmpty
 import com.intellij.openapi.components.service
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.*
@@ -70,33 +73,35 @@ class I18nReference(element: PsiElement, textRange: TextRange, val references: L
 }
 
 /**
- * Provides navigation from i18n key to it's value in translation
+ * The key [this] names, resolved in the translations as they are now, or null.
+ *
+ * [PsiElement.getReferences] may answer from a cache a JavaScript literal keeps until its own file changes:
+ * a translation file edited since then leaves it with targets that are gone, or with no reference, and an
+ * action looking for the calls of a key would miss this one. So the key is read again, as the annotator
+ * reads it, where a literal writes it in quotes: `t(KEYS.save)` reads a key it does not write, and the
+ * token inside a literal is not a second one. Anything else keeps its own reference.
  */
-abstract class ReferenceContributorBase(private val referenceContributor: ReferenceAssistant): PsiReferenceContributor(), CompositeKeyResolver<PsiElement> {
-    override fun registerReferenceProviders(registrar: PsiReferenceRegistrar) {
-        registrar.registerReferenceProvider(
-            referenceContributor.pattern(),
-            object : PsiReferenceProvider() {
-                override fun getReferencesByElement(element: PsiElement, context: ProcessingContext): Array<PsiReference> {
-                    return getReferencesList(element).toTypedArray()
-                }
-                private fun getReferencesList(element: PsiElement): List<PsiReference> {
-                    return referenceContributor.extractKey(element)?.let { fullKey ->
-                        val sourceService = element.project.service<LocalizationSourceService>()
-                        val pluralSeparator = Settings.getInstance(element.project).config().pluralSeparator
-                        sourceService
-                            .findReadSources(fullKey, element)
-                            .flatMap { source ->
-                                resolve(fullKey, source, pluralSeparator).map {
-                                    ReferenceDescriptor(it, source.host)
-                                }
-                            }
-                            .filter { it.reference.path.isNotEmpty() }
-                            .whenNotEmpty { listOf(I18nReference(element, keyRange(element, fullKey.source), it)) }
-                    } ?: emptyList()
-                }
-            }
-        )
+internal fun PsiElement.keyReference(): I18nReference? =
+    takeIf { it.firstChild != null && it.text.isQuoted() }
+        ?.let { literal -> Extensions.LANG.extensionList.firstNotNullOfOrNull { it.extractRawKey(literal) } }
+        ?.let { RawKeyParser(project).parse(it, this) }
+        ?.takeIf { it.source in text }
+        ?.let { KeyReferences.of(this, it) }
+        ?: references.filterIsInstance<I18nReference>().firstOrNull()
+
+/** Builds the reference of an element naming a key. */
+private object KeyReferences : CompositeKeyResolver<PsiElement> {
+
+    /** The reference of [element], naming [fullKey], or null when no translation file holds any of its path. */
+    fun of(element: PsiElement, fullKey: FullKey): I18nReference? {
+        val sourceService = element.project.service<LocalizationSourceService>()
+        val pluralSeparator = Settings.getInstance(element.project).config().pluralSeparator
+        return sourceService
+            .findReadSources(fullKey, element)
+            .flatMap { source -> resolve(fullKey, source, pluralSeparator).map { ReferenceDescriptor(it, source.host) } }
+            .filter { it.reference.path.isNotEmpty() }
+            .takeIf { it.isNotEmpty() }
+            ?.let { I18nReference(element, keyRange(element, fullKey.source), it) }
     }
 
     /**
@@ -108,5 +113,20 @@ abstract class ReferenceContributorBase(private val referenceContributor: Refere
         val start = element.text.unQuote().indexOf(source)
         return if (start < 0) ElementManipulators.getValueTextRange(element)
         else TextRange(1 + start, element.textLength - 1)
+    }
+}
+
+/**
+ * Provides navigation from i18n key to it's value in translation
+ */
+abstract class ReferenceContributorBase(private val referenceContributor: ReferenceAssistant): PsiReferenceContributor() {
+    override fun registerReferenceProviders(registrar: PsiReferenceRegistrar) {
+        registrar.registerReferenceProvider(
+            referenceContributor.pattern(),
+            object : PsiReferenceProvider() {
+                override fun getReferencesByElement(element: PsiElement, context: ProcessingContext): Array<PsiReference> =
+                    listOfNotNull(referenceContributor.extractKey(element)?.let { KeyReferences.of(element, it) }).toTypedArray()
+            }
+        )
     }
 }
