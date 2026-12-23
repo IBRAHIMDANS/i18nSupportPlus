@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.icons.CachedImageIcon
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -12,8 +13,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 /**
  * A wrong icon path in plugin.xml breaks no build: the button only shows up blank in the IDE.
  *
- * Paths and files are checked, never a rendered icon: with the icon loader inactive, as on the
- * CI, every icon is a 1x1 placeholder.
+ * The size is read from the file, not from the loaded icon: with the icon loader inactive, as on
+ * the CI, every icon is a 1x1 placeholder. Loading it still fails on an unreadable SVG wherever the
+ * loader is active, as on a developer's machine.
  */
 class ToolWindowToolbarIconsTest : PlatformBaseTest() {
 
@@ -28,6 +30,9 @@ class ToolWindowToolbarIconsTest : PlatformBaseTest() {
             val svg = url!!.openStream().use { xml.parse(it) }.documentElement
             Assertions.assertEquals("svg", svg.tagName, path)
             Assertions.assertEquals("16x16", "${svg.getAttribute("width")}x${svg.getAttribute("height")}", path)
+            val icon = IconLoader.findIcon(url)
+            Assertions.assertNotNull(icon, "IconLoader cannot load $path")
+            Assertions.assertTrue(icon!!.iconWidth > 0 && icon.iconHeight > 0, "empty icon $path")
         }
     }
 
