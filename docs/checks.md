@@ -44,7 +44,15 @@ The inspections also run without an editor, in [Qodana](https://www.jetbrains.co
 
 ## Command Line Check
 
-`i18n-check` compares the translation files of a project to the reference locale, without IntelliJ. It needs Java 21 and is not shipped with the plugin: each [GitHub release](https://github.com/IBRAHIMDANS/i18nSupportPlus/releases), from 1.16.0, carries it as `i18n-check-<version>.zip`.
+`i18n-check` compares the translation files of a project to the reference locale, without IntelliJ. With Node 18 or later, nothing to install, not even Java:
+
+```bash
+npx i18n-support-plus [project] [--code]
+```
+
+npm brings a native binary for Linux (glibc), macOS and Windows, with the options below; on Alpine, use the Docker image.
+
+The same check also comes for Java 21, not shipped with the plugin: each [GitHub release](https://github.com/IBRAHIMDANS/i18nSupportPlus/releases), from 1.16.0, carries it as `i18n-check-<version>.zip`.
 
 ```bash
 unzip i18n-check-<version>.zip
@@ -55,7 +63,7 @@ i18n-check-<version>/bin/i18n-check [project] [--locales <dir> | --code] [--refe
 
 `./gradlew :cli:installDist` builds it from this repository instead, in `cli/build/install/i18n-check/`.
 
-A machine without Java can run the Docker image below.
+A machine with neither Node nor Java can run the Docker image below.
 
 It runs the plugin's own checks in CI, with the plugin's settings, whatever the framework. An i18next project that also wants to write the keys the code uses into its files, sync its locales or generate types can pair it with the official [i18next-cli](https://github.com/i18next/i18next-cli) (`extract`, `sync`, `types`).
 

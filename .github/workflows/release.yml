@@ -131,9 +131,9 @@ jobs:
       contents: read
 
   # `npx i18n-support-plus`: the packages cli-native packed, published after the release. Runs when the
-  # repository variable NPM_PUBLISH is `true`. npm trusted publishing needs a package that exists, so the
-  # first publication uses NPM_TOKEN; once each package trusts this workflow, drop NODE_AUTH_TOKEN below
-  # and the secret. The provenance is signed with the workflow's OIDC token either way.
+  # repository variable NPM_PUBLISH is `true`. No token: each package trusts this workflow (npm trusted
+  # publishing), which signs in and signs the provenance with its OIDC token. A new package is published
+  # by hand once, `npm login` then npm/publish.sh, before it can trust the workflow (`npm trust github`).
   npm:
     needs: [ release, cli-native ]
     if: vars.NPM_PUBLISH == 'true'
@@ -158,8 +158,6 @@ jobs:
 
       - name: Publish to npm
         run: npm/publish.sh "$RUNNER_TEMP/npm" --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   # `ghcr.io/ibrahimdans/i18n-check`, for CI systems other than GitHub Actions. A job of its own, after the
   # release: an image that fails to build or to start leaves the plugin and the zip published. Runs
