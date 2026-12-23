@@ -16,12 +16,20 @@
 - [Browser] **Your running application can open or correct a translation**: two settings, off by default, let a script of your development server open the translation of a text in the IDE, and write your corrections to the project's files. The [requests to send](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application) are documented; no ready-made script on npm yet.
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**: the same checks as `i18n-check`, from a terminal, a pre-commit hook or CI, on Linux, macOS and Windows.
 - [CI] **A comment on each pull request says which translations are left behind**: with `comment: true`, the GitHub action lists the keys added or changed and the languages that did not follow, in one comment kept up to date.
+- [Checks] **A translation longer than its key allows is reported**: the *Maximum length* set in *Edit Translation* is now checked in every locale.
+- [Translate] **Translate one value again with Alt+Enter**: on a translation reported as stale, too long or off the glossary, with a preview next to the current text.
+- [Tool window] **More on a right-click in the Table**: copy a key, rename it, move it to another namespace or delete it, the calls following; and translate the selected cells only.
+- [Translations] **Replace a text in your translations**: *Replace in Translation Values…* (Tools menu) works on one locale or all of them, with a preview, and never touches keys or variables.
+- [Checks] **Merge two keys that say the same thing**: a quick fix on *Duplicate translation value* keeps one key, rewrites the calls of the other and deletes it from every locale.
+- [Git] **Know which keys a commit leaves unused**: *Check for translation keys left unused*, in the commit options, names the keys whose last use you are removing.
 - [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`, whose words run from right to left.
 
 ### Fixes
 
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
+- [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.
+- [Move] **Moving a plural keeps all its forms**; only the last one was left in the new namespace.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.

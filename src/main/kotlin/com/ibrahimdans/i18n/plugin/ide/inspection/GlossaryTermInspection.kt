@@ -45,7 +45,7 @@ class GlossaryTermInspection : LocalInspectionTool() {
                 GlossaryCheck.breaches(glossary, reference, value, locale).forEach { breach ->
                     val message = if (breach.kept) PluginBundle.message("inspection.glossary.message.kept", breach.term)
                     else PluginBundle.message("inspection.glossary.message.translated", breach.term, breach.expected, locale)
-                    holder.registerProblem(literal, message)
+                    holder.registerProblem(literal, message, *RetranslateValueFix.of(literal))
                 }
             }
         }

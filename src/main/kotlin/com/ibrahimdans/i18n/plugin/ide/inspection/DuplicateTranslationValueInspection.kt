@@ -17,6 +17,8 @@ import com.intellij.psi.PsiFile
  * The check is scoped to one file: the same value living in two different locale files is
  * expected and never flagged. Blank values are ignored — they are covered by
  * [EmptyTranslationValueInspection].
+ *
+ * Two keys saying the same thing in every locale can be merged ([MergeKeyFix]).
  */
 class DuplicateTranslationValueInspection : LocalInspectionTool() {
 
@@ -31,14 +33,12 @@ class DuplicateTranslationValueInspection : LocalInspectionTool() {
             override fun visitElement(element: PsiElement) {
                 if (element !is PsiFile) return
                 val values = TranslationPsi.allEntries(element).mapNotNull { entry -> entry.text?.let { it to entry.keyElement } }
-                reportDuplicates(values, holder)
+                val duplicates = duplicated(values)
+                if (duplicates.isEmpty()) return
+                val merges = MergeKeyFix.offeredIn(element, duplicates)
+                duplicates.forEach { holder.registerProblem(it, MESSAGE, *merges[it].orEmpty().toTypedArray()) }
             }
         }
-    }
-
-    /** Reports every key of [values] — (text, key element) — whose non-blank text another key holds too. */
-    private fun reportDuplicates(values: List<Pair<String, PsiElement>>, holder: ProblemsHolder) {
-        duplicated(values).forEach { keyElement -> holder.registerProblem(keyElement, MESSAGE) }
     }
 
     internal companion object {

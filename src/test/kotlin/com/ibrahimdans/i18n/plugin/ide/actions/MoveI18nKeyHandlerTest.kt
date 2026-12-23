@@ -251,6 +251,26 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertEquals("const a = t('ui:greeting'); const b = t('unrelated:other');", updated)
     }
 
+    /** Every form goes under its own name: written at the call's key, `item_other` replaced `item_one`. */
+    @Test
+    fun execute_pluralGroup_movesEachForm() {
+        addFileToProject("locales/en/common.json", """{"item_one":"Item","item_other":"Items","ok":"OK"}""")
+        addFileToProject("locales/en/profile.json", """{}""")
+        myFixture.configureByText("Comp.tsx", "const a = t('common:it<caret>em', { count: 2 });")
+        val resolved = ReadAction.compute<MoveI18nKeyHandler.ResolvedKey?, RuntimeException> {
+            handler.resolveKey(myFixture.editor, myFixture.file)
+        }!!
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            handler.execute(project, resolved.leavesByNamespace.getValue("common"), listOf(resolved.sourceCodeElement), resolved.compositeKey, "profile")
+        }
+
+        Assertions.assertEquals("Item", valueAt("locales/en/profile.json", "item_one"))
+        Assertions.assertEquals("Items", valueAt("locales/en/profile.json", "item_other"))
+        Assertions.assertEquals("OK", valueAt("locales/en/common.json", "ok"))
+        Assertions.assertTrue("profile:item'" in myFixture.editor.document.text, myFixture.editor.document.text)
+    }
+
     @Test
     fun resolveKey_returnsNull_whenNoKeyAtCaret() {
         myFixture.configureByText("plain.ts", "const x = <caret>42")

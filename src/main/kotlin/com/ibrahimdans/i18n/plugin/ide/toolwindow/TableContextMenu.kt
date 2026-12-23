@@ -68,9 +68,9 @@ internal interface TableMenuHost {
 
 /**
  * The two menus of the Table View and the row actions behind them: right-clicking a row offers
- * editing the key, opening its file — Enter and F4 too, see [TableKeyboard] — deleting it when the
- * scan found it unused, the review decisions on the selected cells and machine translation of the
- * column's locale; right-clicking the header picks which locale columns show.
+ * editing the key, opening its file — Enter and F4 too, see [TableKeyboard] —, copying, renaming, moving
+ * and deleting it, the review decisions on the selected cells and machine translation of the
+ * selected cells or of the column's locale; right-clicking the header picks which locale columns show.
  */
 internal class TableContextMenu(
     private val project: Project,
@@ -111,6 +111,7 @@ internal class TableContextMenu(
             key to (table.getValueAt(selectedRow, host.usageColumn) as? Int ?: -1)
         }
         val orphanKeys = OrphanKeyDeleter.orphanKeys(selected, viewModel)
+        val keys = selected.map { it.first }
 
         val menu = JPopupMenu()
         menu.add(JMenuItem(PluginBundle.message("toolwindow.table.edit.key")).apply {
@@ -120,30 +121,82 @@ internal class TableContextMenu(
             addActionListener { openSelectedRowFile() }
         })
         menu.addSeparator()
+        keyMenuItems(keys).forEach(menu::add)
         // Non-orphan rows of the selection are left out, and the label counts only what is deleted.
         val deleteLabel = if (orphanKeys.size > 1) {
             PluginBundle.message("toolwindow.table.delete.orphans", orphanKeys.size)
         } else {
             PluginBundle.message("toolwindow.table.delete.orphan")
         }
-        menu.add(JMenuItem(deleteLabel).apply {
-            // Shown even when it does not apply, disabled: hiding it made the entry
-            // impossible to discover from a row that had never been scanned.
-            isEnabled = orphanKeys.isNotEmpty()
-            if (orphanKeys.isEmpty()) toolTipText = PluginBundle.message("toolwindow.table.no.action")
-            addActionListener { deleteOrphanKeys(orphanKeys) }
+        // One key is deleted whatever its usages, once the user has seen them; several, only when unused.
+        val single = keys.singleOrNull()?.takeIf { orphanKeys.isEmpty() }
+        menu.add(JMenuItem(if (single != null) PluginBundle.message("toolwindow.table.delete.key") else deleteLabel).apply {
+            isEnabled = single != null || orphanKeys.isNotEmpty()
+            if (!isEnabled) toolTipText = PluginBundle.message("toolwindow.table.delete.many.unavailable")
+            addActionListener { if (single != null) keyActions.delete(single) else deleteOrphanKeys(orphanKeys) }
         })
         val reviewItems = reviewMenuItems()
         if (reviewItems.isNotEmpty()) {
             menu.addSeparator()
             reviewItems.forEach(menu::add)
         }
-        val machineItems = listOfNotNull(fillMenuItem(column), retranslateMenuItem(column))
+        val machineItems = listOfNotNull(translateSelectionMenuItem(), fillMenuItem(column), retranslateMenuItem(column))
         if (machineItems.isNotEmpty()) {
             menu.addSeparator()
             machineItems.forEach(menu::add)
         }
         menu.show(table, x, y)
+    }
+
+    private val keyActions = TableKeyActions(project, moduleConfig, host::refresh)
+
+    /** *Copy Key*, *Rename Key…* and *Move Key to Namespace…* on the selected [keys]: the last two on one key only. */
+    internal fun keyMenuItems(keys: List<String>): List<JMenuItem> {
+        val single = keys.singleOrNull()
+        fun item(label: String, enabled: Boolean, tooltip: String, run: () -> Unit) = JMenuItem(label).apply {
+            isEnabled = enabled
+            if (!enabled) toolTipText = PluginBundle.message(tooltip)
+            addActionListener { run() }
+        }
+        val copy = if (keys.size > 1) PluginBundle.message("toolwindow.table.copy.keys", keys.size) else PluginBundle.message("toolwindow.table.copy.key")
+        return listOf(
+            item(copy, keys.isNotEmpty(), "toolwindow.table.one.key") { keyActions.copy(keys) },
+            item(PluginBundle.message("toolwindow.table.rename.key"), single != null, "toolwindow.table.one.key") { single?.let(keyActions::rename) },
+            item(PluginBundle.message("toolwindow.table.move.key"), single != null, "toolwindow.table.one.key") { single?.let(keyActions::move) },
+        )
+    }
+
+    /**
+     * What *Translate … Selected Values…* works on, `locale -> keys`, from [source]: the selected cells of the
+     * other locales, whatever they hold; with no such cell selected — the key column alone —, the values the
+     * selected keys lack in the locales shown.
+     */
+    internal fun selectedToTranslate(source: String): Map<String, List<String>> {
+        val table = host.table
+        val keys = table.selectedRows.toList().mapNotNull { table.getValueAt(it, host.keyColumn) as? String }
+        val columns = table.selectedColumns.toList().mapNotNull(host::localeAt).filter { it != source }
+        if (columns.isNotEmpty()) return columns.associateWith { keys }
+        val rows = host.rows.filter { it.key in keys }
+        return host.shownLocales.filter { it != source }
+            .associateWith { locale -> rows.filter { it.values[locale].isNullOrBlank() }.map { it.key } }
+            .filterValues { it.isNotEmpty() }
+    }
+
+    /**
+     * *Translate … Selected Values…*, once the project opted in to machine translation: the selected cells only,
+     * where *Fill Missing* takes the whole column. Disabled when the selection has nothing to translate.
+     */
+    internal fun translateSelectionMenuItem(): JMenuItem? {
+        val provider = FillMissingTranslationsAction.machineTranslator(project) ?: return null
+        val source = ReferenceLocale.of(moduleConfig, Settings.getInstance(project).config(), host.locales) ?: return null
+        val wanted = selectedToTranslate(source)
+        val count = wanted.values.sumOf { it.size }
+        return JMenuItem(PluginBundle.message("toolwindow.table.translate.selected", count)).apply {
+            name = "toolwindow.table.translate.selected"
+            isEnabled = count > 0
+            if (count == 0) toolTipText = PluginBundle.message("toolwindow.table.translate.selected.none")
+            addActionListener { MachineFill.translateKeys(project, moduleConfig, source, wanted, provider, onWritten = host::refresh) }
+        }
     }
 
     /**

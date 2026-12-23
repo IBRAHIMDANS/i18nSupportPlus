@@ -66,6 +66,18 @@ object PlaceholderMask {
         return Masked(out.toString(), tokens)
     }
 
+    /** [text] with [transform] applied to each stretch a person reads, every protected piece left as it is, in place. */
+    fun mapText(text: String, transform: (String) -> String): String {
+        val masked = mask(text)
+        val out = StringBuilder()
+        var from = 0
+        TAG.findAll(masked.text).forEach { tag ->
+            out.append(transform(masked.text.substring(from, tag.range.first))).append(masked.tokens[tag.groupValues[1].toInt()].original)
+            from = tag.range.last + 1
+        }
+        return out.append(transform(masked.text.substring(from))).toString()
+    }
+
     /** Masks [text] from [start] to [end] into [out]; [inPlural] makes `#` a variable. */
     private fun scan(text: String, start: Int, end: Int, inPlural: Boolean, tokens: MutableList<Token>, out: StringBuilder) {
         // Ranges come relative to the slice: shifted back onto [text].

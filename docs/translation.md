@@ -19,6 +19,7 @@ Each engine's URL, headers, request body and the path of the translation in the 
 - **Fill Missing Translations…** (*Tools > i18n Support Plus*): the keys a locale lacks, translated from the reference locale, with a preview before writing. From 20 texts to send, it first tells how many texts and characters go to the engine, per locale, and waits for *Translate*: placeholders and tags are counted masked, as the engine receives them, while the context and the prompt are not counted.
 - **Add Language…** (*Tools > i18n Support Plus*): type a language code, and its files are created empty, laid out as the reference locale's (`locales/de.json`, or `locales/de/*.json`). With an engine configured, *Fill Missing Translations* follows on that language, with its preview; without one, its keys show as missing. A language already there is refused, `zh_CN` and `zh-CN` being the same one, and no existing file is written over. JSON and YAML files only. Your application's own list of languages is left for you to complete.
 - **Retranslate Stale Translations…**: the values whose source changed since they were reviewed, in a module keeping reviews, or in a later commit than theirs, according to the git history, next to the value each one replaces. What it writes is marked for review only where reviews are already on.
+- **One value, or a few**: *Translate this value again…* (Alt+Enter) on a value reported as stale, too long or off the glossary, and *Translate … Selected Values* in the [table](tool-window.md#table-view)'s right-click menu. Same preview, next to the value replaced.
 - *Internationalize…* can translate the new keys into the module's other locales. From 20 texts it asks first, as *Fill* does; declined, the keys are extracted and nothing is sent.
 
 Variables, tags and the plural forms of the target language are kept; a proposal that lost a variable comes unchecked.
@@ -28,7 +29,7 @@ A new key is written where the reference locale has it, next to the same neighbo
 
 ### Describing a key
 
-*Edit Translation* has a *Description* (what the text is for) and a *Maximum length*. They are sent to the engines with the text, and to AI agents with the keys to translate; the engine is told the length, a longer translation is not refused. They are kept in `.i18n-context.json`, at the root of the module, to commit with the project:
+*Edit Translation* has a *Description* (what the text is for) and a *Maximum length*. They are sent to the engines with the text, and to AI agents with the keys to translate; the engine is told the length, a longer translation is not refused but [reported](checks.md#inspections) in the editor. They are kept in `.i18n-context.json`, at the root of the module, to commit with the project:
 
 ```json
 {

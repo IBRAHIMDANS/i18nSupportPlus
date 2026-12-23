@@ -120,6 +120,8 @@ With the caret on an intermediate level of a key (`button` in `common:button.sav
 |-----------|---------|
 | Create missing key | Unresolved key (inspection `I18nUnresolvedKey`) |
 | Create translation file | Missing namespace file annotation |
+| Translate this value again… | A stale, too long or off-glossary translation, with a [translation engine](translation.md) configured |
+| Merge into another key… | Two keys with the same text in every locale (inspection `I18nDuplicateValue`, off by default) |
 | Create namespace on the fly | `+` button in Create Translation dialog |
 
 ![Creating an unknown key with its values](img/marketplace/create-key-quickfix.gif)
