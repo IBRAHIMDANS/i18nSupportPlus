@@ -196,6 +196,18 @@ class TableKeyActionsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a key held by a constant is still found once it was removed and restored`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}, "title": "Title"}""")
+        val app = addFileToProject("src/App.tsx", "const TITLE = 'common:title';\nconst b = t(TITLE);")
+        removeAndRestore(en, app)
+
+        answer("heading")
+        actions().rename("common:title")
+
+        Assertions.assertEquals("const TITLE = 'common:heading';\nconst b = t(TITLE);", textOf(app))
+    }
+
+    @Test
     fun `an unknown key is said to be so, and nothing changes`() = myFixture.runWithConfig(config) {
         val en = addFileToProject("locales/en/common.json", """{"save": "Save"}""")
         var said = ""
