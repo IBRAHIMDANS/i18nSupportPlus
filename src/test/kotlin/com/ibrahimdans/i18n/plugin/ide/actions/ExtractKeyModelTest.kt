@@ -170,4 +170,15 @@ class ExtractKeyModelTest {
         assertEquals(listOf("one", "other"), model().pluralForms("en"))
         assertEquals(listOf("one", "few", "many", "other"), model().pluralForms("ru"))
     }
+
+    @Test
+    fun aNameAlreadyGivenToAGroupOrToAnotherTextIsNotProposed() {
+        fun proposed(vararg keys: String) =
+            model(keys = mapOf("common" to setOf(*keys)), text = "Status").proposedName("common")
+
+        assertEquals("status", proposed("title"))
+        assertEquals("statusLabel", proposed("status.open", "pageTitle"), "a group: a value cannot take its place")
+        assertEquals("status_label", proposed("status", "page_title"), "another text's key")
+        assertEquals("status2", proposed("status", "statusLabel", "pageTitle"))
+    }
 }

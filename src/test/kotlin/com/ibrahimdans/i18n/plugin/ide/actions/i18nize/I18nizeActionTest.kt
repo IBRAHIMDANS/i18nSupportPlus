@@ -201,4 +201,16 @@ class I18nizeActionTest : PlatformBaseTest() {
         action.update(event)
         return event.presentation.isEnabledAndVisible
     }
+
+    @Test
+    fun `a key that already holds keys is not proposed`() = myFixture.runWithConfig(config) {
+        val en = myFixture.addFileToProject("locales/en/common.json", """{"menu": {"status": {"open": "Open now"}}}""")
+        val menu = myFixture.addFileToProject("src/Menu.tsx", "export function Menu() { return <p>Status</p>; }")
+        val model = modelOf(compute(menu.virtualFile))
+        println("PROPOSED " + model.rows.map { it.key })
+        write(model.accepted())
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        Assertions.assertTrue("Open now" in en.text, en.text)
+        Assertions.assertEquals("menu.status_2", model.rows.single().key)
+    }
 }

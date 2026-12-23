@@ -3,19 +3,19 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.factory.CallTemplate
 import com.ibrahimdans.i18n.plugin.factory.MessageVariable
-import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.dialog.KeyCheck
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
+import com.ibrahimdans.i18n.plugin.tree.PluralCategories
+import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.distance
 import com.ibrahimdans.i18n.plugin.utils.hasRecognizedLocale
 import com.ibrahimdans.i18n.plugin.utils.hostVirtualFile
 import com.ibrahimdans.i18n.plugin.utils.isLocaleNamedFile
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
-import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.intellij.lang.Language
@@ -113,7 +113,13 @@ internal class ExtractKeyModel(
      */
     fun proposedName(namespace: String?): String {
         val style = keyStyle(keyCache[namespace].orEmpty()) ?: keyStyle(keyCache.values.flatten()) ?: KeyStyle.SNAKE
-        return proposeName(text, style)
+        val name = proposeName(text, style)
+        val parent = initialParent(namespace)
+        // Already a group, or another text's key: refused as soon as the dialog opened.
+        return (sequenceOf(name) + generateSequence(1) { it + 1 }.map { withSuffix(name, if (it == 1) "label" else "$it", style) })
+            .take(MAX_PROPOSALS)
+            .firstOrNull { join(parent, it).let { key -> conflict(namespace, key) == null && checkKey(namespace, key) != KeyCheck.TAKEN } }
+            ?: name
     }
 
     /**
@@ -362,6 +368,16 @@ internal class ExtractKeyModel(
                 KeyStyle.KEBAB to names.count { '-' in it },
             )
             return counts.entries.filter { it.value > 0 }.maxByOrNull { it.value }?.key
+        }
+
+        /** Names tried before giving up: a parent that is itself a translation refuses them all. */
+        private const val MAX_PROPOSALS = 50
+
+        /** `status` and `label` → `statusLabel`, `status_label` or `status-label`, as [style] joins words. */
+        private fun withSuffix(name: String, suffix: String, style: KeyStyle): String = when (style) {
+            KeyStyle.CAMEL -> name + suffix.replaceFirstChar(Char::uppercaseChar)
+            KeyStyle.SNAKE -> "${name}_$suffix"
+            KeyStyle.KEBAB -> "$name-$suffix"
         }
 
         /** The first words of [text] as a name in [style]: `Créer un compte` → `creerUnCompte`. */

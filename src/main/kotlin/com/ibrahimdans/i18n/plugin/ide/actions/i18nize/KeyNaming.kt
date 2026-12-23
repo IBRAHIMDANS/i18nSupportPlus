@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions.i18nize
 
 import com.ibrahimdans.i18n.plugin.ide.actions.ExtractKeyModel
+import com.ibrahimdans.i18n.plugin.ide.actions.KeyLevels
 import com.intellij.lang.javascript.psi.JSFunction
 import com.intellij.lang.javascript.psi.JSVariable
 import com.intellij.lang.javascript.psi.ecmal4.JSClass
@@ -22,8 +23,11 @@ import java.text.Normalizer
  */
 internal class KeyNaming(
     private val spell: (namespace: String, path: List<String>) -> String,
-    private val existing: Map<String, String> = emptyMap()
+    private val existing: Map<String, String> = emptyMap(),
+    keySeparator: String = ""
 ) {
+
+    private val levels = KeyLevels(existing.keys, keySeparator)
 
     /** Key -> the text it was given to, in this plan. */
     private val assigned = mutableMapOf<String, String>()
@@ -34,9 +38,11 @@ internal class KeyNaming(
         val trimmed = text.trim()
         return named.getOrPut(Triple(namespace, component, trimmed)) {
             val slug = ExtractKeyModel.proposeKey(trimmed).ifEmpty { EMPTY_SLUG }
-            generateSequence(1) { it + 1 }
-                .map { n -> spell(namespace, listOf(component, if (n == 1) slug else "${slug}_$n")) }
-                .first { key -> isFreeFor(key, trimmed) }
+            // A component named like a translation (`menu` = "Menu") can hold no key: `menu_2` does.
+            val group = numbered(component).first { !levels.blocks(spell(namespace, listOf(it, PROBE))) }
+            numbered(slug)
+                .map { name -> spell(namespace, listOf(group, name)) }
+                .first { key -> isFreeFor(key, trimmed) && !levels.blocks(key) }
                 .also { assigned[it] = trimmed }
         }
     }
@@ -47,7 +53,14 @@ internal class KeyNaming(
         return true
     }
 
+    /** `status`, `status_2`, `status_3`… */
+    private fun numbered(name: String): Sequence<String> =
+        generateSequence(1) { it + 1 }.map { n -> if (n == 1) name else "${name}_$n" }
+
     companion object {
+        /** A name no slug gives: what is asked is whether the group can hold a key, whichever. */
+        private const val PROBE = "\u0000"
+
         /** The slug of a text with no letter or digit to name it by (`!!!`, `日本語`). */
         const val EMPTY_SLUG = "text"
 
