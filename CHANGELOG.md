@@ -12,10 +12,12 @@
 - [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured. JSON and YAML files.
 - [Translate] **Say what a key is for**: *Edit Translation* has a description and a maximum length, sent to the translation engines and to AI agents. They are kept in `.i18n-context.json`, committed with your project, and follow the key when it is renamed, moved or deleted.
 - [Git] **Translation changes copied for a pull request**: *Copy as Markdown* in *Translation Changes* gives a summary per locale and the old and new values.
+- [Browser] **Your running application can open a key in the IDE**: turned on in the settings, off by default, it lets a script of your development server open the translation of a text. The [request to send](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application) is documented; no ready-made script yet.
 - [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`, whose words run from right to left.
 
 ### Fixes
 
+- [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
 - [Settings] **The Machine Translation page no longer freezes** while the API key is read from the system keychain.

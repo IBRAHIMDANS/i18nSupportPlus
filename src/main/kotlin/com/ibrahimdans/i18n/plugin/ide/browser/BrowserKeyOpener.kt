@@ -1,0 +1,84 @@
+package com.ibrahimdans.i18n.plugin.ide.browser
+
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
+import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.project.IndexNotReadyException
+import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.wm.WindowManager
+import java.awt.Frame
+
+/** Answers an [OpenKeyRequest]: finds the project its token belongs to, then the key in its files. */
+internal object BrowserKeyOpener {
+
+    /** All a page is told: nothing of the project, nor why a key was not opened. */
+    enum class Answer { OPENED, NOT_FOUND, REFUSED }
+
+    /** Opens the key asked in the project's window. Reads the translation files: never on the EDT. */
+    fun answer(request: OpenKeyRequest?): Answer {
+        val project = request?.let { asked ->
+            ProjectManager.getInstance().openProjects.firstOrNull { !it.isDisposed && BrowserLink.getInstance(it).accepts(asked.token) }
+        } ?: return Answer.REFUSED
+        val (file, offset) = locate(project, request) ?: return Answer.NOT_FOUND
+        // Not over a dialog: opening waits for it to close rather than changing the file behind it.
+        ApplicationManager.getApplication().invokeLater({
+            if (file.isValid) {
+                OpenFileDescriptor(project, file, offset).navigate(true)
+                bringToFront(project)
+            }
+        }, ModalityState.nonModal(), project.disposed)
+        return Answer.OPENED
+    }
+
+    /** The browser is in front: the window comes up from behind it, or from the task bar. */
+    private fun bringToFront(project: Project) {
+        val frame = WindowManager.getInstance().getFrame(project) ?: return
+        frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
+        frame.toFront()
+    }
+
+    /**
+     * Where the key asked is written, in the locale displayed; in the reference locale when that one
+     * lacks it — the application then shows the fallback —, else in any locale holding it.
+     */
+    fun locate(project: Project, request: OpenKeyRequest): Pair<VirtualFile, Int>? {
+        val config = Settings.getInstance(project).config()
+        val module = moduleOf(config, project, request.directory)
+        return try {
+            val translations = TranslationDataLoader.loadAllTranslations(project, module)
+            val (key, values) = spellingsOf(request, config).firstNotNullOfOrNull { key -> translations[key]?.let { key to it } } ?: return null
+            val locale = request.locale?.let { LocaleMatching.pick(it, values.keys) ?: LocaleMatching.pick(it.substringBefore('-'), values.keys) }
+                ?: ReferenceLocale.of(module, config, values.keys)
+                ?: values.keys.firstOrNull() ?: return null
+            ReadAction.compute<Pair<VirtualFile, Int>?, RuntimeException> { TableViewModel().locate(project, key, locale, module) }
+        } catch (_: IndexNotReadyException) {
+            null
+        }
+    }
+
+    /** The module holding the application's code; null, the whole project, when none does. */
+    private fun moduleOf(config: Config, project: Project, directory: String?): ModuleConfig? {
+        val inside = ModuleSources.FilePath.of(directory?.replace('\\', '/')?.trimEnd('/')?.plus("/_") ?: return null, project.basePath ?: "")
+        return ModuleSources.scopes(config.modules).filterNotNull()
+            .firstOrNull { ModuleSources.contains(it, inside) || ModuleSources.holdsCode(it, inside) }
+    }
+
+    /** The key as the loaded translations spell it: a default namespace is not written there. */
+    private fun spellingsOf(request: OpenKeyRequest, config: Config): List<String> {
+        val namespace = request.namespace ?: return listOf(request.key)
+        val prefixed = namespace + KeySpelling.NAMESPACE_SEPARATOR + request.key
+        return if (namespace in config.defaultNamespaces()) listOf(request.key, prefixed) else listOf(prefixed)
+    }
+}

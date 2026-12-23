@@ -81,7 +81,9 @@ internal fun configFileEditButton(action: () -> Unit): JButton =
  * panel in a bare JFrame, with no running Application behind it — which is also why the locales
  * listed by the locale fields are handed in by [offerLocales] rather than looked up here.
  */
-class SettingsPanel(val settings: Settings, val project: Project, private val configFile: ConfigFileView = ConfigFileView()) {
+class SettingsPanel(val settings: Settings, val project: Project, private val configFile: ConfigFileView = ConfigFileView(),
+    /** *Let the running application open keys*, kept outside [settings]; the page does without it when none is given. */
+    private val openKeyFromBrowser: KMutableProperty0<Boolean>? = null) {
 
     private val diagnosticsPanel: ConfigDiagnosticsPanel = ConfigDiagnosticsPanel(
         project,
@@ -266,6 +268,15 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
             LocalizationSettingsPanel(settings).build()?.let { formats ->
                 group(PluginBundle.message("settings.group.localization")) {
                     row { cell(formats) }
+                }
+            }
+
+            openKeyFromBrowser?.let { property ->
+                group(PluginBundle.message("settings.group.browser")) {
+                    row {
+                        cell(checkbox(PluginBundle.message("settings.browser.open.key"), property))
+                            .comment(PluginBundle.message("settings.browser.open.key.comment"), maxLineLength = COMMENT_WIDTH)
+                    }
                 }
             }
 

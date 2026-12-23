@@ -135,6 +135,25 @@ The import is partial by design: a rule names a function, whose calls the plugin
 
 Per-format settings; the first one is the **indentation of the keys generated in YAML files** (2 spaces). JSON follows the IDE's code style.
 
+### Running application
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Let the running application open keys | `false` | A script of your development server can ask this IDE to open the translation of a text. For this project, on this machine: it is not shared with your team |
+
+No ready-made script ships yet; this is what one needs to know.
+
+While the setting is on, the IDE writes `~/.i18n-support-plus/<name>.json`, readable by you alone, where `<name>` is the first 32 hexadecimal characters of the SHA-256 of the project's absolute path. It holds the `port` of the IDE and a `token`, new each time the project opens. The script then sends:
+
+```
+POST http://127.0.0.1:<port>/i18n-support-plus/open
+{"token": "…", "namespace": "common", "key": "menu.home", "locale": "fr", "directory": "/path/to/the/application"}
+```
+
+Only `token` and `key` are required; `directory` tells the applications of a monorepo apart. The key opens in the locale given, in the reference locale when that one lacks it. Write `127.0.0.1` rather than `localhost`: the IDE does not listen on IPv6, which `localhost` may mean. The answer is `{"result": "opened"}`, `"not found"` or `"refused"`, and nothing else about the project.
+
+Requests from a page that is not served from this computer are refused, as is any request without the token. Read the file from the development server, and never put the token in a page you publish.
+
 ### All projects
 
 | Setting | Default | Description |

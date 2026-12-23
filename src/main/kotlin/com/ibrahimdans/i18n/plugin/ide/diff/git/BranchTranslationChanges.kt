@@ -2,14 +2,8 @@ package com.ibrahimdans.i18n.plugin.ide.diff.git
 
 import com.ibrahimdans.i18n.plugin.ide.diff.LocalTranslationChanges
 import com.ibrahimdans.i18n.plugin.ide.diff.TranslationChanges
-import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vcs.FilePath
-import com.intellij.openapi.vcs.changes.Change
-import com.intellij.openapi.vcs.changes.ContentRevision
-import com.intellij.openapi.vcs.history.VcsRevisionNumber
-import com.intellij.psi.PsiManager
 import git4idea.changes.GitChangeUtils
 import git4idea.repo.GitRepository
 import git4idea.repo.GitRepositoryManager
@@ -50,11 +44,7 @@ object BranchTranslationChanges {
         val changes = GitRepositoryManager.getInstance(project).repositories
             .filter { branch in namesOf(it) }
             .flatMap { GitChangeUtils.getDiffWithWorkingTree(it, branch, false).orEmpty() }
-        val ofTranslations = ReadAction.compute<List<Change>, RuntimeException> {
-            changes.filter { isTranslation(project, it) }
-        }
-        // The base text comes from `git show`: read here, not under the read action that follows.
-        val loaded = ofTranslations.map { Change(it.beforeRevision?.let(::loaded), it.afterRevision) }
+        val loaded = LocalTranslationChanges.withTextsBefore(project, changes)
         return ReadAction.compute<TranslationChanges, RuntimeException> { LocalTranslationChanges.collect(project, loaded) }
     }
 
@@ -62,20 +52,4 @@ object BranchTranslationChanges {
 
     private fun namesOf(repository: GitRepository): List<String> =
         repository.branches.localBranches.map { it.name } + repository.branches.remoteBranches.map { it.nameForLocalOperations }
-
-    private fun isTranslation(project: Project, change: Change): Boolean {
-        val file = change.afterRevision?.file?.virtualFile ?: return false
-        val psi = PsiManager.getInstance(project).findFile(file) ?: return false
-        return TranslationFileScope.sourceOf(psi) != null
-    }
-
-    /** [revision] with its content read once, now. */
-    private fun loaded(revision: ContentRevision): ContentRevision {
-        val text = revision.content
-        return object : ContentRevision {
-            override fun getContent(): String? = text
-            override fun getFile(): FilePath = revision.file
-            override fun getRevisionNumber(): VcsRevisionNumber = revision.revisionNumber
-        }
-    }
 }

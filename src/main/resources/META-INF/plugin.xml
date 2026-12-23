@@ -92,6 +92,9 @@
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.settings.SetupWizardStartupActivity"/>
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.settings.NuxtLayerStartupActivity"/>
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.whatsnew.WhatsNewStartupActivity"/>
+        <!-- Off by default: the running application opens a key, `POST /i18n-support-plus/open` on the IDE's server. -->
+        <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.browser.BrowserLinkStartupActivity"/>
+        <httpRequestHandler implementation="com.ibrahimdans.i18n.plugin.ide.browser.OpenKeyRequestHandler"/>
         <!-- A translation file above the IDE's intellisense size limit: told why its keys are missing. -->
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.notification.LargeTranslationFileNotifier"/>
         <!-- canCloseContents: an export's report opens as a tab closed with its cross; the translations' own tab is not closable. -->

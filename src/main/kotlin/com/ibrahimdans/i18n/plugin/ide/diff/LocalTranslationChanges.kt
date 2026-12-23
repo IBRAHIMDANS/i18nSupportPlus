@@ -12,8 +12,11 @@ import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.changes.Change
 import com.intellij.openapi.vcs.changes.ChangeListManager
+import com.intellij.openapi.vcs.changes.ContentRevision
+import com.intellij.openapi.vcs.history.VcsRevisionNumber
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
@@ -41,9 +44,37 @@ data class TranslationChanges(
  */
 object LocalTranslationChanges {
 
-    /** The working copy's translation changes. Needs a read action. */
-    fun collect(project: Project): TranslationChanges =
-        collect(project, ChangeListManager.getInstance(project).allChanges)
+    /** The working copy's changes of translation files, ready for [collect]. Runs the VCS, as [withTextsBefore]. */
+    fun ofWorkingCopy(project: Project): List<Change> =
+        withTextsBefore(project, ChangeListManager.getInstance(project).allChanges)
+
+    /**
+     * The [changes] of translation files, their text before the change read now. It may come from a
+     * command (`git show`): call it off the EDT and outside any read action, which would hold back
+     * typing until the command ends. The read action needed to tell the files is taken here.
+     */
+    fun withTextsBefore(project: Project, changes: Collection<Change>): List<Change> =
+        ReadAction.nonBlocking<List<Change>> { changes.filter { isTranslation(project, it) } }
+            .inSmartMode(project)
+            .expireWith(project)
+            .executeSynchronously()
+            .map { Change(it.beforeRevision?.let(::loaded), it.afterRevision) }
+
+    private fun isTranslation(project: Project, change: Change): Boolean {
+        val file = change.afterRevision?.file?.virtualFile ?: return false
+        val psi = PsiManager.getInstance(project).findFile(file) ?: return false
+        return TranslationFileScope.sourceOf(psi) != null
+    }
+
+    /** [revision] with its content read once, now. */
+    private fun loaded(revision: ContentRevision): ContentRevision {
+        val text = revision.content
+        return object : ContentRevision {
+            override fun getContent(): String? = text
+            override fun getFile(): FilePath = revision.file
+            override fun getRevisionNumber(): VcsRevisionNumber = revision.revisionNumber
+        }
+    }
 
     /**
      * The translation changes among [changes], whatever produced them: the working copy, or a
