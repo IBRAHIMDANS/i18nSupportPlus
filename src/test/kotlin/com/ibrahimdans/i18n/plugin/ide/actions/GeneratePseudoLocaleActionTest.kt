@@ -10,9 +10,9 @@ import org.junit.jupiter.api.Test
 
 class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
 
-    private fun generate(): List<String> {
+    private fun generate(locale: String = GeneratePseudoLocaleAction.DEFAULT_LOCALE): List<String> {
         val files = ReadAction.compute<List<GeneratePseudoLocaleAction.PseudoFile>, RuntimeException> {
-            GeneratePseudoLocaleAction.plan(project, GeneratePseudoLocaleAction.DEFAULT_LOCALE)
+            GeneratePseudoLocaleAction.plan(project, locale)
         }
         return GeneratePseudoLocaleAction.write(project, files)
     }
@@ -80,5 +80,15 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
 
         assertEquals(1, second.size, "the pseudo-locale itself is never taken for a reference: $second")
         assertEquals(first, textAt("locales/en-XA/common.json"))
+    }
+
+    /** The marks written as escapes: raw, they would turn the line around in every editor. */
+    @Test
+    fun theRightToLeftLocaleIsWrittenWithEscapedMarks() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("locales/en/common.json", """{"hi": "Hi {{name}}"}""")
+
+        generate(GeneratePseudoLocaleAction.RIGHT_TO_LEFT_LOCALE)
+
+        assertEquals("{\n  \"hi\": \"\\u200f\\u202eHi\\u202c\\u200f {{name}}\"\n}\n", textAt("locales/ar-XB/common.json"))
     }
 }

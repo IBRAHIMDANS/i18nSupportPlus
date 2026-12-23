@@ -19,10 +19,35 @@ package com.ibrahimdans.i18n.plugin.utils
  * custom `nestingPrefix` / `nestingSuffix` is not known here: such a reference is accented as text.
  * An `@` not followed by `:` or `.modifier:` (`user@example.com`) is text.
  *
+ * [Style.RIGHT_TO_LEFT] shows the other half, the layout of an Arabic or Hebrew version: the letters
+ * stay readable but run from right to left, word by word, as Android's and Chrome's `ar-XB` does.
+ *
  * Deterministic: the same message always gives the same result, so regenerating an unchanged file
  * changes nothing.
  */
 object PseudoLocalizer {
+
+    /** What is done to the text a user reads. */
+    enum class Style {
+        /** Accented, and about 30 % longer. */
+        ACCENTED,
+
+        /** Each word shown from right to left by Unicode marks, its letters and length unchanged. */
+        RIGHT_TO_LEFT,
+    }
+
+    /** Languages written from right to left: a pseudo-locale of one of them (`ar-XB`) is mirrored, not accented. */
+    private val RIGHT_TO_LEFT_LANGUAGES = setOf("ar", "fa", "he", "iw", "ps", "ur", "yi")
+
+    /** The style the pseudo-locale [locale] is written in, told by its language. */
+    fun styleOf(locale: String): Style =
+        if (locale.lowercase().split('-', '_').first() in RIGHT_TO_LEFT_LANGUAGES) Style.RIGHT_TO_LEFT else Style.ACCENTED
+
+    /** A right-to-left mark then an override, and what closes them: neutral characters around the word follow it. */
+    private const val RTL_START = "\u200F\u202E"
+    private const val RTL_END = "\u202C\u200F"
+
+    private val WORD = Regex("""\p{L}[\p{L}\p{M}\p{N}]*""")
 
     /** One `·` for every [PADDING_RATIO] letters of text, rounded up. */
     private const val PADDING_RATIO = 0.3
@@ -48,10 +73,11 @@ object PseudoLocalizer {
         ).toMap()
 
     /** [message] pseudo-localized; an empty or blank message is returned as is. */
-    fun localize(message: String): String {
+    fun localize(message: String, style: Style = Style.ACCENTED): String {
         if (message.isBlank()) return message
+        if (style == Style.RIGHT_TO_LEFT) return message(message, ::rightToLeft)
         val counter = LetterCounter()
-        val body = message(message, counter)
+        val body = message(message) { accent(it, counter) }
         val padding = "·".repeat(maxOf(1, Math.ceil(counter.letters * PADDING_RATIO).toInt()))
         return "[$body $padding]"
     }
@@ -60,8 +86,8 @@ object PseudoLocalizer {
         var letters = 0
     }
 
-    /** [text] with its readable parts accented and every brace group handled by [braces]. */
-    private fun message(text: String, counter: LetterCounter): String {
+    /** [text] with its readable parts passed through [transform] and every brace group handled by [braces]. */
+    private fun message(text: String, transform: (String) -> String): String {
         val out = StringBuilder()
         var index = 0
         while (index < text.length) {
@@ -79,14 +105,14 @@ object PseudoLocalizer {
                     out.append(text, index, text.length)
                     break
                 }
-                out.append(braces(text.substring(index, end + 1), counter))
+                out.append(braces(text.substring(index, end + 1), transform))
                 index = end + 1
                 continue
             }
             // From index + 1: a `$t(` at index was either kept above or is never closed, then text.
             val next = listOf(text.indexOf('{', index), text.indexOf(NESTING_PREFIX, index + 1))
                 .filter { it >= 0 }.minOrNull() ?: text.length
-            out.append(plain(text.substring(index, next), counter))
+            out.append(plain(text.substring(index, next), transform))
             index = next
         }
         return out.toString()
@@ -97,7 +123,7 @@ object PseudoLocalizer {
      * `plural` / `select` / `selectordinal` keeps its argument and selectors, its branches
      * being messages of their own.
      */
-    private fun braces(group: String, counter: LetterCounter): String {
+    private fun braces(group: String, transform: (String) -> String): String {
         val inner = group.substring(1, group.length - 1)
         val parts = topLevelSplit(inner, limit = 3)
         if (parts.size < 3 || parts[1].trim() !in ICU_TYPES) return group
@@ -113,25 +139,27 @@ object PseudoLocalizer {
             val close = matchingBrace(rest, open)
             if (close < 0) return group
             branches.append(rest, index, open + 1)
-            branches.append(message(rest.substring(open + 1, close), counter))
+            branches.append(message(rest.substring(open + 1, close), transform))
             branches.append('}')
             index = close + 1
         }
         return "{${parts[0]},${parts[1]},$branches}"
     }
 
-    /** [text] outside any brace: letters accented, protected tokens kept. */
-    private fun plain(text: String, counter: LetterCounter): String {
+    /** [text] outside any brace: passed through [transform], protected tokens kept. */
+    private fun plain(text: String, transform: (String) -> String): String {
         val out = StringBuilder()
         var index = 0
         for (match in PROTECTED.findAll(text)) {
-            out.append(accent(text.substring(index, match.range.first), counter))
+            out.append(transform(text.substring(index, match.range.first)))
             out.append(match.value)
             index = match.range.last + 1
         }
-        out.append(accent(text.substring(index), counter))
+        out.append(transform(text.substring(index)))
         return out.toString()
     }
+
+    private fun rightToLeft(text: String): String = WORD.replace(text) { RTL_START + it.value + RTL_END }
 
     private fun accent(text: String, counter: LetterCounter): String =
         text.map { char ->
