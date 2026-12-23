@@ -1,6 +1,10 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.intellij.openapi.application.runWriteAction
+import com.intellij.openapi.vfs.VirtualFileManager
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.testFramework.PlatformTestUtil
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -74,12 +78,30 @@ class TranslationSourceMatcherTest : PlatformBaseTest() {
         )
     }
 
+    /** The platform sends one event for a folder, none for the files in it. */
     @Test
-    fun directoryTriggersNothing() {
-        val matcher = matcherSeededWith("locales/fr/common.json")
-        val dir = myFixture.findFileInTempDir("locales/fr")
+    fun aFolderHoldingTranslationsTriggersReload() {
+        val displayed = setOf("/app/locales/fr/common.json")
+        val matcher = TranslationSourceMatcher(project)
 
-        assertFalse(matcher.matches(dir, isContentChange = false))
+        assertTrue(matcher.matchesFolder(listOf("/app/locales/fr"), displayed), "the folder of a displayed file, deleted")
+        assertTrue(matcher.matchesFolder(listOf("/app/i18n", "/app/locales"), displayed), "a folder above it, renamed")
+        assertTrue(matcher.matchesFolder(listOf("/app/locales/de"), displayed), "a locale appearing next to the others")
+        assertFalse(matcher.matchesFolder(listOf("/app/dist"), displayed), "a build folder")
+        assertFalse(matcher.matchesFolder(listOf("/app/locales/f"), displayed.map { it.replace("/fr/", "/x/y/fr/") }.toSet()), "a name is not a prefix")
+    }
+
+    @Test
+    fun deletingTheFolderOfALocaleTriggersReload() {
+        val matcher = matcherSeededWith("locales/fr/common.json", "locales/en/common.json")
+        val events = mutableListOf<VFileEvent>()
+        project.messageBus.connect(testRootDisposable).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+            override fun after(batch: MutableList<out VFileEvent>) { events += batch }
+        })
+
+        runWriteAction { myFixture.findFileInTempDir("locales/fr").delete(this) }
+
+        assertTrue(matcher.matchesAny(events))
     }
 
     @Test
