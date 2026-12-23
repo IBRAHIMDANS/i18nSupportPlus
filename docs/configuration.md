@@ -141,7 +141,7 @@ Per-format settings; the first one is the **indentation of the keys generated in
 |---------|---------|-------------|
 | Let the running application open keys | `false` | A script of your development server can ask this IDE to open the translation of a text. For this project, on this machine: it is not shared with your team |
 
-No ready-made script ships yet; this is what one needs to know.
+For i18next, [the browser package](../browser/README.md) does it: Alt+click a text to open its translation. It is not on npm yet. For any other library, this is what a script needs to know.
 
 While the setting is on, the IDE writes `~/.i18n-support-plus/<name>.json`, readable by you alone, where `<name>` is the first 32 hexadecimal characters of the SHA-256 of the project's absolute path. It holds the `port` of the IDE and a `token`, new each time the project opens. The script then sends:
 

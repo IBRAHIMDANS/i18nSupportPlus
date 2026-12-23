@@ -1,0 +1,50 @@
+{
+  "name": "@ibrahimdans/i18n-support-plus-browser",
+  "version": "0.1.0",
+  "description": "Alt+click a text of your running application to open its translation in your JetBrains IDE, with the I18n Support Plus plugin (i18next)",
+  "keywords": [
+    "i18n",
+    "i18next",
+    "react-i18next",
+    "translations",
+    "jetbrains",
+    "webstorm",
+    "vite"
+  ],
+  "homepage": "https://github.com/IBRAHIMDANS/i18nSupportPlus/tree/main/browser#readme",
+  "bugs": "https://github.com/IBRAHIMDANS/i18nSupportPlus/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/IBRAHIMDANS/i18nSupportPlus.git",
+    "directory": "browser"
+  },
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.d.ts",
+      "default": "./src/index.js"
+    },
+    "./server": {
+      "types": "./src/server.d.ts",
+      "default": "./src/server.js"
+    },
+    "./vite": {
+      "types": "./src/vite.d.ts",
+      "default": "./src/vite.js"
+    }
+  },
+  "files": [
+    "src"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "i18next": "^27.2.6"
+  }
+}
