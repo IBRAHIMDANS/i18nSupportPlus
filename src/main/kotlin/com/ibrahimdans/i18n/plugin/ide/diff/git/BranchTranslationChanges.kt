@@ -4,7 +4,11 @@ import com.ibrahimdans.i18n.plugin.ide.diff.LocalTranslationChanges
 import com.ibrahimdans.i18n.plugin.ide.diff.TranslationChanges
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vcs.VcsException
+import com.intellij.openapi.vfs.VirtualFile
+import git4idea.GitUtil
 import git4idea.changes.GitChangeUtils
+import git4idea.history.GitHistoryUtils
 import git4idea.repo.GitRepository
 import git4idea.repo.GitRepositoryManager
 
@@ -37,16 +41,24 @@ object BranchTranslationChanges {
     }
 
     /**
-     * The translation changes of the working tree against [branch], in every repository holding
-     * it. Runs `git`: call it off the EDT and outside any read action, which it takes itself.
+     * The translation changes of the working tree since it left [branch], in every repository holding
+     * it: what [branch] itself changed since is not a change of the working tree. Runs `git`: call it off the EDT and outside any read action, which it takes itself.
      */
     fun collect(project: Project, branch: String): TranslationChanges {
         val changes = GitRepositoryManager.getInstance(project).repositories
             .filter { branch in namesOf(it) }
-            .flatMap { GitChangeUtils.getDiffWithWorkingTree(it, branch, false).orEmpty() }
+            .flatMap { GitChangeUtils.getDiffWithWorkingTree(it, startOf(project, it.root, branch), false).orEmpty() }
         val loaded = LocalTranslationChanges.withTextsBefore(project, changes)
         return ReadAction.compute<TranslationChanges, RuntimeException> { LocalTranslationChanges.collect(project, loaded) }
     }
+
+    /** The commit the repository at [root] left [branch] at, or [branch] when they share none, as in a shallow clone. */
+    internal fun startOf(project: Project, root: VirtualFile, branch: String): String =
+        try {
+            GitHistoryUtils.getMergeBase(project, root, GitUtil.HEAD, branch)?.rev
+        } catch (_: VcsException) {
+            null
+        } ?: branch
 
     private val PREFERRED_BASES = listOf("origin/main", "origin/master", "origin/develop", "main", "master", "develop")
 

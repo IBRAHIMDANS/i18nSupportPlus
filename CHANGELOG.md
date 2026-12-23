@@ -9,6 +9,7 @@
 - [Previews] **You choose what is written, and the button says how much**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* show aligned columns with a check box per line, and buttons such as *Add 2 Empty Keys* or *Extract 7 Texts*, disabled when nothing is checked. *Sync Keys* now shows each key's reference value.
 - [Tool window] **The Table uses the whole width**: the translation columns share the room left, and still scroll when there are many locales. *No reference* is no longer cut. The Menu key opens the menu of the selected cell.
 
+- [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* (Tools menu) translates only the keys your branch adds or changes that the other languages did not follow, with a preview.
 - [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured. JSON and YAML files.
 - [Translate] **Say what a key is for**: *Edit Translation* has a description and a maximum length, sent to the translation engines and to AI agents. They are kept in `.i18n-context.json`, committed with your project, and follow the key when it is renamed, moved or deleted.
 - [Git] **Translation changes copied for a pull request**: *Copy as Markdown* in *Translation Changes* gives a summary per locale and the old and new values.
@@ -17,6 +18,8 @@
 
 ### Fixes
 
+- [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
+- [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
