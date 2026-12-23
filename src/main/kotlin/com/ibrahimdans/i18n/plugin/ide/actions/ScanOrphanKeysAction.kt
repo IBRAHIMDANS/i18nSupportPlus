@@ -6,8 +6,11 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.PlatformDataKeys
 import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.ui.SimpleToolWindowPanel
+import com.intellij.openapi.util.IconLoader
 import java.awt.Component
 import java.awt.Container
+
+private val DISABLED_ICON = IconLoader.getIcon("/icons/toolbar/count_usages_disabled.svg", ScanOrphanKeysAction::class.java)
 
 /**
  * Counts the code usages of every translation key and fills the table's *Usage* column.
@@ -32,6 +35,8 @@ class ScanOrphanKeysAction : DumbAwareAction() {
     override fun update(e: AnActionEvent) {
         val panel = targetPanel(e)
         e.presentation.isEnabled = e.project != null && panel != null && !panel.isScanning
+        // The filter the platform greys an icon with turns this one into a plain square in a dark theme.
+        e.presentation.disabledIcon = DISABLED_ICON
     }
 
     override fun actionPerformed(e: AnActionEvent) {

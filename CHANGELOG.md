@@ -7,7 +7,7 @@
 - [Tool window] **The toolbar's icons say what they do**: *Add Translation*, *Add Namespace*, *Sync Keys*, *Count Key Usages* and *Check Translation Bundle* each have a coloured icon of their own, in light and dark themes.
 - [Tool window] **Stats says what is left to translate**: a sentence gives the answer (*fr is 94% translated, 3 of 50 keys left*) next to *Fill Missing Translations…*, a *To do* column counts the missing keys of each namespace, and the tab now works with the keyboard (*Enter* lists the missing keys).
 - [Previews] **You choose what is written, and the button says how much**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* show aligned columns with a check box per line, and buttons such as *Add 2 Empty Keys* or *Extract 7 Texts*, disabled when nothing is checked. *Sync Keys* now shows each key's reference value.
-- [Tool window] **The Table uses the whole width**: the translation columns share the room left, and still scroll when there are many locales. The Menu key opens the menu of the selected cell.
+- [Tool window] **The Table uses the whole width**: the translation columns share the room left, and still scroll when there are many locales. *No reference* is no longer cut. The Menu key opens the menu of the selected cell.
 
 ### Fixes
 

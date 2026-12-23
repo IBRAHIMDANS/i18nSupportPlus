@@ -68,7 +68,11 @@ Vues *Tree / Table / Stats* dans la barre d'outils (#669), libellés et sous-pag
 `toolwindow-stats-popup.png`. Les vues *Table* n'ont pas changé.
 
 **Refaites le 2026-12-23** (nouvelle vue *Stats*, icônes de la barre d'outils) : `toolwindow-tree.png`, `toolwindow-tree-namespaces.png`,
-`toolwindow-stats.png`, `toolwindow-stats-popup.png`. Les vues *Table* montrent encore les anciennes icônes.
+`toolwindow-stats.png`, `toolwindow-stats-popup.png`. Puis, avec les colonnes de langue qui prennent la largeur libre : `toolwindow-table.png`,
+`toolwindow-table-namespace-filter.png`, `toolwindow-table-orphans.png` et `sync-missing-keys.png`.
+
+**À refaire à la prochaine session Starter** : `settings*.png` et `Setup-wizard-step-*.png` (boutons *Add* / *Remove*,
+commentaires plus étroits, étape courante soulignée).
 
 | Fichier | Contenu |
 |---|---|

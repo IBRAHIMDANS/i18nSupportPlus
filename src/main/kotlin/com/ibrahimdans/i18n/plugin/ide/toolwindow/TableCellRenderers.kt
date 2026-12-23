@@ -362,6 +362,11 @@ internal fun layOutColumns(
         widths.getOrNull(i)?.let { column.preferredWidth = JBUI.scale(it) }
         // A namespace name has no reason to fit in a width chosen for "common".
         if (withNamespace && i == 0) column.preferredWidth = maxOf(column.preferredWidth, contentWidth(table, i) + JBUI.scale(SORT_ARROW_WIDTH))
+        if (i == usageColIdx && scanned) {
+            // Its longest text is a status, not a number: "No reference" was cut at the column's usual width.
+            val orphan = usageRenderer.getTableCellRendererComponent(table, 0, false, false, 0, i)
+            column.preferredWidth = maxOf(column.preferredWidth, orphan.preferredSize.width + JBUI.scale(12))
+        }
         if (i == usageColIdx && !scanned) {
             column.headerValue = PluginBundle.message("toolwindow.table.column.usage.not.scanned")
             // The column's usual width cut the header to "Usage (not c…": it grows to the whole of it.
