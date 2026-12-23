@@ -67,15 +67,18 @@ Vues *Tree / Table / Stats* dans la barre d'outils (#669), libellés et sous-pag
 **Refaites le 2026-11-03** (icônes New UI de #826) : `toolwindow-tree.png`, `toolwindow-tree-namespaces.png`,
 `toolwindow-stats-popup.png`. Les vues *Table* n'ont pas changé.
 
+**Refaites le 2026-12-23** (nouvelle vue *Stats*, icônes de la barre d'outils) : `toolwindow-tree.png`, `toolwindow-tree-namespaces.png`,
+`toolwindow-stats.png`, `toolwindow-stats-popup.png`. Les vues *Table* montrent encore les anciennes icônes.
+
 | Fichier | Contenu |
 |---|---|
 | `toolwindow-tree-namespaces.png` | les cinq groupes repliés avec leur complétude, dont `common (default)` |
-| `toolwindow-tree.png` | groupes de namespace dépliés (`common`, `auth`, `dashboard`), badges `EN✓ FR✓`, légende |
+| `toolwindow-tree.png` | groupes de namespace dépliés (`common`, `auth`, `dashboard`), badges `en✓ fr✓`, légende |
 | `toolwindow-table.png` | colonne Namespace avec `common (default)`, deux cellules *Missing*, en-tête *Usage (not counted)* |
 | `toolwindow-table-namespace-filter.png` | combo *All namespaces* déroulée, `common (default)` en tête |
 | `toolwindow-table-orphans.png` | filtre `auth`, après **Count Key Usages** : ligne *No reference* (`errors.accountLocked`, lue par aucun code) avec le menu ouvert sur *Delete Key with No Reference*. `deposit-box` n'a plus de clé orpheline depuis que le comptage lit `<Trans i18nKey>` |
-| `toolwindow-stats.png` | matrice Namespace × locale, ligne Total, `common (default)`, barres vertes/orange |
-| `toolwindow-stats-popup.png` | popup `common (default) — 'fr': 2 missing, 0 empty` sous la cellule (titre tronqué par la popup) |
+| `toolwindow-stats.png` | phrase de synthèse, bouton *Fill Missing Translations…*, ligne *All namespaces*, barres vertes/orange, colonne *To do* |
+| `toolwindow-stats-popup.png` | popup `common (default) — 'fr': 2 missing, 0 empty` sous la cellule |
 | `toolwindow-create-translation.png` | dialogue *Create Translation* rempli (clé vérifiée, chemins, *Copy Reference to Empty Locales*) |
 | `toolwindow-create-namespace.png` | sous-dialogue *Add Namespace* ouvert par le `+` |
 | `settings.png` | page principale : *Namespaces and separators*, *Where translations are searched*, *Checks* |
