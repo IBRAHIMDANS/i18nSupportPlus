@@ -13,6 +13,16 @@ inputs:
     description: The release of i18n-check to run (`1.16.0`). By default, the action's own tag, else the latest release.
     required: false
     default: ''
+  comment:
+    description: >-
+      `true` to say, in a comment on the pull request, which translations it changes and which locales it leaves behind.
+      The job needs `pull-requests: write`.
+    required: false
+    default: 'false'
+  project:
+    description: The directory of the project the comment is about, from the repository's root.
+    required: false
+    default: '.'
 
 runs:
   using: composite
@@ -34,6 +44,18 @@ runs:
         gh release download $tag --repo IBRAHIMDANS/i18nSupportPlus --pattern 'i18n-check-*.zip' --dir "$RUNNER_TEMP/i18n-check"
         unzip -q "$RUNNER_TEMP"/i18n-check/i18n-check-*.zip -d "$RUNNER_TEMP/i18n-check"
         echo "$(ls -d "$RUNNER_TEMP"/i18n-check/i18n-check-*/)bin" >> "$GITHUB_PATH"
+
+    # Before the check, which may fail the job.
+    - name: Comment on the pull request
+      if: inputs.comment == 'true' && github.event.pull_request
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        PROJECT: ${{ inputs.project }}
+        PR: ${{ github.event.pull_request.number }}
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      run: '"$GITHUB_ACTION_PATH/cli/comment-pull-request.sh" "$PROJECT"'
 
     - name: Run i18n-check
       shell: bash
