@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.ide.dialog.MachineTranslationPreviewDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -24,6 +25,7 @@ import com.ibrahimdans.i18n.plugin.translate.PluralTranslationPlan
 import com.ibrahimdans.i18n.plugin.translate.SendEstimate
 import com.ibrahimdans.i18n.plugin.translate.Translation
 import com.ibrahimdans.i18n.plugin.translate.TranslatedBy
+import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.translate.TranslationContext
 import com.ibrahimdans.i18n.plugin.translate.TranslationMemory
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
@@ -228,7 +230,9 @@ internal object MachineFill {
     }
 
     /** What a pass works on: the module's [translations], read once, and the [items] of each target locale, in order. */
-    private class Planned(val translations: Map<String, Map<String, String>>, val config: Config, val items: Map<String, List<Item>>)
+    private class Planned(
+        val translations: Map<String, Map<String, String>>, val config: Config, val items: Map<String, List<Item>>, val notes: Map<String, KeyNote>,
+    )
 
     /** The items [itemsFor] picks in each locale of [targets], the module's translations read once for them all. */
     private fun plannedFor(
@@ -236,7 +240,7 @@ internal object MachineFill {
         itemsFor: (Map<String, Map<String, String>>, String) -> List<Item>,
     ): Planned {
         val translations = TranslationDataLoader.loadAllTranslations(project, module)
-        return Planned(translations, Settings.getInstance(project).config(), targets.associateWith { itemsFor(translations, it) })
+        return Planned(translations, Settings.getInstance(project).config(), targets.associateWith { itemsFor(translations, it) }, KeyNotes.spelled(project, module))
     }
 
     /** The proposals of every target of [planned], its items translated; null when [indicator] was cancelled. */
@@ -245,7 +249,7 @@ internal object MachineFill {
         for ((target, items) in planned.items) {
             indicator.text = PluginBundle.message("action.fill.progress.locale", target)
             if (items.isNotEmpty()) {
-                proposals += translate(items, provider, source, target, indicator, planned.translations, planned.config) ?: return null
+                proposals += translate(items, provider, source, target, indicator, planned.translations, planned.config, planned.notes) ?: return null
             }
         }
         return proposals
@@ -424,7 +428,7 @@ internal object MachineFill {
      */
     fun translate(
         items: List<Item>, provider: TranslationProvider, source: String, target: String, indicator: ProgressIndicator?,
-        known: Map<String, Map<String, String>> = emptyMap(), config: Config = Config(),
+        known: Map<String, Map<String, String>> = emptyMap(), config: Config = Config(), notes: Map<String, KeyNote> = emptyMap(),
     ): List<Proposal>? {
         val (examples, remembered, sent) = selectionOf(items, known, source, target)
         val calls = sent.chunked(KEYS_PER_CALL)
@@ -438,7 +442,7 @@ internal object MachineFill {
                         return@submit call.map { Translation.Failed(PluginBundle.message("action.fill.stopped", reason)) }
                     }
                     provider.translate(
-                        TranslationRequest(call.map { it.sent }, source, target, contextOf(call, examples, source, target, config)),
+                        TranslationRequest(call.map { it.sent }, source, target, contextOf(call, examples, source, target, config, notes)),
                         indicator?.asCancellation()
                     ).also(stop::record)
                 }
@@ -496,14 +500,16 @@ internal object MachineFill {
     /**
      * What the engine is told about [call]: UI strings, their keys in order — a hint to each one's
      * meaning — then the translations [known] already holds next to them or with their words, once
-     * for the whole call ([TranslationContext]).
+     * for the whole call ([TranslationContext]); before them, what the team wrote about the keys ([notes]).
      */
     internal fun contextOf(
         call: List<Item>, known: Map<String, Map<String, String>> = emptyMap(), source: String = "", target: String = "",
-        config: Config = Config(),
+        config: Config = Config(), notes: Map<String, KeyNote> = emptyMap(),
     ): String {
         val keys = call.map { it.key }
-        return TranslationContext.of(TranslationContext.header(keys), keys, call.map { it.source }, known, source, target, config)
+        val said = keys.mapNotNull { key -> KeyNotes.noteFor(notes, key, config.pluralSeparator)?.let { key to it } }.toMap()
+        val header = TranslationContext.withNotes(TranslationContext.header(keys), keys, said)
+        return TranslationContext.of(header, keys, call.map { it.source }, known, source, target, config)
     }
 
     /** Where a translation by the machine comes from, as a review records it: `machine:<engine>`. */
@@ -561,7 +567,9 @@ internal object MachineFill {
         val synchronizer = KeysSynchronizer()
         val sources = ReadAction.compute<List<LocalizationSource>, RuntimeException> { TranslationDataLoader.findSources(project, module) }
         val current = TranslationDataLoader.loadAllTranslations(project, module)
-        val order = referenceOrder(project, module, config, sources)
+        val referenceKeys = referenceKeys(project, module, config, sources)
+        val order = referenceKeys.withIndex().associate { (index, key) -> key to index }
+        val placed = synchronizer.orderOf(referenceKeys, config)
         val viewModel = DialogViewModel(project)
         WriteCommandAction.writeCommandAction(project)
             .withName(command)
@@ -569,13 +577,13 @@ internal object MachineFill {
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> {
                 val written = accepted.mapValues { (target, values) ->
-                    // Appended in the reference's key order, so an empty file reads like the reference.
+                    // In the reference's key order, so an empty file reads like the reference.
                     values.entries.sortedBy { order[it.key] ?: Int.MAX_VALUE }.associate { it.key to it.value }.filter { (key, value) ->
                         val now = current[key]?.get(target)
                         val seen = replaced[target]?.get(key)
                         if (if (seen == null) !now.isNullOrBlank() else now != seen) return@filter false
                         val file = translationFileFor(key, target, sources, config) ?: return@filter false
-                        viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value)
+                        viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
                         true
                     }
                 }
@@ -587,16 +595,14 @@ internal object MachineFill {
     }
 
     /**
-     * Each key of the reference locale among [sources] (`key -> position`), in the order its files
-     * list it: a key the reference lacks has none and is written after, in the order received.
+     * The keys of the reference locale among [sources], in the order its files list them: a key the
+     * reference lacks is written after them, in the order received.
      */
-    private fun referenceOrder(
-        project: Project, module: ModuleConfig?, config: Config, sources: List<LocalizationSource>,
-    ): Map<String, Int> {
+    fun referenceKeys(project: Project, module: ModuleConfig?, config: Config, sources: List<LocalizationSource>): List<String> {
         val locales = TranslationDataLoader.localesOf(sources)
-        val reference = ReferenceLocale.of(module, config, locales) ?: locales.firstOrNull() ?: return emptyMap()
+        val reference = ReferenceLocale.of(module, config, locales) ?: locales.firstOrNull() ?: return emptyList()
         val referenceSources = sources.filter { TranslationDataLoader.isOfLocale(it, reference) }
-        return TranslationDataLoader.translationsOf(project, referenceSources).keys.withIndex().associate { (index, key) -> key to index }
+        return TranslationDataLoader.translationsOf(project, referenceSources).keys.toList()
     }
 
     /**

@@ -477,6 +477,57 @@ class FillMissingTranslationsActionTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a key goes where the reference has it, the keys already there staying in place`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/auth.json", referenceAuth)
+        val italian = addFileToProject("locales/it/auth.json", """{
+  "extra": "Altro",
+  "login": {
+    "title": "Accedi",
+    "button": "Vai"
+  }
+}
+""")
+
+        MachineFill.write(project, null, "it", mapOf("auth:errors.required" to "Obbligatorio", "auth:login.form" to "Modulo"))
+
+        Assertions.assertEquals("""{
+  "extra": "Altro",
+  "login": {
+    "title": "Accedi",
+    "form": "Modulo",
+    "button": "Vai"
+  },
+  "errors": {
+    "required": "Obbligatorio"
+  }
+}
+""", FileDocumentManager.getInstance().getDocument(italian.virtualFile)!!.text)
+    }
+
+    @Test
+    fun `a YAML key goes where the reference has it, comments kept`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/auth.yml", "first: One\nlogin:\n  title: Sign in\n  form: Form\n  button: Go\n")
+        val italian = addFileToProject("locales/it/auth.yml", "# Accesso\nlogin:\n  title: Accedi\n  # Verbo\n  button: Vai\n")
+
+        MachineFill.write(project, null, "it", mapOf("auth:first" to "Uno", "auth:login.form" to "Modulo"))
+
+        val text = FileDocumentManager.getInstance().getDocument(italian.virtualFile)!!.text
+        Assertions.assertEquals("# Accesso\nfirst: Uno\nlogin:\n  title: Accedi\n  form: Modulo\n  # Verbo\n  button: Vai\n", text)
+    }
+
+    @Test
+    fun `one key out of two missing, each one is written between its neighbours`() = myFixture.runWithConfig(config) {
+        val keys = (0 until 200).map { "key%04d".format(it) }
+        fun json(names: List<String>) = names.joinToString(",\n", "{\n", "\n}\n") { "  \"$it\": \"$it\"" }
+        addFileToProject("locales/en/big.json", json(keys))
+        val italian = addFileToProject("locales/it/big.json", json(keys.filterIndexed { index, _ -> index % 2 == 0 }))
+
+        MachineFill.write(project, null, "it", keys.filterIndexed { index, _ -> index % 2 == 1 }.associate { "big:$it" to it })
+
+        Assertions.assertEquals(json(keys), FileDocumentManager.getInstance().getDocument(italian.virtualFile)!!.text)
+    }
+
+    @Test
     fun `accepted values are written in one undoable command, existing ones untouched`() = myFixture.runWithConfig(config) {
         addFileToProject("locales/en/common.json", """{"title": "Title", "save": "Save", "cancel": "Cancel"}""")
         val fr = addFileToProject("locales/fr/common.json", """{"title": "Titre", "save": ""}""")

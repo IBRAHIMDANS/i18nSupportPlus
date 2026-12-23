@@ -272,6 +272,8 @@
             <action id="com.ibrahimdans.i18n.SortAllTranslationFiles"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.SortAllTranslationFilesAction"/>
             <separator/>
+            <action id="com.ibrahimdans.i18n.AddLanguage"
+                    class="com.ibrahimdans.i18n.plugin.ide.actions.AddLanguageAction"/>
             <action id="com.ibrahimdans.i18n.FillMissingTranslations"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction"/>
             <action id="com.ibrahimdans.i18n.RetranslateStale"

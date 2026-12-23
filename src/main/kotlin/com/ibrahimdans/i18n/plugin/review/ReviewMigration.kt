@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.review
 
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -32,6 +33,9 @@ data class ReviewMove(val from: ReviewSpot, val to: ReviewKey, val flat: Boolean
  * The caller computes them *before* touching the PSI, then calls [move] or [remove] inside its own
  * command, so that one Ctrl+Z restores the translations and their reviews together.
  *
+ * The notes of the key ([KeyNotes]) follow it the same way. They are the key's, not one locale's: a move
+ * seen in several locales is one, and they go only when the key is deleted from all of them.
+ *
  * A review keeps its hash when it moves: the value did not change, an approval still holds.
  *
  * Nothing is ever purged automatically: a key whose translation is gone by other means keeps an
@@ -47,13 +51,13 @@ object ReviewMigration {
      * the rest of its path kept: `button.save` follows `button` → `actions` to `actions.save`. All
      * moves read the reviews as they were, so a chain (`a` → `b`, `b` → `c`) cannot move a review twice.
      */
-    fun moved(reviews: Map<ReviewKey, Review>, moves: List<Pair<ReviewKey, ReviewKey>>, levelSeparator: String?): Map<ReviewKey, Review> =
+    fun <V> moved(reviews: Map<ReviewKey, V>, moves: List<Pair<ReviewKey, ReviewKey>>, levelSeparator: String?): Map<ReviewKey, V> =
         movedEach(reviews, moves.map { (from, to) -> Triple(from, to, levelSeparator) })
 
     /** [moved], each move with its own level separator (null for a flat key). */
-    private fun movedEach(reviews: Map<ReviewKey, Review>, moves: List<Triple<ReviewKey, ReviewKey, String?>>): Map<ReviewKey, Review> {
+    private fun <V> movedEach(reviews: Map<ReviewKey, V>, moves: List<Triple<ReviewKey, ReviewKey, String?>>): Map<ReviewKey, V> {
         val result = reviews.toMutableMap()
-        val arrived = mutableMapOf<ReviewKey, Review>()
+        val arrived = mutableMapOf<ReviewKey, V>()
         for ((from, to, levelSeparator) in moves) {
             if (from == to) continue
             reviews.filterKeys { covers(from, it, levelSeparator) }.forEach { (key, review) ->
@@ -65,7 +69,7 @@ object ReviewMigration {
     }
 
     /** [reviews] without those of [keys] nor of any key below them: deleting a property deletes its children. */
-    fun removed(reviews: Map<ReviewKey, Review>, keys: Collection<ReviewKey>, levelSeparator: String?): Map<ReviewKey, Review> =
+    fun <V> removed(reviews: Map<ReviewKey, V>, keys: Collection<ReviewKey>, levelSeparator: String?): Map<ReviewKey, V> =
         reviews.filterKeys { candidate -> keys.none { covers(it, candidate, levelSeparator) } }
 
     /** True when [candidate] is [key] or lies below it, one level separator further down. */
@@ -104,7 +108,7 @@ object ReviewMigration {
 
     /**
      * Where the review of [element] — a node of a translation file, property, name or value — lives.
-     * Null when reviews are off for its module (no `.i18n-reviews` folder), or it is no translation.
+     * Null when its module keeps neither reviews (no `.i18n-reviews` folder) nor notes, or it is no translation.
      */
     fun spotOf(element: PsiElement): ReviewSpot? = placeOf(element)?.let { ReviewSpot(it.root, it.locale, it.key(it.namespace, it.path)) }
 
@@ -126,27 +130,38 @@ object ReviewMigration {
 
     /**
      * Files the reviews of [moves] under their new keys, those below them following unless a move is
-     * [ReviewMove.flat]. Returns false when a review file could not be written.
+     * [ReviewMove.flat], and the notes of the keys with them. Returns false when a file could not be written.
      */
     fun move(project: Project, moves: Collection<ReviewMove>): Boolean {
         if (moves.isEmpty()) return true
         val separator = levelSeparator(Settings.getInstance(project).config())
         val store = ReviewStore.getInstance(project)
-        return moves.distinct().groupBy { it.from.root to it.from.locale }.map { (place, inFile) ->
-            store.update(place.first, place.second) { reviews ->
-                movedEach(reviews, inFile.map { move -> Triple(move.from.key, move.to, separator.takeUnless { move.flat }) })
+        fun <V> moved(kept: Map<ReviewKey, V>, inFile: List<ReviewMove>) =
+            movedEach(kept, inFile.map { move -> Triple(move.from.key, move.to, separator.takeUnless { move.flat }) })
+        val reviewsMoved = moves.distinct().filter { store.isEnabled(it.from.root) }.groupBy { it.from.root to it.from.locale }
+            .map { (place, inFile) -> store.update(place.first, place.second) { moved(it, inFile) } }
+        val notesMoved = moves.filter { KeyNotes.existIn(it.from.root) }.groupBy { it.from.root }
+            .map { (root, inRoot) ->
+                KeyNotes.update(root) { notes -> moved(notes, inRoot.distinctBy { Triple(it.from.key, it.to, it.flat) }) }
             }
-        }.all { it }
+        return (reviewsMoved + notesMoved).all { it }
     }
 
-    /** Deletes the reviews at [spots], and those of the keys below them. Returns false when a review file could not be written. */
-    fun remove(project: Project, spots: Collection<ReviewSpot>): Boolean {
+    /**
+     * Deletes the reviews at [spots], and those of the keys below them; their notes too, unless the key
+     * is deleted from one file only ([everyLocale] false). Returns false when a file could not be written.
+     */
+    fun remove(project: Project, spots: Collection<ReviewSpot>, everyLocale: Boolean = true): Boolean {
         if (spots.isEmpty()) return true
         val separator = levelSeparator(Settings.getInstance(project).config())
         val store = ReviewStore.getInstance(project)
-        return spots.groupBy { it.root to it.locale }.map { (place, inFile) ->
+        val reviewsRemoved = spots.filter { store.isEnabled(it.root) }.groupBy { it.root to it.locale }.map { (place, inFile) ->
             store.update(place.first, place.second) { removed(it, inFile.map(ReviewSpot::key), separator) }
-        }.all { it }
+        }
+        val notesRemoved = if (!everyLocale) emptyList() else spots.filter { KeyNotes.existIn(it.root) }.groupBy { it.root }.map { (root, inRoot) ->
+            KeyNotes.update(root) { removed(it, inRoot.map(ReviewSpot::key).distinct(), separator) }
+        }
+        return (reviewsRemoved + notesRemoved).all { it }
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────────
@@ -164,7 +179,7 @@ object ReviewMigration {
 
     /**
      * What [element] is in the review files, the module's folder checked first: a project without
-     * reviews pays no source lookup.
+     * reviews nor notes pays no source lookup.
      */
     private fun placeOf(element: PsiElement): Place? {
         val file = element.containingFile ?: return null
@@ -173,7 +188,7 @@ object ReviewMigration {
         val config = Settings.getInstance(project).config()
         val module = if (config.modules.isEmpty()) null
             else ModuleSources.owner(config.modules, ModuleSources.FilePath.of(virtualFile, project.basePath ?: ""))
-        val root = ReviewLocation.rootOf(project, module)?.takeIf { ReviewStore.getInstance(project).isEnabled(it) } ?: return null
+        val root = ReviewLocation.rootOf(project, module)?.takeIf { ReviewStore.getInstance(project).isEnabled(it) || KeyNotes.existIn(it) } ?: return null
         val path = TranslationFileKeys.pathOf(element).takeIf { it.isNotEmpty() } ?: return null
         val source = TranslationFileScope.sourceOf(file) ?: return null
         val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())

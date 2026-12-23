@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.extensions.localization.json.JsonElementTree
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
+import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.deletePropertyAndSeparator
@@ -159,7 +160,8 @@ private class DeleteUnusedKeyFix : LocalQuickFix {
     override fun applyFix(project: Project, descriptor: ProblemDescriptor) {
         val target = targetOf(descriptor.psiElement ?: return)
         // Before the deletion: the review's key is rebuilt from the property's PSI.
-        val reviews = ReviewMigration.spotsOf(listOf(target))
+        val store = ReviewStore.getInstance(project)
+        val reviews = ReviewMigration.spotsOf(listOf(target)).filter { store.isEnabled(it.root) }
         if (reviews.isEmpty()) {
             WriteCommandAction.runWriteCommandAction(project, getName(), null, { delete(target) }, target.containingFile)
             return
@@ -172,7 +174,8 @@ private class DeleteUnusedKeyFix : LocalQuickFix {
                 .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
                 .run<RuntimeException> {
                     delete(target)
-                    ReviewMigration.remove(project, reviews)
+                    // The key may stay in the other locales: its notes do.
+                    ReviewMigration.remove(project, reviews, everyLocale = false)
                 }
         }, project.disposed)
     }

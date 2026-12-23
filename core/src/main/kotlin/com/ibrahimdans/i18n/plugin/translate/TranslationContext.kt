@@ -71,6 +71,18 @@ object TranslationContext {
     }
 
     /**
+     * [header] followed by what the team wrote about its [keys] ([notes], a key without one left out):
+     * said of the text when it is alone, after each key otherwise. Never cut short by the budget of the
+     * examples: a person wrote it for this very purpose.
+     */
+    fun withNotes(header: String, keys: List<String>, notes: Map<String, KeyNote>): String {
+        val said = keys.mapNotNull { key -> notes[key]?.sentence()?.takeIf { it.isNotEmpty() }?.let { key to it } }
+        if (said.isEmpty()) return header
+        val text = if (keys.size == 1) said.single().second else said.joinToString(SEPARATOR) { (key, note) -> "$key ($note)" }
+        return "$header${SENTENCE_BREAK}Notes from the team: $text"
+    }
+
+    /**
      * [header] followed by the examples [known] (`key -> locale -> value`, spelled as [keys] are)
      * gives for translating [texts], under [keys], from [source] to [target]. A pair counts only
      * when both locales hold a value; [keys] themselves are never examples — their target value is

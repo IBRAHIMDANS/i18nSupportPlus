@@ -6,9 +6,11 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.key.FullKey
+import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.parser.RawKey
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
+import com.ibrahimdans.i18n.plugin.tree.ReferenceKeyOrder
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
@@ -202,7 +204,9 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
      *
      * Unless [overwrite], a key the source already holds keeps its value.
      */
-    fun saveTranslation(source: LocalizationSource, fullKey: FullKey, value: String, overwrite: Boolean = true) {
+    fun saveTranslation(
+        source: LocalizationSource, fullKey: FullKey, value: String, overwrite: Boolean = true, order: ReferenceKeyOrder? = null,
+    ) {
         val generator = source.localization.contentGenerator()
         CommandProcessor.getInstance().executeCommand(
             project,
@@ -216,7 +220,9 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
                     } else if (element != null) {
                         // Key partially resolved — generate missing chain
                         if (generator.isSuitable(element.value())) {
-                            generator.generate(element.value(), fullKey, element.pathToCreate(ref.unresolved), value)
+                            val path = element.pathToCreate(ref.unresolved)
+                            if (order == null) generator.generate(element.value(), fullKey, path, value)
+                            else generator.generate(element.value(), fullKey, path, value) { existing -> positionOf(fullKey, path, order, existing) }
                         }
                     }
                 }
@@ -227,6 +233,16 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
             null,
             UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION
         )
+    }
+
+    /** Where [order] puts the first name of [path], the end of [fullKey] a file lacks, among the [existing] ones. */
+    private fun positionOf(fullKey: FullKey, path: List<Literal>, order: ReferenceKeyOrder, existing: List<String>): Int {
+        val name = path.first().text
+        val separator = Settings.getInstance(project).config().keySeparator
+        // A catalogue read flattened writes `menu.help` whole: one name for two segments.
+        val written = if (path.size == 1 && separator.isNotEmpty()) name.split(separator).size else path.size
+        val parent = fullKey.compositeKey.dropLast(written).map { it.text }
+        return order.position(fullKey.ns?.text, parent, name, existing)
     }
 
     /**
