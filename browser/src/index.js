@@ -1,52 +1,98 @@
 import { keysAt } from './find.js'
+import { checkLayout, localesOf } from './layout.js'
 import { Marks, withoutMarks } from './marks.js'
-import { choose, say } from './panel.js'
+import { choose, edit, report, say } from './panel.js'
 
 const PROCESSOR = 'i18nSupportPlusMarks'
-const ENDPOINT = '/__i18n-support-plus/open'
+const ENDPOINT = '/__i18n-support-plus/'
 
 const ANSWERS = {
   'not found': entry => `${entry.namespace}:${entry.key} is in no translation file the IDE knows.`,
   refused: () => 'The IDE refused: reload the project in the IDE, then try again.',
   'no ide': () => 'No IDE answers for this project. Open it, and turn on Settings | Tools | i18n Support Plus | Let the running application open keys.',
+  busy: () => 'A dialog is open in the IDE, or it is still indexing: nothing was written. Try again.',
+  changed: () => 'This text changed in the project since: nothing was written. Click it again to see it.',
   'no server': () => 'The development server does not relay to the IDE: add the i18nSupportPlus() plugin to the Vite configuration.',
 }
 
-async function open(entry, locale) {
+/** What the IDE answers to `action`, always with a `result`. */
+async function ask(action, entry, locale, more) {
   try {
-    const response = await fetch(ENDPOINT, {
+    const response = await fetch(ENDPOINT + action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ namespace: entry.namespace, key: entry.key, locale }),
+      body: JSON.stringify({ namespace: entry.namespace, key: entry.key, locale, ...more }),
     })
-    const { result } = await response.json()
-    return result
+    return await response.json()
   } catch {
     // Not JSON, or no answer: a server without the plugin sends its own page or a 404.
-    return 'no server'
+    return { result: 'no server' }
   }
 }
 
-/** Alt+click opens the key of the text under the pointer; a plain click does what it always did. */
+const problemOf = ({ result }, entry) => ANSWERS[result]?.(entry)
+
+/**
+ * Alt+click shows the translations of the text under the pointer, to correct them, or opens them in the
+ * IDE where it allows no more; Alt+Shift+click checks the page in every language. A plain click does what
+ * it always did.
+ */
 function listen(i18n, marks) {
-  const openEntry = async (entry, x, y) => {
-    const answer = ANSWERS[await open(entry, i18n.resolvedLanguage ?? i18n.language)]
-    if (answer) say(x, y, answer(entry))
+  const open = async (entry, locale, x, y) => {
+    const problem = problemOf(await ask('open', entry, locale), entry)
+    if (problem) say(x, y, problem)
   }
+
+  const save = async (entry, changed) => {
+    for (const { locale, value, expected } of changed) {
+      const problem = problemOf(await ask('write', entry, locale, { value, expected: expected ?? undefined }), entry)
+      if (problem) return `${locale}: ${problem}`
+      // Shown at once, whether or not the server reloads its translations.
+      i18n.addResource(locale, entry.namespace, entry.key, value)
+    }
+    i18n.emit('languageChanged', i18n.language)
+    return null
+  }
+
+  const show = async (entry, locale, x, y) => {
+    const answer = await ask('values', entry, locale)
+    if (answer.result === 'not allowed') return open(entry, locale, x, y)
+    const problem = problemOf(answer, entry)
+    if (problem) return say(x, y, problem)
+    edit(x, y, entry, answer.values, locale, changed => save(entry, changed), () => open(entry, locale, x, y))
+  }
+
+  const displayed = () => i18n.resolvedLanguage ?? i18n.language
+
+  let checking = false
+  const check = async (x, y) => {
+    if (checking) return
+    checking = true
+    try {
+      const locales = localesOf(i18n)
+      const findings = await checkLayout(i18n, marks, locales)
+      report(x, y, findings, locales, ({ entry, locale }) => show(entry, locale, x, y))
+    } finally {
+      checking = false
+    }
+  }
+
   // The application must see nothing of an Alt+click: a menu opens on the press, not on the click.
   for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) {
     document.addEventListener(type, event => {
-      if (event.altKey && event.target instanceof Element && keysAt(event.target, marks).keys.length) event.stopImmediatePropagation()
+      if (event.altKey && event.target instanceof Element && (event.shiftKey || keysAt(event.target, marks).keys.length)) event.stopImmediatePropagation()
     }, true)
   }
   document.addEventListener('click', event => {
     if (!event.altKey || !(event.target instanceof Element)) return
+    const { clientX: x, clientY: y } = event
     const { keys, guess } = keysAt(event.target, marks)
-    if (!keys.length) return
+    if (!keys.length && !event.shiftKey) return
     event.preventDefault()
     event.stopImmediatePropagation()
-    if (keys.length === 1 && !guess) openEntry(keys[0], event.clientX, event.clientY)
-    else choose(event.clientX, event.clientY, keys, guess, entry => openEntry(entry, event.clientX, event.clientY))
+    if (event.shiftKey) check(x, y)
+    else if (keys.length === 1 && !guess) show(keys[0], displayed(), x, y)
+    else choose(x, y, keys, guess, entry => show(entry, displayed(), x, y))
   }, true)
   // What is copied from the page is pasted without the marks.
   document.addEventListener('copy', event => {

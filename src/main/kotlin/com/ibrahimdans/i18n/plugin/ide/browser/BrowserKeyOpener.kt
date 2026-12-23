@@ -28,9 +28,8 @@ internal object BrowserKeyOpener {
 
     /** Opens the key asked in the project's window. Reads the translation files: never on the EDT. */
     fun answer(request: OpenKeyRequest?): Answer {
-        val project = request?.let { asked ->
-            ProjectManager.getInstance().openProjects.firstOrNull { !it.isDisposed && BrowserLink.getInstance(it).accepts(asked.token) }
-        } ?: return Answer.REFUSED
+        val project = projectOf(request)
+        if (request == null || project == null) return Answer.REFUSED
         val (file, offset) = locate(project, request) ?: return Answer.NOT_FOUND
         // Not over a dialog: opening waits for it to close rather than changing the file behind it.
         ApplicationManager.getApplication().invokeLater({
@@ -42,6 +41,11 @@ internal object BrowserKeyOpener {
         return Answer.OPENED
     }
 
+    /** The open project whose token [request] carries. */
+    fun projectOf(request: OpenKeyRequest?): Project? = request?.let { asked ->
+        ProjectManager.getInstance().openProjects.firstOrNull { !it.isDisposed && BrowserLink.getInstance(it).accepts(asked.token) }
+    }
+
     /** The browser is in front: the window comes up from behind it, or from the task bar. */
     private fun bringToFront(project: Project) {
         val frame = WindowManager.getInstance().getFrame(project) ?: return
@@ -49,20 +53,33 @@ internal object BrowserKeyOpener {
         frame.toFront()
     }
 
-    /**
-     * Where the key asked is written, in the locale displayed; in the reference locale when that one
-     * lacks it — the application then shows the fallback —, else in any locale holding it.
-     */
-    fun locate(project: Project, request: OpenKeyRequest): Pair<VirtualFile, Int>? {
+    /** The key asked, as [module]'s table spells it, with its [values] by locale. */
+    class Found(val module: ModuleConfig?, val key: String, val values: Map<String, String>, val reference: String?)
+
+    /** The key asked in the files of its application, null when no locale holds it. Never on the EDT. */
+    fun find(project: Project, request: OpenKeyRequest): Found? {
         val config = Settings.getInstance(project).config()
         val module = moduleOf(config, project, request.directory)
         return try {
             val translations = TranslationDataLoader.loadAllTranslations(project, module)
             val (key, values) = spellingsOf(request, config).firstNotNullOfOrNull { key -> translations[key]?.let { key to it } } ?: return null
-            val locale = request.locale?.let { LocaleMatching.pick(it, values.keys) ?: LocaleMatching.pick(it.substringBefore('-'), values.keys) }
-                ?: ReferenceLocale.of(module, config, values.keys)
-                ?: values.keys.firstOrNull() ?: return null
-            ReadAction.compute<Pair<VirtualFile, Int>?, RuntimeException> { TableViewModel().locate(project, key, locale, module) }
+            Found(module, key, values, ReferenceLocale.of(module, config, values.keys))
+        } catch (_: IndexNotReadyException) {
+            null
+        }
+    }
+
+    /**
+     * Where the key asked is written, in the locale displayed; in the reference locale when that one
+     * lacks it — the application then shows the fallback —, else in any locale holding it.
+     */
+    fun locate(project: Project, request: OpenKeyRequest): Pair<VirtualFile, Int>? {
+        val found = find(project, request) ?: return null
+        val locale = request.locale?.let { LocaleMatching.pick(it, found.values.keys) ?: LocaleMatching.pick(it.substringBefore('-'), found.values.keys) }
+            ?: found.reference
+            ?: found.values.keys.firstOrNull() ?: return null
+        return try {
+            ReadAction.compute<Pair<VirtualFile, Int>?, RuntimeException> { TableViewModel().locate(project, found.key, locale, found.module) }
         } catch (_: IndexNotReadyException) {
             null
         }

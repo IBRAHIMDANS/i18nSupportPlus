@@ -15,7 +15,8 @@ import java.security.MessageDigest
 import java.security.SecureRandom
 
 /**
- * Whether the running application of a project may ask the IDE to open a key. Off until asked for, and
+ * Whether the running application of a project may ask the IDE to open a key ([enabled]), and to read
+ * and write its translations ([editing], nothing without [enabled]). Both off until asked for, and
  * kept in the workspace file: a project cannot turn it on for those who clone it.
  */
 class BrowserLinkPreference(private val project: Project) {
@@ -24,8 +25,13 @@ class BrowserLinkPreference(private val project: Project) {
         get() = PropertiesComponent.getInstance(project).getBoolean(KEY)
         set(value) = PropertiesComponent.getInstance(project).setValue(KEY, value)
 
+    var editing: Boolean
+        get() = PropertiesComponent.getInstance(project).getBoolean(EDIT_KEY)
+        set(value) = PropertiesComponent.getInstance(project).setValue(EDIT_KEY, value)
+
     private companion object {
         const val KEY = "com.ibrahimdans.i18n.openKeyFromBrowser"
+        const val EDIT_KEY = "com.ibrahimdans.i18n.editFromBrowser"
     }
 }
 

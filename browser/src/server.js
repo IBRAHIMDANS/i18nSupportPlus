@@ -3,8 +3,10 @@ import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 
-const PATH = '/__i18n-support-plus/open'
-const MAX_BODY = 10_000
+const PREFIX = '/__i18n-support-plus/'
+/** What the page may ask, as the IDE names it. */
+const ACTIONS = new Set(['open', 'values', 'write'])
+const MAX_BODY = 100_000
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
 /** The port and token the IDE wrote for the project holding `directory`: the closest folder that has one. */
@@ -38,10 +40,9 @@ function isOwnPage(request) {
 
 async function bodyOf(request) {
   let body = ''
-  for await (const chunk of request) {
-    body += chunk
-    if (body.length > MAX_BODY) return null
-  }
+  // Read to its end even when too long: a request left half-read breaks the connection the next one uses.
+  for await (const chunk of request) if (body.length <= MAX_BODY) body += chunk
+  if (body.length > MAX_BODY) return null
   try {
     const json = JSON.parse(body)
     return json && typeof json === 'object' ? json : null
@@ -50,20 +51,20 @@ async function bodyOf(request) {
   }
 }
 
-async function relay(asked, directory, links) {
+async function relay(action, asked, directory, links) {
   const link = await findLink(directory, links)
-  if (!link) return 'no ide'
-  const { namespace, key, locale } = asked
+  if (!link) return { result: 'no ide' }
+  const { namespace, key, locale, value, expected } = asked
   try {
     // 127.0.0.1: the IDE does not listen on IPv6, which `localhost` may mean.
-    const response = await fetch(`http://127.0.0.1:${link.port}/i18n-support-plus/open`, {
+    const response = await fetch(`http://127.0.0.1:${link.port}/i18n-support-plus/${action}`, {
       method: 'POST',
-      body: JSON.stringify({ token: link.token, namespace, key, locale, directory: resolve(directory) }),
+      body: JSON.stringify({ token: link.token, namespace, key, locale, value, expected, directory: resolve(directory) }),
       signal: AbortSignal.timeout(10_000),
     })
-    return (await response.json()).result
+    return await response.json()
   } catch {
-    return 'no ide'
+    return { result: 'no ide' }
   }
 }
 
@@ -73,12 +74,15 @@ async function relay(asked, directory, links) {
  */
 export function i18nSupportPlusMiddleware({ directory = process.cwd(), links } = {}) {
   return async (request, response, next) => {
-    if (request.url !== PATH || request.method !== 'POST') return next()
-    const asked = isOwnPage(request) ? await bodyOf(request) : null
-    const result = asked ? await relay(asked, directory, links) : 'refused'
+    const action = request.url?.startsWith(PREFIX) ? request.url.slice(PREFIX.length) : null
+    if (!ACTIONS.has(action) || request.method !== 'POST') return next()
+    const own = isOwnPage(request)
+    const body = await bodyOf(request)
+    const asked = own ? body : null
+    const answer = asked ? await relay(action, asked, directory, links) : { result: 'refused' }
     response.statusCode = asked ? 200 : 403
     response.setHeader('Content-Type', 'application/json')
     response.setHeader('Cache-Control', 'no-store')
-    response.end(JSON.stringify({ result }))
+    response.end(JSON.stringify(answer))
   }
 }

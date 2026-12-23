@@ -140,8 +140,9 @@ Per-format settings; the first one is the **indentation of the keys generated in
 | Setting | Default | Description |
 |---------|---------|-------------|
 | Let the running application open keys | `false` | A script of your development server can ask this IDE to open the translation of a text. For this project, on this machine: it is not shared with your team |
+| Let it change translations too | `false` | The script can also show the translations of a text in every locale and write your corrections to the project's files. Undo works in the IDE as usual. Needs the setting above |
 
-For i18next, [the browser package](../browser/README.md) does it: Alt+click a text to open its translation. It is not on npm yet. For any other library, this is what a script needs to know.
+For i18next, [the browser package](../browser/README.md) does it: Alt+click a text to correct its translations or open them here, Alt+Shift+click to find the texts a language cuts off. It is not on npm yet. For any other library, this is what a script needs to know.
 
 While the setting is on, the IDE writes `~/.i18n-support-plus/<name>.json`, readable by you alone, where `<name>` is the first 32 hexadecimal characters of the SHA-256 of the project's absolute path. It holds the `port` of the IDE and a `token`, new each time the project opens. The script then sends:
 
@@ -151,6 +152,13 @@ POST http://127.0.0.1:<port>/i18n-support-plus/open
 ```
 
 Only `token` and `key` are required; `directory` tells the applications of a monorepo apart. The key opens in the locale given, in the reference locale when that one lacks it. Write `127.0.0.1` rather than `localhost`: the IDE does not listen on IPv6, which `localhost` may mean. The answer is `{"result": "opened"}`, `"not found"` or `"refused"`, and nothing else about the project.
+
+With *Let it change translations too*, two more requests take the same fields:
+
+- `POST …/values` answers `{"result": "values", "reference": "en", "values": [{"locale": "fr", "value": "Accueil"}]}`, the value being `null` in a locale that lacks the key.
+- `POST …/write`, with the `locale` as `values` spells it, the new `value` and the `expected` one (left out when it was `null`), answers `"written"`, or `"changed"` when the file no longer holds `expected`: nothing is written then. A key the project does not have is never created. `"busy"` means that a dialog was open in the IDE, and nothing was written.
+
+Without the setting, both answer `"not allowed"`.
 
 Requests from a page that is not served from this computer are refused, as is any request without the token. Read the file from the development server, and never put the token in a page you publish.
 

@@ -1,14 +1,20 @@
 const STYLE = `
   :host { all: initial }
-  .panel { position: fixed; z-index: 2147483647; max-width: 420px; padding: 8px; border-radius: 8px; font: 13px/1.4 system-ui, sans-serif;
+  .panel { position: fixed; z-index: 2147483647; box-sizing: border-box; width: max-content; max-width: min(420px, 100vw - 16px); max-height: calc(100vh - 16px); overflow: auto; padding: 8px; border-radius: 8px; font: 13px/1.4 system-ui, sans-serif;
     color: #1f2328; background: #fff; border: 1px solid #c9ced6; box-shadow: 0 6px 24px rgb(0 0 0 / .2) }
   p { margin: 4px 8px }
   button { display: block; width: 100%; padding: 6px 8px; border: 0; border-radius: 4px; font: inherit; text-align: left;
     color: inherit; background: none; cursor: pointer; overflow-wrap: anywhere }
   button:hover, button:focus-visible { background: #e8eefc; outline: none }
+  label { display: block; margin: 8px 8px 2px; font-weight: 600 }
+  textarea { display: block; box-sizing: border-box; width: calc(100% - 16px); min-width: 300px; margin: 0 8px; padding: 6px; border: 1px solid #c9ced6;
+    border-radius: 4px; font: inherit; color: inherit; background: none; resize: vertical }
+  .actions { display: flex; gap: 8px; margin: 8px }
+  .actions button { width: auto; border: 1px solid #c9ced6 }
   @media (prefers-color-scheme: dark) {
     .panel { color: #dfe1e5; background: #2b2d30; border-color: #4e5157 }
     button:hover, button:focus-visible { background: #2e436e }
+    textarea, .actions button { border-color: #4e5157 }
   }`
 
 let close = () => {}
@@ -58,16 +64,79 @@ export const say = (x, y, text) => {
   show(x, y, [line(text)]).setAttribute('role', 'status')
 }
 
+function button(text, onClick) {
+  const element = document.createElement('button')
+  element.type = 'button'
+  element.textContent = text
+  element.addEventListener('click', onClick)
+  return element
+}
+
+const nameOf = entry => `${entry.namespace}:${entry.key}`
+
+function name(panel, label) {
+  panel.setAttribute('role', 'dialog')
+  panel.setAttribute('aria-label', label)
+}
+
 /** Lets the user pick one of `keys`; `guess` says none was read under the pointer itself. */
 export function choose(x, y, keys, guess, onChosen) {
-  const buttons = keys.map(entry => {
-    const button = document.createElement('button')
-    button.textContent = `${entry.namespace}:${entry.key}`
-    button.addEventListener('click', () => { close(); onChosen(entry) })
-    return button
+  const buttons = keys.map(entry => button(nameOf(entry), () => { close(); onChosen(entry) }))
+  const panel = show(x, y, [line(guess ? 'Nearby, maybe this one:' : 'Which one?'), ...buttons])
+  name(panel, 'Choose a translation')
+  buttons[0]?.focus()
+}
+
+/**
+ * The translations of `entry` to correct: `values` is `[{ locale, value }]`, `first` the locale to show on
+ * top. `onSave` gets the ones changed, `[{ locale, value, expected }]`, and gives what to say, or nothing
+ * when all is written.
+ */
+export function edit(x, y, entry, values, first, onSave, onOpen) {
+  const fields = [...values].sort((a, b) => (b.locale === first) - (a.locale === first)).map(({ locale, value }, index) => {
+    const label = document.createElement('label')
+    label.textContent = locale
+    label.htmlFor = `value-${index}`
+    const area = document.createElement('textarea')
+    area.id = label.htmlFor
+    area.lang = locale
+    area.dir = 'auto'
+    area.rows = Math.min(6, Math.ceil((value ?? '').length / 45) || 1)
+    area.value = value ?? ''
+    if (value === null) area.placeholder = 'Missing'
+    return { locale, expected: value, label, area }
   })
-  const panel = show(x, y, [line(guess ? 'Nearby, maybe this one:' : 'Open in the IDE:'), ...buttons])
-  panel.setAttribute('role', 'dialog')
-  panel.setAttribute('aria-label', 'Open a translation in the IDE')
+  const status = line('')
+  status.setAttribute('role', 'status')
+  const save = button('Save', async () => {
+    const changed = fields.filter(({ area, expected }) => area.value !== (expected ?? ''))
+      .map(({ locale, area, expected }) => ({ locale, value: area.value, expected }))
+    if (!changed.length) return close()
+    save.disabled = true
+    const problem = await onSave(changed)
+    if (!problem) return close()
+    save.disabled = false
+    status.textContent = problem
+  })
+  const actions = document.createElement('div')
+  actions.className = 'actions'
+  actions.append(save, button('Open in the IDE', () => { close(); onOpen() }))
+  const panel = show(x, y, [line(nameOf(entry)), ...fields.flatMap(({ label, area }) => [label, area]), actions, status])
+  name(panel, `Translations of ${nameOf(entry)}`)
+  // What is typed is the panel's: the application may have shortcuts of its own.
+  panel.addEventListener('keydown', event => {
+    event.stopPropagation()
+    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) save.click()
+  })
+  fields[0]?.area.focus()
+}
+
+/** The problems of the layout check, each opening its translation; `findings` is `[{ locale, entry, kind }]`. */
+export function report(x, y, findings, locales, onChosen) {
+  const buttons = findings.map(finding =>
+    button(`${finding.locale} · ${nameOf(finding.entry)} — ${finding.kind}`, () => { close(); onChosen(finding) }))
+  const title = findings.length ? `${findings.length} to look at in ${locales.join(', ')}:` : `Nothing to report in ${locales.join(', ')}.`
+  const panel = show(x, y, [line(title), ...buttons])
+  name(panel, 'Layout check')
   buttons[0]?.focus()
 }
