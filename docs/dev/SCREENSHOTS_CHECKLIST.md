@@ -78,7 +78,7 @@ Vues *Tree / Table / Stats* dans la barre d'outils (#669), libellés et sous-pag
 `toolwindow-tree-namespaces.png`, `toolwindow-create-translation.png`, `toolwindow-create-namespace.png`, `extraction.png`,
 `extraction-add-namespace.png`, `extraction-translation-value.png`. Prises à la main sur le projet de démonstration du Marketplace
 (`common`, `cart`, `checkout`), pas par `uiTest`, comme `marketplace/extract-i18n-key.gif` et
-`marketplace/create-key-quickfix.gif`.
+`marketplace/create-key-quickfix.gif`. De même `settings.png` et `settings-folding.png`, avec le nouvel ordre des sections.
 
 | Fichier | Contenu |
 |---|---|
@@ -91,8 +91,8 @@ Vues *Tree / Table / Stats* dans la barre d'outils (#669), libellés et sous-pag
 | `toolwindow-stats-popup.png` | popup `common (default) — 'fr': 2 missing, 0 empty` sous la cellule |
 | `toolwindow-create-translation.png` | dialogue *Create Translation* rempli (clé vérifiée, chemin commun, *Copy the en text…*) |
 | `toolwindow-create-namespace.png` | sous-dialogue *Add Namespace* ouvert par le `+` |
-| `settings.png` | page principale : *Namespaces and separators*, *Where translations are searched*, *Checks* |
-| `settings-folding.png` | *Folding and preview* (*Project reference locale*), *Key extraction*, *PHP / gettext*, *Appearance*, *All projects* |
+| `settings.png` | page principale : *Your translations* (locale de référence, répertoire, namespace par défaut), *In the editor*, *Checks*, *Key extraction* |
+| `settings-folding.png` | le bas de la page : *Where translations are searched*, *PHP / gettext*, *Running application*, *Setup and sharing* (*Export to i18n-check.json…*), *All projects* |
 | `settings-modules.png` | sous-page *Modules* : module `web`, case *Active*, panneau *Resolution* (chemin absolu hors cadre) |
 | `settings-rules.png` | sous-page *Key Assistance Rules* : règle `auth-forms`, bouton *Import from i18n Ally…* |
 

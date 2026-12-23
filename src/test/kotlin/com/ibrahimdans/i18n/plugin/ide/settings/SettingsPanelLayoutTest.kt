@@ -84,8 +84,33 @@ class SettingsPanelLayoutTest {
         val labels = labels(root)
 
         assertTrue(labels.indexOf(PluginBundle.message("settings.group.all.projects")) >
-            labels.indexOf(PluginBundle.message("settings.group.appearance")))
+            labels.indexOf(PluginBundle.message("settings.group.setup")))
         assertTrue(named(root, PluginBundle.message("settings.announce.updates")) != null)
+    }
+
+    @Test
+    fun `the page opens on what a project sets first, and the export comes near its end`() {
+        val settings = Settings().apply { preferredLocalization = "json" }
+        val root = SettingsPanel(settings, mockk(relaxed = true), ConfigFileView(export = {})).getRootPanel()
+        val names = descendants(root).mapNotNull { it.name }
+        val order = listOf(
+            "settings.folding.preferredLanguage", "settings.translations.root", "settings.default.namespace",
+            "settings.folding.enabled", "settings.ignored.locales", "settings.extraction.sorted",
+            "settings.namespace.separator", "settings.excluded.directories", "settings.config.file.export", "settings.announce.updates",
+        ).map { names.indexOf(PluginBundle.message(it)) }
+
+        assertFalse(-1 in order, "a setting is gone from the page: $order")
+        assertEquals(order.sorted(), order)
+    }
+
+    @Test
+    fun `the button that edits the file stays at the top, beside what the file holds`() {
+        val settings = Settings().apply { preferredLocalization = "json" }
+        val root = SettingsPanel(settings, mockk(relaxed = true), ConfigFileView(held = mapOf("defaultNs" to "app"), edit = {})).getRootPanel()
+        val names = descendants(root).mapNotNull { it.name }
+
+        val edit = names.indexOf(PluginBundle.message("settings.config.file.edit", ProjectConfigFile.PATH))
+        assertTrue(edit in 0 until names.indexOf(PluginBundle.message("settings.folding.preferredLanguage")))
     }
 
     @Test

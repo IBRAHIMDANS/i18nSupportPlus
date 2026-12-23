@@ -30,6 +30,7 @@ import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JTextArea
 import javax.swing.event.HyperlinkEvent
+import javax.swing.text.DefaultCaret
 
 /**
  * Modules editor: the configured modules on the left, one typed form on the right.
@@ -146,7 +147,8 @@ internal class ModulesEditorPanel(
             removeLabel = PluginBundle.message("settings.modules.remove"),
             removeName = "modules.remove",
             onSelectionChanged = ::bind,
-            listLabel = PluginBundle.message("settings.modules.label")
+            listLabel = PluginBundle.message("settings.modules.label"),
+            empty = EmptyList(PluginBundle.message("settings.modules.empty.title"), PluginBundle.message("settings.modules.empty.text")),
         )
         add(editor, BorderLayout.CENTER)
         if (heldByFile) {
@@ -212,6 +214,8 @@ internal class ModulesEditorPanel(
         area.isOpaque = false
         area.lineWrap = true
         area.wrapStyleWord = true
+        // A caret following the report scrolls the page down to it, past the name of the module.
+        (area.caret as? DefaultCaret)?.updatePolicy = DefaultCaret.NEVER_UPDATE
         return area
     }
 

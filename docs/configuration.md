@@ -30,7 +30,7 @@ You can reopen it at any time from **Tools > i18n Support Plus > Run Setup Wizar
 
 ### Share the configuration with your team
 
-`.idea/i18nSettings.xml` is often kept out of version control, so each developer used to run the setup wizard again. Click **Export to i18n-check.json…** at the top of the settings page: the project's settings are written to `i18n-check.json` at its root, for the team to commit. Once the file is there, the IDE reads the settings it names from it, and so does [`i18n-check`](checks.md#command-line-check) in CI.
+`.idea/i18nSettings.xml` is often kept out of version control, so each developer used to run the setup wizard again. Click **Export to i18n-check.json…** under *Setup and sharing*, near the bottom of the settings page: the project's settings are written to `i18n-check.json` at its root, for the team to commit. Once the file is there, the IDE reads the settings it names from it, and so does [`i18n-check`](checks.md#command-line-check) in CI.
 
 - It takes the names of the settings below: `translationsRoot`, `excludedDirectories`, `excludedFileExtensions`, `jsConfiguration`, `defaultNs`, `fallbackNs`, `nsSeparator`, `keySeparator`, `pluralSeparator`, `firstComponentNs`, `flatKeys`, `gettext`, `gettextAliases`, `foldingPreferredLanguage` (the project reference locale), `ignoredLocales`, `regionalFallback`, `localeAliases`, `keptKeys`, `extractSorted`, `sortKeysAlphabetically`, `keyOrder` (`IGNORE_CASE`, `CHARACTER_CODE` or `NATURAL`), and `modules` (`name`, `rootDirectory`, `pathTemplate`, `fileTemplate`, `keyTemplate`, `preset`, `referenceLocale`, `callTemplate`, `writeDefaultValue`, `enabled`, `codeRoots`).
 - A setting the file names wins over the IDE's, and is greyed out on the settings page: change it in the file, which **Edit i18n-check.json** opens. The key order travels with it: two developers with different orders would reorder the shared catalogues at every extraction. The others — folding, the gutter, the preview locale, inspections — stay on each machine.
@@ -39,28 +39,24 @@ You can reopen it at any time from **Tools > i18n Support Plus > Run Setup Wizar
 - While you edit it, the IDE completes the setting names and their values, and underlines a name it does not take or a value of the wrong type before you save. This needs the JSON plugin, bundled with every JetBrains IDE.
 - The file is named after the command line check that first read it, and keeps that name although the IDE reads it too: renaming it would break the projects that already have one, for a name no clearer. A project without `i18n-check` in its CI uses it all the same, as the settings its team shares.
 
-### Namespaces and separators
+### Your translations
+
+What a project sets first; the sections below it matter less and less often.
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| Namespace separator | `:` | Separates namespace from key (e.g. `common:key`) |
-| Key separator | `.` | Separates nested keys (e.g. `parent.child`) |
-| Plural separator | `-` | Separates plural forms |
-| Default namespace | `translation` | Namespace(s) used for keys without a prefix, separated by `;`, `,` or whitespace. Left empty, the `defaultNS` of the project's `i18next.init({…})` — or `extract.defaultNS` of `i18next.config.ts` — is used, and the settings page says which file it was read from. `i18n-check` does not read those files: set the default namespace in `i18n-check.json` for the CLI |
-| Fallback namespaces | _(empty)_ | i18next `fallbackNS`: where a key under `useTranslation(…)` is also looked up, in order, when its own namespace lacks it. Read from the i18next configuration file when the plugin finds one |
-| First component as namespace | `false` | Treat the first key component as the namespace (vue-i18n) |
-| Treat keys as flat | `false` | Look a key up as a single property, without splitting (react-intl / FormatJS) |
-
-### Where translations are searched
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Search in project files only | `true` | Skip libraries and external roots |
+| Project reference locale | `en` | Locale the other locales are compared with and translated from, for a module that sets none; also what folding and hints show when no preview locale is set |
 | Translations root directory | *(empty)* | Path from the project root to the translations directory. With modules, the files a module's path template designates are read wherever they are: this directory only bounds the other files |
-| i18next configuration files | *(empty)* | Files declaring i18next `resources` inline, comma-separated (`src/i18n.ts`). Left empty, the plugin finds them: the file that imports `i18next` and calls `.init({…})` or `createInstance({…})`, whatever its name, and `i18next.config.*` at the project root |
-| Excluded directories | *(empty)* | Directory names skipped when scanning for translation files |
-| Locale aliases | *(empty)* | Folder or file names that are no language code, mapped to their locale: `gb=en-GB, cn=zh-CN`. A `gb/` folder is then the `en-GB` locale, shown as `gb`, with its plural forms. Without an alias, a folder named with a country code (`gb`, `jp`, `ua`) is not read as a locale |
-| Excluded file extensions | *(empty)* | Extensions on which annotations are suppressed (`php,vue`) |
+| Default namespace | `translation` | Namespace(s) used for keys without a prefix, separated by `;`, `,` or whitespace. Left empty, the `defaultNS` of the project's `i18next.init({…})` — or `extract.defaultNS` of `i18next.config.ts` — is used, and the settings page says which file it was read from. `i18n-check` does not read those files: set the default namespace in `i18n-check.json` for the CLI |
+
+### In the editor
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Show gutter icons | `true` | Display resolution badges in the editor gutter |
+| Enable folding | `false` | Show translation values inline in place of the keys |
+| Folding max length | `20` | Max characters shown in a folded translation |
+| Preview locale | *(empty)* | Locale shown by inlay hints, first in the hover table and opened by Ctrl+click; the project reference locale when empty |
 
 ### Checks
 
@@ -70,6 +66,56 @@ You can reopen it at any time from **Tools > i18n Support Plus > Run Setup Wizar
 | Locales not checked for missing keys | *(empty)* | Comma-separated locales (`de, pt-BR`) left out of the missing-key checks: a translation in progress or abandoned |
 | Regional locales inherit from their language | `true` | A key `en-GB` lacks and `en` holds in the same module is not missing, as i18next, vue-i18n and next-intl read it from `en`: the table shows it as *Inherited*, *Stats* counts it as covered, and `i18n-check` follows. Orphan and empty keys of `en-GB` stay reported; without `en`, `en-GB` is checked in full |
 | Keys used outside the code | *(empty)* | Comma-separated keys never reported as having no reference (`errors.*`, `*.label`): a key received from an API leaves no trace in the code |
+
+### Key extraction
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Insert new keys in key order | `false` | Insert a new key at its place in the *Key order* instead of at the end |
+| Re-sort JSON files after each new key | `false` | Sort the whole JSON translation file in the *Key order* after every key creation |
+| Key order | Ignore case | Order used by the two settings above and by *Sort i18n Keys*: *Ignore case* (`apple`, `Banana`, `cherry`), *Character code, like the IDE* (`Banana`, `apple`, `cherry`), the order of the IDE's *Sort properties alphabetically*, or *Natural* (`item1`, `Item2`, `item10`), case ignored and numbers compared by value |
+
+### Namespaces and separators
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Namespace separator | `:` | Separates namespace from key (e.g. `common:key`) |
+| Key separator | `.` | Separates nested keys (e.g. `parent.child`) |
+| Plural separator | `-` | Separates plural forms |
+| Fallback namespaces | _(empty)_ | i18next `fallbackNS`: where a key under `useTranslation(…)` is also looked up, in order, when its own namespace lacks it. Read from the i18next configuration file when the plugin finds one |
+| First component as namespace | `false` | Treat the first key component as the namespace (vue-i18n) |
+| Treat keys as flat | `false` | Look a key up as a single property, without splitting (react-intl / FormatJS) |
+
+### Where translations are searched
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Search in project files only | `true` | Skip libraries and external roots |
+| i18next configuration files | *(empty)* | Files declaring i18next `resources` inline, comma-separated (`src/i18n.ts`). Left empty, the plugin finds them: the file that imports `i18next` and calls `.init({…})` or `createInstance({…})`, whatever its name, and `i18next.config.*` at the project root |
+| Excluded directories | *(empty)* | Directory names skipped when scanning for translation files |
+| Locale aliases | *(empty)* | Folder or file names that are no language code, mapped to their locale: `gb=en-GB, cn=zh-CN`. A `gb/` folder is then the `en-GB` locale, shown as `gb`, with its plural forms. Without an alias, a folder named with a country code (`gb`, `jp`, `ua`) is not read as a locale |
+| Excluded file extensions | *(empty)* | Extensions on which annotations are suppressed (`php,vue`) |
+
+### PHP / gettext
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| PHP gettext and PO file support | `false` | Enable gettext/PO file support |
+| gettext aliases | `gettext,_,__` | Function names recognized as gettext calls |
+
+### Translation file formats
+
+Per-format settings; the first one is the **indentation of the keys generated in YAML files** (2 spaces). JSON follows the IDE's code style.
+
+### Setup and sharing
+
+![Settings — the end of the page](img/settings-folding.png)
+
+| Setting | Default | Description |
+|---------|---------|-------------|
+| Show setup wizard on new projects | `true` | Run the wizard the first time an unconfigured project opens |
+
+**Export to i18n-check.json…** is there too: see [Share the configuration with your team](#share-the-configuration-with-your-team).
 
 ### Modules
 
@@ -97,43 +143,6 @@ A module can also write its own call at extraction, the **call template**: `tran
 | `monopoly`, `scopeRangeRegex` | Reported: no equivalent |
 
 The import is partial by design: a rule names a function, whose calls the plugin resolves — which is what gives completion, navigation and rename — while i18n Ally matches free text. Any other regex (an alternation, a key not passed first, JSX attributes…) is listed as not imported, with the reason, as are rules that an existing one already declares. The rules are added to the list once confirmed, and saved with *Apply*.
-
-### Folding and preview
-
-![Settings — folding, extraction, gettext, appearance](img/settings-folding.png)
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Enable folding | `false` | Show translation values inline in place of the keys |
-| Project reference locale | `en` | Locale the other locales are compared with and translated from, for a module that sets none; also what folding and hints show when no preview locale is set |
-| Folding max length | `20` | Max characters shown in a folded translation |
-| Preview locale | *(empty)* | Locale shown by inlay hints, first in the hover table and opened by Ctrl+click; the project reference locale when empty |
-
-### Key extraction
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Insert new keys in key order | `false` | Insert a new key at its place in the *Key order* instead of at the end |
-| Re-sort JSON files after each new key | `false` | Sort the whole JSON translation file in the *Key order* after every key creation |
-| Key order | Ignore case | Order used by the two settings above and by *Sort i18n Keys*: *Ignore case* (`apple`, `Banana`, `cherry`), *Character code, like the IDE* (`Banana`, `apple`, `cherry`), the order of the IDE's *Sort properties alphabetically*, or *Natural* (`item1`, `Item2`, `item10`), case ignored and numbers compared by value |
-
-### PHP / gettext
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| PHP gettext and PO file support | `false` | Enable gettext/PO file support |
-| gettext aliases | `gettext,_,__` | Function names recognized as gettext calls |
-
-### Appearance
-
-| Setting | Default | Description |
-|---------|---------|-------------|
-| Show gutter icons | `true` | Display resolution badges in the editor gutter |
-| Show setup wizard on new projects | `true` | Run the wizard the first time an unconfigured project opens |
-
-### Translation file formats
-
-Per-format settings; the first one is the **indentation of the keys generated in YAML files** (2 spaces). JSON follows the IDE's code style.
 
 ### Running application
 

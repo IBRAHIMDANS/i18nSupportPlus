@@ -39,7 +39,7 @@ import javax.swing.table.TableRowSorter
  * front of the key while the rows span several namespaces (see
  * [TableViewModel.showsNamespaceColumn]). The key cell always holds the full key, prefix
  * included — every action reads it from there — and only *displays* it without the prefix
- * when the Namespace column carries it: under *All namespaces* the rows used to run as one
+ * when the Namespace column or the Namespace filter carries it: under *All namespaces* the rows used to run as one
  * flow of `auth:…`, `common:…` with nothing marking where one namespace ended.
  * Includes a namespace combo box to filter rows by namespace prefix, and a status combo keeping
  * only the keys missing or empty in a shown locale, or found unused by the last scan.
@@ -397,7 +397,8 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
         tableModel.setDataVector(data, columnNames)
 
-        layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited)
+        layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited,
+            namespaceNamed = filters.namespace is NamespaceFilter.Named)
         stretchLocales()
 
         val sorter = TableRowSorter(tableModel)

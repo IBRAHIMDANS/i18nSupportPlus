@@ -19,7 +19,7 @@ import kotlin.time.Duration.Companion.minutes
 object SettingsScreenshots {
 
     private const val PLUGIN_PAGE = "i18n Support Plus"
-    // Tall enough for the main page to show from Namespaces to Checks, inside the 1400 px frame.
+    // Tall enough for the main page to show from Your translations to Checks, inside the 1400 px frame.
     private val DIALOG_BOUNDS = Rectangle(0, 0, 1400, 1400)
 
     val SESSION = ScreenshotSession(
@@ -30,7 +30,7 @@ object SettingsScreenshots {
             },
             Screenshot("settings-folding.png") {
                 val dialog = settingsPage(PLUGIN_PAGE)
-                // The page's last groups (Folding and preview … All projects), as a user scrolling
+                // The page's last groups (Where translations are searched … All projects), as a user scrolling
                 // down to the bottom of it sees them.
                 val content = dialog.content()
                 val robot = Robot()
