@@ -77,7 +77,7 @@ Vues *Tree / Table / Stats* dans la barre d'outils (#669), libellés et sous-pag
 **Refaites le 2026-12-23** enfin, pour l'arbre qui montre les textes et la mise en page commune des dialogues : `toolwindow-tree.png`,
 `toolwindow-tree-namespaces.png`, `toolwindow-create-translation.png`, `toolwindow-create-namespace.png`, `extraction.png`,
 `extraction-add-namespace.png`, `extraction-translation-value.png`. Prises à la main sur le projet de démonstration du Marketplace
-(`common`, `cart`, `checkout`), pas par `uiTest`. Restent à refaire, avec l'ancien dialogue : `marketplace/extract-i18n-key.gif` et
+(`common`, `cart`, `checkout`), pas par `uiTest`, comme `marketplace/extract-i18n-key.gif` et
 `marketplace/create-key-quickfix.gif`.
 
 | Fichier | Contenu |
@@ -105,9 +105,9 @@ Recette (ffmpeg `x11grab` + xdotool sous Xvfb, sandbox sans indices ni erreurs T
 
 | Fichier | Contenu |
 |---|---|
-| `extract-i18n-key.gif` | Alt+Entrée sur `<h3>Status</h3>`, *Extract i18n key*, clé `sections.status` et valeur `fr`, valeur affichée en ligne |
+| `extract-i18n-key.gif` (2026-12-23, WebStorm 2026.3, projet de démonstration, `Checkout.tsx`) | Alt+Entrée sur `<small>Secure payment</small>`, *Extract i18n key*, valeurs `de` et `fr`, valeur affichée en ligne |
 | `key-completion.gif` | `t('auth:` puis `login.button.` : complétion des clés avec leur valeur |
-| `create-key-quickfix.gif` | clé inconnue `deposit-box:status.help`, *Create i18n key*, valeurs `en` / `fr`, clé résolue |
+| `create-key-quickfix.gif` (2026-12-23, même projet) | clé inconnue `checkout:payment.secure`, *Create i18n key*, valeurs `en` / `de` / `fr`, clé résolue |
 | `navigation.gif` (2026-11-02, WebStorm 2026.2, `Dashboard.tsx`) | Ctrl+clic sur `stats.users.label`, `dashboard.json` s'ouvre sur la valeur, retour au code |
 | `folding.gif` (2026-11-02, WebStorm 2026.2, `Dashboard.tsx`) | *Preview Locale* passée de `en` à `fr`, puis *Show Translations Inline* : les clés repliées sur leurs valeurs françaises |
 
