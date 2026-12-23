@@ -9,12 +9,10 @@ import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.tree.Tree as KeyTree
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.icons.AllIcons
-import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.ide.CopyPasteManager
-import com.intellij.openapi.project.DumbAwareAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.IconLoader
 import com.intellij.openapi.vfs.VirtualFile
@@ -75,7 +73,6 @@ internal val ICON_MISSING: Icon = IconLoader.getIcon("/icons/gutter_missing.svg"
 
 private const val ACTION_EDIT = "i18n.tree.edit"
 private const val ACTION_OPEN_FILE = "i18n.tree.openFile"
-private const val SHOW_MENU_ACTION_ID = "ShowPopupMenu"
 
 private val NEUTRAL_STATUS = NodeStatus(KeyStatus.COMPLETE, emptyMap(), NodeCompleteness(0, 0))
 
@@ -232,11 +229,9 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
                 selectedNodeData()?.let { openTranslationFile(it) }
             }
         })
-        // Left alone, the platform turns the Menu key into a right click that moves the selection first.
-        val menuShortcuts = ActionManager.getInstance().getAction(SHOW_MENU_ACTION_ID)?.shortcutSet ?: return
-        DumbAwareAction.create {
+        installShowMenuShortcut(tree) {
             tree.getPathBounds(tree.selectionPath)?.let { showContextMenu(it.x, it.y + it.height) }
-        }.registerCustomShortcutSet(menuShortcuts, tree)
+        }
     }
 
     private fun selectedNodeData(): TranslationNodeData? =

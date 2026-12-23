@@ -15,9 +15,10 @@ import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
-import com.ibrahimdans.i18n.plugin.utils.of
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
+import com.ibrahimdans.i18n.plugin.utils.of
+import com.intellij.CommonBundle
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
@@ -35,17 +36,18 @@ import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
-import java.awt.BorderLayout
-import java.awt.Dimension
-import java.awt.FlowLayout
-import javax.swing.JButton
-import javax.swing.JComponent
-import javax.swing.JPanel
-import javax.swing.table.DefaultTableModel
+import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.awt.BorderLayout
+import java.awt.FlowLayout
+import javax.swing.Action
+import javax.swing.JButton
+import javax.swing.JComponent
+import javax.swing.JPanel
+import javax.swing.table.DefaultTableModel
 
 /**
  * The translation changes as a table — key, locale, change, before, after — with a switch to the
@@ -91,13 +93,17 @@ class TranslationChangesDialog(
         title = dialogTitle
         laggingOnly.addActionListener { fill() }
         fill()
+        setOKButtonText(CommonBundle.getCloseButtonText())
         init()
     }
+
+    /** Nothing here is accepted or given up: one button, which Enter and Escape press too. */
+    override fun createActions(): Array<Action> = arrayOf(okAction)
 
     override fun createCenterPanel(): JComponent = JPanel(BorderLayout()).apply {
         add(JPanel(BorderLayout()).apply {
             add(laggingOnly, BorderLayout.WEST)
-            add(JPanel(FlowLayout(FlowLayout.RIGHT, 8, 0)).apply {
+            add(JPanel(FlowLayout(FlowLayout.RIGHT, JBUI.scale(8), 0)).apply {
                 add(JBLabel(PluginBundle.message("diff.translation.reference")).apply {
                     labelFor = reference
                     isVisible = reference.isVisible
@@ -106,7 +112,7 @@ class TranslationChangesDialog(
                 add(retranslate)
             }, BorderLayout.EAST)
         }, BorderLayout.NORTH)
-        add(JBScrollPane(JBTable(model)).apply { preferredSize = Dimension(820, 420) }, BorderLayout.CENTER)
+        add(JBScrollPane(JBTable(model)).apply { preferredSize = JBUI.size(820, 420) }, BorderLayout.CENTER)
     }
 
     /** Switches between all the changes and the lagging locales, as the checkbox does. */

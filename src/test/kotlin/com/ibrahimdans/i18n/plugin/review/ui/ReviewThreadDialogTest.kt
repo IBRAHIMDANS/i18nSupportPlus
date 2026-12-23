@@ -250,4 +250,19 @@ class ReviewThreadDialogTest : PlatformBaseTest() {
         }
         Assertions.assertNull(ReviewStore.getInstance(project).reviews(root, "en")[ReviewKey(ns, "menu.home")]?.source)
     }
+
+    @Test
+    fun aTypedCommentIsNotLostWithoutAsking() = withDialog(enabledRoot()) { dialog ->
+        var asked = 0
+        dialog.confirmDiscard = { asked++; false }
+        dialog.input.text = "Half a sentence"
+
+        dialog.doCancelAction()
+        Assertions.assertEquals(1, asked)
+        Assertions.assertFalse(dialog.isDisposed, "kept open on the text")
+
+        dialog.input.text = ""
+        dialog.doCancelAction()
+        Assertions.assertEquals(1, asked, "nothing typed, nothing to ask")
+    }
 }

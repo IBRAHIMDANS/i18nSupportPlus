@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.plugin.ide.dialog.CheckedRows
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -14,6 +15,7 @@ import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
+import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.command.WriteCommandAction
@@ -22,16 +24,14 @@ import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.platform.ide.progress.withBackgroundProgress
-import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.table.JBTable
+import com.intellij.ui.components.JBLabel
+import com.intellij.ui.dsl.builder.Align
+import com.intellij.ui.dsl.builder.panel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.awt.BorderLayout
-import java.awt.Dimension
-import javax.swing.*
-import javax.swing.table.DefaultTableModel
+import javax.swing.JComponent
 
 /**
  * Analyzes all locales, finds missing keys, shows a preview dialog,
@@ -42,7 +42,13 @@ class KeysSynchronizer {
     /**
      * Represents a single missing key entry: key path, target locale, and the source file to update.
      */
-    data class MissingEntry(val key: String, val locale: String, val source: LocalizationSource)
+    data class MissingEntry(
+        val key: String,
+        val locale: String,
+        val source: LocalizationSource,
+        /** The value the reference locale holds, to tell what the key is; empty when it holds none. */
+        val reference: String = "",
+    )
 
     /**
      * Entry point. Collects missing keys in the background, shows the preview dialog on the EDT, and
@@ -63,18 +69,21 @@ class KeysSynchronizer {
         }
         LOG.info("Sync Keys: ${missing?.size ?: 0} missing entries found")
 
-        val confirmed = withContext(Dispatchers.EDT) {
+        val confirmed: List<MissingEntry> = withContext(Dispatchers.EDT) {
             when {
                 // Nothing to decide: a notification, not a modal.
                 missing == null -> PluginNotifications.notify(project, PluginBundle.message("action.sync.none.sources"), title = PluginBundle.message("action.sync.title"))
                 missing.isEmpty() -> PluginNotifications.notify(project, PluginBundle.message("action.sync.none.missing"), title = PluginBundle.message("action.sync.title"))
-                else -> return@withContext SyncPreviewDialog(project, missing).showAndGet()
+                else -> {
+                    val dialog = SyncPreviewDialog(project, missing)
+                    if (dialog.showAndGet()) return@withContext dialog.selected()
+                }
             }
-            false
+            emptyList()
         }
-        if (confirmed && missing != null) {
-            applyMissingKeys(project, missing)
-            LOG.info("Sync Keys: ${missing.size} missing entries written")
+        if (confirmed.isNotEmpty()) {
+            applyMissingKeys(project, confirmed)
+            LOG.info("Sync Keys: ${confirmed.size} missing entries written")
         }
     }
 
@@ -88,13 +97,15 @@ class KeysSynchronizer {
         ModuleSources.scopes(config.modules).flatMap { module ->
             // One list for what is read and what is written: the module's files, by their location.
             val sources = TranslationDataLoader.filterToRecognizedLocales(ModuleSources.sourcesOf(project, module))
+            val locales = TranslationDataLoader.localesOf(sources)
             findMissingEntries(
                 TranslationDataLoader.translationsOf(project, sources),
-                TranslationDataLoader.localesOf(sources),
+                locales,
                 sources,
                 config.defaultNamespaces(),
                 parentLocale = config::parentLocale,
                 ignoresLocale = config::ignoresLocale,
+                referenceLocale = ReferenceLocale.of(module, config, locales),
             )
         }.sortedWith(compareBy({ it.locale }, { it.key }))
 
@@ -122,6 +133,7 @@ class KeysSynchronizer {
         allSources: List<LocalizationSource>,
         defaultNamespaces: List<String> = Config().defaultNamespaces(),
         parentLocale: (String) -> String? = { null },
+        referenceLocale: String? = null,
         ignoresLocale: (String) -> Boolean = { false },
     ): List<MissingEntry> {
         val missing = mutableListOf<MissingEntry>()
@@ -133,9 +145,11 @@ class KeysSynchronizer {
             val absentLocales = (checkedLocales - presentLocales).filterNot { parentLocale(it)?.let(presentLocales::contains) == true }
             val keyToCreate = if (forms.size == 1 && forms.single() == key) key else PluralKey.defaultForm(key)
 
+            val reference = (listOf(keyToCreate) + forms).firstNotNullOfOrNull { allTranslations[it]?.get(referenceLocale) }.orEmpty()
+
             for (targetLocale in absentLocales) {
                 val source = findSourceForKeyAndLocale(keyToCreate, targetLocale, allSources, defaultNamespaces) ?: continue
-                missing.add(MissingEntry(keyToCreate, targetLocale, source))
+                missing.add(MissingEntry(keyToCreate, targetLocale, source, reference))
             }
         }
 
@@ -213,51 +227,57 @@ class KeysSynchronizer {
 // ── Preview Dialog ────────────────────────────────────────────────────────────
 
 /**
- * Modal dialog showing missing keys before applying them.
- * Displays a table with columns: Key | Target Locale | File.
- * Confirms on "Apply" (OK), cancels on "Cancel".
+ * Mandatory preview: one row per key to add, checked at first, with its reference value and the
+ * file it goes to. An unchecked row is left missing.
  */
-private class SyncPreviewDialog(
+internal class SyncPreviewDialog(
     project: Project,
     private val missing: List<KeysSynchronizer.MissingEntry>
 ) : DialogWrapper(project) {
 
+    private val rows = CheckedRows(
+        listOf(
+            PluginBundle.message("action.sync.preview.column.key"),
+            PluginBundle.message("action.sync.preview.column.reference"),
+            PluginBundle.message("action.sync.preview.column.target")
+        ),
+        missing.map { listOf(it.key, it.reference, "${it.locale} · ${it.source.displayPath}") },
+        accessibleName = PluginBundle.message("action.sync.title"),
+        headline = { checked, total -> PluginBundle.message("action.sync.preview.selected", checked, total) },
+        onChange = ::refresh,
+    )
+    private val consequence = JBLabel()
+
     init {
-        title = PluginBundle.message("action.sync.preview.title", missing.size)
-        setOKButtonText(PluginBundle.message("action.sync.preview.ok"))
+        title = PluginBundle.message("action.sync.title")
         init()
+        refresh()
     }
 
-    override fun createCenterPanel(): JComponent {
-        val columnNames = arrayOf(
-            PluginBundle.message("action.sync.preview.column.key"),
-            PluginBundle.message("action.sync.preview.column.locale"),
-            PluginBundle.message("action.sync.preview.column.file")
-        )
-        val data: Array<Array<Any>> = missing.map { entry ->
-            arrayOf<Any>(entry.key, entry.locale, entry.source.displayPath)
-        }.toTypedArray()
+    fun selected(): List<KeysSynchronizer.MissingEntry> = rows.checked().map(missing::get)
 
-        val tableModel = object : DefaultTableModel(data, columnNames) {
-            override fun isCellEditable(row: Int, column: Int) = false
-        }
+    /** Checks or unchecks every row. */
+    fun check(checked: Boolean) = rows.check(checked)
 
-        val table = JBTable(tableModel)
-        table.setShowGrid(true)
-        table.autoResizeMode = JTable.AUTO_RESIZE_LAST_COLUMN
+    private fun refresh() {
+        val selected = selected()
+        setOKButtonText(PluginBundle.message("action.sync.preview.ok", selected.size))
+        consequence.text = PluginBundle.message("action.sync.preview.consequence", selected.distinctBy { it.source.displayPath }.size)
+        isOKActionEnabled = selected.isNotEmpty()
+    }
 
-        // Adjust column widths for readability
-        table.columnModel.getColumn(0).preferredWidth = 260
-        table.columnModel.getColumn(1).preferredWidth = 80
-        table.columnModel.getColumn(2).preferredWidth = 200
+    /** Opens after a computation, over whatever is being typed: Enter in the table writes nothing. */
+    override fun getPreferredFocusedComponent(): JComponent = rows.table
 
-        val scroll = JBScrollPane(table)
-        scroll.preferredSize = Dimension(620, 380)
+    override fun createCenterPanel(): JComponent = panel {
+        row { cell(rows.selectAll) }
+        row { comment(PluginBundle.message("action.sync.preview.note")) }
+        row { cell(rows.scrollPane(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
+        row { cell(consequence) }
+    }
 
-        val panel = JPanel(BorderLayout(0, 8))
-        val info = JLabel("<html>" + PluginBundle.message("action.sync.preview.note") + "</html>")
-        panel.add(info, BorderLayout.NORTH)
-        panel.add(scroll, BorderLayout.CENTER)
-        return panel
+    private companion object {
+        const val WIDTH = 720
+        const val HEIGHT = 300
     }
 }

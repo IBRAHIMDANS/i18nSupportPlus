@@ -6,11 +6,19 @@
 
 - [Tool window] **The toolbar's icons say what they do**: *Add Translation*, *Add Namespace*, *Sync Keys*, *Count Key Usages* and *Check Translation Bundle* each have a coloured icon of their own, in light and dark themes.
 - [Tool window] **Stats says what is left to translate**: a sentence gives the answer (*fr is 94% translated, 3 of 50 keys left*) next to *Fill Missing Translations…*, a *To do* column counts the missing keys of each namespace, and the tab now works with the keyboard (*Enter* lists the missing keys).
+- [Previews] **You choose what is written, and the button says how much**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* show aligned columns with a check box per line, and buttons such as *Add 2 Empty Keys* or *Extract 7 Texts*, disabled when nothing is checked. *Sync Keys* now shows each key's reference value.
+- [Tool window] **The Table uses the whole width**: the translation columns share the room left, and still scroll when there are many locales. *No reference* is no longer cut. The Menu key opens the menu of the selected cell.
 
 ### Fixes
 
 - [Clean Up] **Cleaning up keys can no longer delete them by accident**: once the keys are counted, a notification offers to review them, where a preview used to open over your work with *Delete* ready to answer the next key press. The preview now shows each key's reference value and the locales it is deleted from, *Cancel* is the default button, and the count can be cancelled.
 - [Tool window] **An incomplete namespace has the same colour in Tree and Stats**, orange, and both write the locales as your project does (`fr`, not `FR`). In the tree, the Menu key opens the menu of the selected key.
+- [Tool window] **A locale folder added, deleted or renamed shows up at once** in the tool window and in the preview locale list, where it waited for the next edit of a translation file.
+- [Extraction] **The key proposed can be written**: when the name is already a group of keys or another text's key, *Extract i18n key* proposes a free one (`statusLabel`), and *Internationalize* no longer proposes a key that would clash with a group.
+- [Translate] **A machine translation that fails says why**: the preview gives the engine's reason in full, and its button is disabled when there is nothing to write.
+- [Settings] **The settings pages fit a small window** without scrolling sideways, and are easier to read: the machine translation warning, the setup wizard's steps, the example of a reviewer name, and a sentence instead of a greyed form when no module, rule or engine is selected.
+- [Reviews] **A comment being typed is no longer lost by pressing Escape**: the dialog asks first. The thread and the translation bundle report also follow dark themes.
+- [Accessibility] **Screen readers name the fields** of the key, extraction, review and setup dialogs.
 
 ## 1.24.0 - 2026-12-21
 

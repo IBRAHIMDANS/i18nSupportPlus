@@ -331,4 +331,22 @@ class RulesEditorPanelTest {
     fun testTheRuleButtonsAreNotClipped() {
         assertButtonRowFits(panelWith().second, "rules.add")
     }
+
+    @Test
+    fun `with no rule a sentence replaces the form, and there is nothing to remove`() {
+        val panel = RulesEditorPanel(Settings())
+        val form = requireByName(panel, "settings.rules.col.trigger").parent
+        val remove = findByName(panel, "rules.remove") as JButton
+
+        assertFalse(form.isVisible)
+        assertFalse(remove.isEnabled)
+
+        (findByName(panel, "rules.add") as JButton).doClick()
+        assertTrue(form.isVisible)
+        assertTrue(remove.isEnabled)
+
+        remove.doClick()
+        assertFalse(form.isVisible)
+        assertFalse(remove.isEnabled)
+    }
 }

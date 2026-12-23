@@ -40,7 +40,7 @@ object SettingsScreenshots {
             },
             Screenshot("settings-modules.png") {
                 val dialog = settingsPage(PLUGIN_PAGE, "Modules")
-                dialog.x { byVisibleText("Add module") }.waitFound(1.minutes).click()
+                dialog.x { byAccessibleName("Add module") }.waitFound(1.minutes).click()
                 val page = dialog.content()
                 page.fieldRightOf("Module name").typeOver("web")
                 page.fieldRightOf("Root directory").typeOver("public/locales")
@@ -51,7 +51,7 @@ object SettingsScreenshots {
                 cleanUp = { if (driver.ui.isDialogOpened()) frame.settingsDialog().pressButton("Cancel") },
             ) {
                 val dialog = settingsPage(PLUGIN_PAGE, "Key Assistance Rules")
-                dialog.x { byVisibleText("Add rule") }.waitFound(1.minutes).click()
+                dialog.x { byAccessibleName("Add rule") }.waitFound(1.minutes).click()
                 val page = dialog.content()
                 page.fieldRightOf("Id").typeOver("auth-forms")
                 page.fieldRightOf("Trigger").typeOver("t")

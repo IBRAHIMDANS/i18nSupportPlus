@@ -62,7 +62,7 @@ internal data class I18nizePlan(val files: List<FilePlan>) {
                 if (candidates.isEmpty()) return@mapNotNull null
                 val existing = ExistingKeyFinder.referenceValues(file)
                 val naming = namings.getOrPut(existing) {
-                    KeyNaming({ namespace, path -> ExistingKeyFinder.spell(namespace, path, config) }, existing)
+                    KeyNaming({ namespace, path -> ExistingKeyFinder.spell(namespace, path, config) }, existing, if (config.usesFlatKeys()) "" else config.keySeparator)
                 }
                 FilePlan(file, candidates.map { candidate ->
                     val extractor = extractors.first { it.canExtract(candidate.literal) }

@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.dialog
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.actions.ExtractAnswer
 import com.ibrahimdans.i18n.plugin.ide.actions.ExtractKeyModel
+import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.icons.AllIcons
@@ -15,7 +16,6 @@ import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.psi.PsiElement
 import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.TextFieldWithAutoCompletion
-import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBRadioButton
@@ -115,6 +115,10 @@ internal class ExtractKeyDialog(
         })
         parentField.setPlaceholder(PluginBundle.message("dialog.extract.parent.placeholder"))
         addNamespaceButton.toolTipText = PluginBundle.message("toolwindow.action.add.namespace")
+        addNamespaceButton.accessibleContext.accessibleName = addNamespaceButton.toolTipText
+        // One label for the two: neither says which half of the key it is.
+        parentField.accessibleContext.accessibleName = PluginBundle.message("dialog.extract.parent.name")
+        keyField.accessibleContext.accessibleName = PluginBundle.message("dialog.translation.key.label")
         addNamespaceButton.addActionListener { addNamespace() }
         keyField.document.addDocumentListener(object : DocumentAdapter() {
             override fun textChanged(e: DocumentEvent) = refresh()

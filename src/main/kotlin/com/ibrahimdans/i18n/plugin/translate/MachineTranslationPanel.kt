@@ -1,12 +1,18 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.ide.settings.COMMENT_WIDTH
+import com.ibrahimdans.i18n.plugin.ide.settings.FORM_COMMENT_WIDTH
 import com.ibrahimdans.i18n.plugin.ide.settings.ItemEditorPanel
 import com.ibrahimdans.i18n.plugin.ide.settings.ListEditorPanel
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.icons.AllIcons
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.AlignY
+import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.ui.UIUtil
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Container
@@ -45,12 +51,20 @@ internal class MachineTranslationPanel(
         addItemListener { settings.enabled = isSelected; refresh() }
     }
 
-    private val warning = JLabel(PluginBundle.message("settings.translate.warning")).apply { foreground = JBColor.ORANGE }
+    // The icon carries the alarm, the text the colour of any other: orange on white could not be read.
+    private val warning = panel {
+        row {
+            icon(AllIcons.General.Warning).align(AlignY.TOP).gap(RightGap.SMALL)
+            text(PluginBundle.message("settings.translate.warning"), COMMENT_WIDTH)
+        }
+    }
 
-    private val localNote = JLabel(PluginBundle.message("settings.translate.local")).apply { foreground = JBColor.GRAY; isVisible = false }
+    private val localNote = JLabel(PluginBundle.message("settings.translate.local")).apply { foreground = UIUtil.getContextHelpForeground(); isVisible = false }
 
     private val presetCombo = JComboBox(DefaultComboBoxModel(TranslationEngines.presets.map { it.id }.toTypedArray())).apply {
         name = PluginBundle.message("settings.translate.preset")
+        // The longest name would set the width of the page; the combo takes the one it is given.
+        prototypeDisplayValue = TranslationEngines.presets.minBy { it.name.length }.id
         renderer = javax.swing.DefaultListCellRenderer().let { base ->
             // `value` is null while no engine is selected: rendered blank, a cast would fail every repaint
             javax.swing.ListCellRenderer { list, value, index, selected, focus ->
@@ -62,7 +76,7 @@ internal class MachineTranslationPanel(
     }
 
     private val nameField = boundTextField(PluginBundle.message("settings.translate.name"), 28) { e, v -> e.copy(name = v) }
-    private val urlField = boundTextField(PluginBundle.message("settings.translate.url"), 36) { e, v -> e.copy(url = v) }
+    private val urlField = boundTextField(PluginBundle.message("settings.translate.url"), 28) { e, v -> e.copy(url = v) }
     private val pathField = boundTextField(PluginBundle.message("settings.translate.responsePath"), 28) { e, v -> e.copy(responsePath = v) }
     private val headersArea = boundTextArea(PluginBundle.message("settings.translate.headers"), 3) { e, v -> e.copy(headers = v) }
     private val bodyArea = boundTextArea(PluginBundle.message("settings.translate.body"), 6) { e, v -> e.copy(body = v) }
@@ -96,7 +110,7 @@ internal class MachineTranslationPanel(
     }
 
     /** The glossary, one term per line ([GlossaryTerm.parse]); the copy follows as it is typed. */
-    val glossaryArea = JTextArea(GlossaryTerm.format(settings.glossary), 4, 46).apply {
+    val glossaryArea = JTextArea(GlossaryTerm.format(settings.glossary), 4, AREA_COLUMNS).apply {
         name = PluginBundle.message("settings.translate.glossary")
         document.addDocumentListener(object : DocumentListener {
             override fun insertUpdate(e: DocumentEvent?) = glossaryTyped()
@@ -106,14 +120,14 @@ internal class MachineTranslationPanel(
     }
 
     /** The form of address by locale ([FormalitySetting.parse]); the copy follows as it is typed. */
-    val formalityField = JBTextField(FormalitySetting.format(settings.formality), 46).apply {
+    val formalityField = JBTextField(FormalitySetting.format(settings.formality), AREA_COLUMNS).apply {
         name = PluginBundle.message("settings.translate.formality")
         emptyText.text = "de: informal; fr: formal"
         document.addDocumentListener(typed { settings.formality = FormalitySetting.parse(text) })
     }
 
     /** The project's instructions, kept as typed: blank lines are skipped when sent. */
-    val instructionArea = JTextArea(settings.instruction, 3, 46).apply {
+    val instructionArea = JTextArea(settings.instruction, 3, AREA_COLUMNS).apply {
         name = PluginBundle.message("settings.translate.instruction")
         lineWrap = true
         document.addDocumentListener(typed { settings.instruction = text })
@@ -121,13 +135,13 @@ internal class MachineTranslationPanel(
 
     private val glossaryForm = panel {
         row(PluginBundle.message("settings.translate.glossary")) {
-            scrollCell(glossaryArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.glossary.comment"))
+            scrollCell(glossaryArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.glossary.comment"), maxLineLength = COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.translate.formality")) {
-            cell(formalityField).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.formality.comment"))
+            cell(formalityField).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.formality.comment"), maxLineLength = COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.translate.instruction")) {
-            scrollCell(instructionArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.instruction.comment"))
+            scrollCell(instructionArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.instruction.comment"), maxLineLength = COMMENT_WIDTH)
         }
     }
 
@@ -148,7 +162,8 @@ internal class MachineTranslationPanel(
             addName = "translate.add",
             removeLabel = PluginBundle.message("settings.translate.remove"),
             removeName = "translate.remove",
-            onSelectionChanged = ::bind
+            onSelectionChanged = ::bind,
+            listLabel = PluginBundle.message("settings.translate.engines")
         )
         val top = JPanel(BorderLayout()).apply {
             add(enabledBox, BorderLayout.NORTH)
@@ -164,14 +179,14 @@ internal class MachineTranslationPanel(
 
     private fun detailForm(): JPanel = panel {
         row(PluginBundle.message("settings.translate.order")) { cell(upButton); cell(downButton) }
-        row(PluginBundle.message("settings.translate.preset")) { cell(presetCombo) }
+        row(PluginBundle.message("settings.translate.preset")) { cell(presetCombo).align(AlignX.FILL) }
         row(PluginBundle.message("settings.translate.name")) { cell(nameField) }
         row(PluginBundle.message("settings.translate.url")) { cell(urlField) }
         row("") { cell(localNote) }
         row(PluginBundle.message("settings.translate.apiKey")) { cell(keyField) }
         row(PluginBundle.message("settings.translate.headers")) { cell(headersArea).align(AlignX.FILL) }
         row(PluginBundle.message("settings.translate.body")) {
-            cell(bodyArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.body.glossaryComment"))
+            cell(bodyArea).align(AlignX.FILL).comment(PluginBundle.message("settings.translate.body.glossaryComment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.translate.responsePath")) { cell(pathField) }
         row("") { cell(unescapeBox) }
@@ -179,7 +194,7 @@ internal class MachineTranslationPanel(
     }
 
     private fun boundTextArea(label: String, rows: Int, apply: (EngineState, String) -> EngineState) =
-        JTextArea(rows, 46).apply {
+        JTextArea(rows, AREA_COLUMNS).apply {
             name = label
             lineWrap = true
             document.addDocumentListener(object : DocumentListener {
@@ -272,5 +287,10 @@ internal class MachineTranslationPanel(
 
     override fun onItemChanged() {
         localNote.isVisible = editor.selected()?.local == true
+    }
+
+    private companion object {
+        /** Narrow on purpose: the fields fill the page, and the page must fit a small settings window. */
+        const val AREA_COLUMNS = 30
     }
 }

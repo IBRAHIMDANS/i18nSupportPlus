@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.plugin.ide.dialog.contentWidth
 import com.ibrahimdans.i18n.plugin.review.Review
 import com.ibrahimdans.i18n.plugin.review.ReviewEvent
 import com.ibrahimdans.i18n.plugin.review.ReviewEventKind
@@ -329,6 +330,9 @@ internal fun headerWidth(table: JTable, index: Int): Int {
     return drawn.preferredSize.width + JBUI.scale(8)
 }
 
+/** What the arrow of a sorted column takes in its header, drawn after the widths are set. */
+private const val SORT_ARROW_WIDTH = 20
+
 /**
  * Gives every column of [table] its renderer and its width, once the model holds [leading]
  * columns, [localeCount] locale columns and the usage column: [TranslationCellRenderer] on all but
@@ -355,11 +359,35 @@ internal fun layOutColumns(
     for (i in 0 until table.columnCount) {
         val column = table.columnModel.getColumn(i)
         column.cellRenderer = if (i == usageColIdx) usageRenderer else translationRenderer
-        widths.getOrNull(i)?.let { column.preferredWidth = it }
+        widths.getOrNull(i)?.let { column.preferredWidth = JBUI.scale(it) }
+        // A namespace name has no reason to fit in a width chosen for "common".
+        if (withNamespace && i == 0) column.preferredWidth = maxOf(column.preferredWidth, contentWidth(table, i) + JBUI.scale(SORT_ARROW_WIDTH))
+        if (i == usageColIdx && scanned) {
+            // Its longest text is a status, not a number: "No reference" was cut at the column's usual width.
+            val orphan = usageRenderer.getTableCellRendererComponent(table, 0, false, false, 0, i)
+            column.preferredWidth = maxOf(column.preferredWidth, orphan.preferredSize.width + JBUI.scale(12))
+        }
         if (i == usageColIdx && !scanned) {
             column.headerValue = PluginBundle.message("toolwindow.table.column.usage.not.scanned")
             // The column's usual width cut the header to "Usage (not c…": it grows to the whole of it.
             column.preferredWidth = maxOf(column.preferredWidth, headerWidth(table, i))
         }
     }
+}
+
+/**
+ * Gives the [localeCount] locale columns after the [leading] ones of [table] what is left of
+ * [viewportWidth], in proportion to the width each has. They never get less than the width they
+ * start with: with many locales the table scrolls sideways, as before.
+ */
+internal fun stretchLocaleColumns(table: JTable, leading: Int, localeCount: Int, viewportWidth: Int) {
+    if (localeCount == 0 || viewportWidth <= 0 || table.columnCount < leading + localeCount) return
+    val columns = table.columnModel.columns.toList()
+    val locales = columns.subList(leading, leading + localeCount)
+    val current = locales.sumOf { it.preferredWidth }
+    if (current == 0) return
+    val available = viewportWidth - (columns.sumOf { it.preferredWidth } - current)
+    val minimum = JBUI.scale(TableViewModel.LOCALE_COLUMN_WIDTH)
+    val widths = locales.map { maxOf(minimum, (available.toLong() * it.preferredWidth / current).toInt()) }
+    locales.zip(widths).forEach { (column, width) -> column.preferredWidth = width }
 }

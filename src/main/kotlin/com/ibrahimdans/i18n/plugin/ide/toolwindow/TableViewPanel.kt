@@ -1,17 +1,17 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
-import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
-import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.review.ShownReview
 import com.ibrahimdans.i18n.plugin.review.ui.ReviewCell
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
@@ -19,6 +19,8 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.table.JBTable
 import com.intellij.util.messages.MessageBusConnection
 import java.awt.BorderLayout
+import java.awt.event.ComponentAdapter
+import java.awt.event.ComponentEvent
 import java.awt.event.MouseAdapter
 import java.awt.event.MouseEvent
 import java.awt.event.MouseMotionAdapter
@@ -195,11 +197,17 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         override fun reloadReviews() = this@TableViewPanel.reloadReviews()
     })
 
+    private val scrollPane = JScrollPane(table)
+
+    private fun stretchLocales() =
+        stretchLocaleColumns(table, leadingColumns, shownLocales.size, scrollPane.viewport.width)
+
     init {
         // Not AUTO_RESIZE_ALL_COLUMNS: that split the viewport in equal shares, so the key
         // column — the longest text of the table — got no more room than "Usage". Columns now
         // keep the widths TableViewModel.columnWidths gives them, stay draggable, and the
-        // table scrolls sideways instead of crushing every column past the fourth locale.
+        // table scrolls sideways instead of crushing every column past the fourth locale. What
+        // the viewport has left goes to the values: see [stretchLocaleColumns].
         table.autoResizeMode = JTable.AUTO_RESIZE_OFF
         // Cell rather than row selection: which *column* is selected is what tells Enter
         // whether to start the in-place editor and F4 which locale's file to open. With row
@@ -239,10 +247,14 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
                 header.toolTipText = if (onUsage && !usageScanned) PluginBundle.message("toolwindow.table.usage.not.scanned") else null
             }
         })
+        installShowMenuShortcut(table) { menus.showSelectionMenu() }
         TableKeyboard.install(table, { tableModel.isCellEditable(0, it) }, menus::editSelectedRow, menus::openSelectedRowFile)
 
         add(filterBar, BorderLayout.NORTH)
-        add(JScrollPane(table), BorderLayout.CENTER)
+        scrollPane.viewport.addComponentListener(object : ComponentAdapter() {
+            override fun componentResized(e: ComponentEvent) = stretchLocales()
+        })
+        add(scrollPane, BorderLayout.CENTER)
         updateEmptyText()
     }
 
@@ -386,6 +398,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         tableModel.setDataVector(data, columnNames)
 
         layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited)
+        stretchLocales()
 
         val sorter = TableRowSorter(tableModel)
         table.rowSorter = sorter

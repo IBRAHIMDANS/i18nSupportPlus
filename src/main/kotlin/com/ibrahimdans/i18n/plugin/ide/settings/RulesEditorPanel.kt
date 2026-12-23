@@ -14,6 +14,8 @@ import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.ui.JBColor
+import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Dimension
@@ -25,7 +27,6 @@ import javax.swing.JComboBox
 import javax.swing.JLabel
 import javax.swing.JList
 import javax.swing.JPanel
-import com.intellij.ui.dsl.builder.panel
 
 /**
  * Key assistance rules editor: the rules on the left, one typed form on the right.
@@ -107,7 +108,10 @@ internal class RulesEditorPanel(private val settings: Settings) : ItemEditorPane
         // is how the field comments reached the screen mid-sentence. Measured last, after the
         // form has been populated, for the same reason as in the modules editor. The import row
         // comes on top of that height, so that it does not take it from the list.
-        preferredSize = Dimension(maxOf(EDITOR_MIN_WIDTH, editor.preferredSize.width), EDITOR_HEIGHT + importRow.preferredSize.height)
+        preferredSize = Dimension(
+            maxOf(JBUI.scale(EDITOR_MIN_WIDTH), editor.preferredSize.width),
+            JBUI.scale(EDITOR_HEIGHT) + importRow.preferredSize.height
+        )
     }
 
     private fun newEditor() = ListEditorPanel(
@@ -120,7 +124,8 @@ internal class RulesEditorPanel(private val settings: Settings) : ItemEditorPane
         addName = "rules.add",
         removeLabel = PluginBundle.message("settings.rules.remove"),
         removeName = "rules.remove",
-        onSelectionChanged = ::bind
+        onSelectionChanged = ::bind,
+        listLabel = PluginBundle.message("settings.rules.label")
     )
 
     private fun detailForm(): JPanel = panel {
@@ -128,7 +133,7 @@ internal class RulesEditorPanel(private val settings: Settings) : ItemEditorPane
         row(PluginBundle.message("settings.rules.col.language")) { cell(languageCombo) }
         row(PluginBundle.message("settings.rules.col.trigger")) { cell(triggerField) }
         row(PluginBundle.message("settings.rules.col.priority")) {
-            cell(prioritySpinner).comment(PluginBundle.message("settings.rules.col.priority.comment"))
+            cell(prioritySpinner).comment(PluginBundle.message("settings.rules.col.priority.comment"), maxLineLength = FORM_COMMENT_WIDTH)
         }
         row(PluginBundle.message("settings.rules.col.type")) { cell(typeCombo) }
         row(PluginBundle.message("settings.rules.col.value")) { cell(valueField) }

@@ -7,16 +7,15 @@ import com.ibrahimdans.i18n.plugin.translate.Translation
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.components.JBCheckBox
-import com.intellij.ui.components.JBLabel
+import com.intellij.ui.components.JBScrollPane
+import com.intellij.ui.dsl.builder.Align
+import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.table.JBTable
-import java.awt.BorderLayout
-import java.awt.Dimension
-import javax.swing.BoxLayout
+import com.intellij.util.ui.JBUI
 import javax.swing.JComponent
-import javax.swing.JPanel
-import javax.swing.JScrollPane
 import javax.swing.table.DefaultTableModel
 
 /**
@@ -83,6 +82,8 @@ internal class MachineTranslationPreviewDialog(
         }
     }
 
+    private val table = JBTable(model)
+
     init {
         proposals.forEach { proposal ->
             val memory = proposal.memory
@@ -102,9 +103,29 @@ internal class MachineTranslationPreviewDialog(
             ).toTypedArray())
         }
         title = PluginBundle.message(if (replacing) "action.retranslate.preview.title" else "action.fill.preview.title", target, proposals.size)
-        setOKButtonText(PluginBundle.message("action.fill.preview.ok"))
         init()
+        model.addTableModelListener { refresh() }
+        refresh()
     }
+
+    /** The button says how many values it writes, and writes none when none is checked. */
+    private fun refresh() {
+        val checked = proposals.indices.count { model.getValueAt(it, 0) == true }
+        setOKButtonText(PluginBundle.message("action.fill.preview.ok", checked))
+        isOKActionEnabled = checked > 0
+    }
+
+    /** What did not translate, by reason, in full: the note of a row cuts it short. */
+    internal fun failureNotes(): List<String> = proposals
+        .mapNotNull { (it.result as? Translation.Failed)?.reason }
+        .groupingBy { it }.eachCount()
+        .map { (reason, count) ->
+            if (reason.isBlank()) PluginBundle.message("action.fill.preview.failed", count)
+            else PluginBundle.message("action.fill.preview.failed.reason", count, StringUtil.escapeXmlEntities(reason))
+        }
+
+    /** Opens after a computation, over whatever is being typed: Enter in the table writes nothing. */
+    override fun getPreferredFocusedComponent(): JComponent = table
 
     /** The checked proposals, `key -> translation`, of a single target locale. */
     fun accepted(): Map<String, String> = acceptedByLocale().values.fold(emptyMap()) { all, keys -> all + keys }
@@ -131,27 +152,30 @@ internal class MachineTranslationPreviewDialog(
     }
 
     override fun createCenterPanel(): JComponent {
-        val table = JBTable(model)
         table.setShowGrid(false)
-        table.columnModel.getColumn(0).maxWidth = 32
-        val rejected = proposals.count { it.result is Translation.Failed }
+        table.accessibleContext.accessibleName = title
+        table.columnModel.getColumn(0).maxWidth = JBUI.scale(32)
+        fitColumns(table, first = 1)
         val review = proposals.count { it.item.needsReview && it.result is Translation.Done }
         val remembered = proposals.count { it.memory != null }
-        return JPanel(BorderLayout(0, 6)).apply {
-            add(JScrollPane(table).apply { preferredSize = Dimension(820, 360) }, BorderLayout.CENTER)
-            val notes = listOfNotNull(
-                PluginBundle.message("action.fill.preview.rejected", rejected).takeIf { rejected > 0 },
-                PluginBundle.message("action.fill.preview.review", review).takeIf { review > 0 },
-                PluginBundle.message("action.fill.preview.memory", remembered).takeIf { remembered > 0 }
-            )
-            val south = JPanel().apply { layout = BoxLayout(this, BoxLayout.Y_AXIS) }
-            if (notes.isNotEmpty()) south.add(JBLabel(notes.joinToString("<br>", "<html>", "</html>")))
-            south.add(markForReview)
-            add(south, BorderLayout.SOUTH)
+        val notes = failureNotes() + listOfNotNull(
+            PluginBundle.message("action.fill.preview.review", review).takeIf { review > 0 },
+            PluginBundle.message("action.fill.preview.memory", remembered).takeIf { remembered > 0 }
+        )
+        return panel {
+            row { cell(JBScrollPane(table).apply { preferredSize = JBUI.size(WIDTH, HEIGHT) }).align(Align.FILL) }.resizableRow()
+            notes.forEach { note -> row { text(note, NOTE_WIDTH) } }
+            row { cell(markForReview) }.visible(markForReview.isVisible)
         }
     }
 
     internal companion object {
+        private const val WIDTH = 820
+        private const val HEIGHT = 320
+
+        /** In characters: a long reason wraps instead of setting the width of the dialog. */
+        private const val NOTE_WIDTH = 110
+
         /** `DeepL`, or `Ollama (local)` for an engine on the user's machine: after a fallback, where each text went. */
         fun engineLabel(engine: TranslatedBy): String =
             if (engine.local) PluginBundle.message("action.fill.engine.local", engine.name) else engine.name

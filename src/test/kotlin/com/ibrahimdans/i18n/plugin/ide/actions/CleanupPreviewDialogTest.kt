@@ -14,6 +14,8 @@ import com.intellij.openapi.util.Disposer
 import com.intellij.psi.PsiDocumentManager
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import javax.swing.JComponent
+import javax.swing.KeyStroke
 
 /** The preview of [CleanupUnusedKeysAction]: what it shows, and that no stray key press deletes. */
 class CleanupPreviewDialogTest : PlatformBaseTest() {
@@ -88,4 +90,14 @@ class CleanupPreviewDialogTest : PlatformBaseTest() {
 
         Assertions.assertEquals(listOf("common:dead"), action.stillOrphans(project, counted).map { it.second.key })
     }
+
+    @Test
+    fun spaceUnchecksEverySelectedRow() =
+        withDialog(orphan("a", "en" to "A"), orphan("b", "en" to "B"), orphan("c", "en" to "C")) { dialog ->
+            val table = dialog.table
+            table.setRowSelectionInterval(0, 1)
+            val action = table.actionMap.get(table.getInputMap(JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).get(KeyStroke.getKeyStroke("SPACE")))
+            action.actionPerformed(null)
+            Assertions.assertEquals(listOf("c"), dialog.selected().map { it.label })
+        }
 }

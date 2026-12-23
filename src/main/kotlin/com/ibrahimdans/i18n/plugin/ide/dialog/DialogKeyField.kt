@@ -62,7 +62,9 @@ internal class DialogKeyField(
     /** The namespace a CREATE dialog opened on; null in EDIT mode. */
     val initialNamespace: String? = initialState?.first
 
-    val field = JBTextField(initialState?.second ?: fullKey.source)
+    val field = JBTextField(initialState?.second ?: fullKey.source).apply {
+        accessibleContext.accessibleName = PluginBundle.message("dialog.translation.key.label")
+    }
     val statusLabel = JBLabel()
     private val prefixLabel = JBLabel()
 
@@ -106,6 +108,7 @@ internal class DialogKeyField(
     fun namespaceComboBox(): JComboBox<String> {
         val namespaces = viewModel.loadNamespaces()
         val combo = JComboBox(namespaces.toTypedArray())
+        combo.accessibleContext.accessibleName = PluginBundle.message("dialog.translation.namespace.label")
         namespaceCombo = combo
         // Selected before the listener is attached: the initial rows are built once, below.
         if (initialNamespace in namespaces) combo.selectedItem = initialNamespace
@@ -125,6 +128,7 @@ internal class DialogKeyField(
         // one feature reached from two places, so they share the bundle keys rather than
         // drifting apart in a second copy.
         addButton.toolTipText = PluginBundle.message("toolwindow.action.add.namespace")
+        addButton.accessibleContext.accessibleName = addButton.toolTipText
         addButton.addActionListener {
             // Parented on the button, not on the project: this prompt is opened from inside
             // a modal dialog, so it has to be anchored to that dialog's window. A

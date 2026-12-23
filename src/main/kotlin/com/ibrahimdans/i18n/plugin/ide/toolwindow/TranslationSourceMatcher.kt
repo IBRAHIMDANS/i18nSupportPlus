@@ -8,6 +8,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileMoveEvent
+import com.intellij.openapi.vfs.newvfs.events.VFilePropertyChangeEvent
 import com.intellij.util.concurrency.AppExecutorUtil
 import org.jetbrains.concurrency.CancellablePromise
 import java.util.concurrent.atomic.AtomicReference
@@ -40,6 +42,7 @@ class TranslationSourceMatcher(private val project: Project) {
         val displayed = displayedPaths.get()
         return events.any { event ->
             val file = event.file ?: return@any false
+            if (file.isDirectory) return@any matchesFolder(listOfNotNull(event.path, oldPathOf(event)), displayed)
             matches(file, event is VFileContentChangeEvent, extensions, displayed)
         }
     }
@@ -50,6 +53,30 @@ class TranslationSourceMatcher(private val project: Project) {
      */
     fun matches(file: VirtualFile, isContentChange: Boolean): Boolean =
         matches(file, isContentChange, localizationExtensions(), displayedPaths.get())
+
+    /**
+     * Whether a folder created, deleted, moved or renamed at [paths] — where it is, where it was —
+     * holds translations. The platform sends one event for the folder and none for its files: a
+     * deleted `locales/de` stayed on screen until the next edit of a translation file.
+     *
+     * It does when a displayed file is under it, or when it sits where the folders of the displayed
+     * files do: `locales/de` appearing next to `locales/fr`. Any other folder answers no, so that a
+     * build writing `dist` reloads nothing.
+     */
+    internal fun matchesFolder(paths: List<String>, displayed: Set<String> = displayedPaths.get()): Boolean = paths.any { path ->
+        val parent = path.substringBeforeLast('/', "")
+        displayed.any { file ->
+            val folder = file.substringBeforeLast('/', "")
+            file.startsWith("$path/") || folder == parent || folder.substringBeforeLast('/', "") == parent
+        }
+    }
+
+    /** Where the file of [event] was, when it moved or changed name. */
+    private fun oldPathOf(event: VFileEvent): String? = when (event) {
+        is VFileMoveEvent -> event.oldPath
+        is VFilePropertyChangeEvent -> event.oldPath.takeIf { event.isRename }
+        else -> null
+    }
 
     /**
      * Records the translation files currently displayed, so a later content change can be

@@ -26,7 +26,6 @@ import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
-import java.awt.Dimension
 import java.io.File
 import javax.swing.Box
 import javax.swing.BoxLayout
@@ -105,7 +104,7 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
     /** The wizard's own panel, with the step rail above it. */
     override fun createCenterPanel(): JComponent {
         val root = JPanel(BorderLayout())
-        root.preferredSize = Dimension(620, 460)
+        root.preferredSize = JBUI.size(620, 460)
         root.add(rail, BorderLayout.NORTH)
         root.add(super.createCenterPanel(), BorderLayout.CENTER)
         return root
@@ -272,7 +271,9 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
                 WizardPlan.modulesFor(plan.root, foundFiles, selectedFrameworks(), appManifests, workspacePackages)
                     .mapTo(moduleBoxes) { module ->
                         val box = JBCheckBox(PluginBundle.message("wizard.summary.module", module.name, module.rootDirectory), true)
-                        if (module.codeRoots.isNotEmpty()) codeRootFields[box] = JBTextField(module.codeRoots, 24)
+                        if (module.codeRoots.isNotEmpty()) codeRootFields[box] = JBTextField(module.codeRoots, 24).apply {
+                            accessibleContext.accessibleName = "${PluginBundle.message("settings.modules.codeRoots")} ${module.name}"
+                        }
                         module to box
                     }
             }
@@ -298,6 +299,7 @@ class SetupWizardDialog(private val project: Project) : AbstractWizard<Step>(
                 }
                 if (deduction.value.isNotEmpty()) {
                     valueFields[deduction.field] = JBTextField(deduction.value, 16).apply {
+                        accessibleContext.accessibleName = applyBoxes[deduction.field]?.text
                         isEnabled = offer != WizardPlan.Offer.HELD
                     }
                 }

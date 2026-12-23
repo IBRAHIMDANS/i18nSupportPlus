@@ -10,7 +10,6 @@ import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportEntry
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportPlan
-import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.XliffTranslationCodec
@@ -20,7 +19,6 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
 import com.intellij.openapi.command.WriteCommandAction
-import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
@@ -31,11 +29,11 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.table.JBTable
+import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
-import java.awt.Dimension
 import java.nio.charset.StandardCharsets
 import javax.swing.JComponent
 import javax.swing.JPanel
@@ -261,7 +259,7 @@ private class ImportPreviewDialog(
         table.setShowGrid(false)
 
         val panel = JPanel(BorderLayout(0, 6))
-        panel.add(JScrollPane(table).apply { preferredSize = Dimension(900, 320) }, BorderLayout.CENTER)
+        panel.add(JScrollPane(table).apply { preferredSize = JBUI.size(900, 320) }, BorderLayout.CENTER)
 
         val notes = buildList {
             if (plan.ignoredKeys.isNotEmpty())

@@ -11,8 +11,10 @@ import com.ibrahimdans.i18n.plugin.review.shown
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.JBColor
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
@@ -67,14 +69,33 @@ class ReviewThreadDialog(
     private val threadPane = JEditorPane("text/html", "").apply {
         isEditable = false
         putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
+        // Its own default is white, in a dark theme too.
+        background = JBColor.PanelBackground
+        accessibleContext.accessibleName = PluginBundle.message("review.dialog.thread")
     }
     internal val input = JBTextArea(4, 50).apply {
+        accessibleContext.accessibleName = PluginBundle.message("review.dialog.new.comment")
         lineWrap = true
         wrapStyleWord = true
     }
 
     /** The value a change request proposes instead; left empty, it proposes none. */
-    internal val suggestionField = JBTextField()
+    internal val suggestionField = JBTextField().apply {
+        accessibleContext.accessibleName = PluginBundle.message("review.dialog.suggestion")
+    }
+
+    /** Asks before a text typed and not sent is lost; a test answers it without a dialog. */
+    internal var confirmDiscard: () -> Boolean = {
+        // *Keep Editing* answers Enter and Escape: a stray key loses nothing.
+        Messages.showDialog(
+            contentPanel,
+            PluginBundle.message("review.dialog.discard.message"),
+            PluginBundle.message("review.dialog.discard.title"),
+            arrayOf(PluginBundle.message("review.dialog.discard.yes"), PluginBundle.message("review.dialog.discard.no")),
+            1,
+            Messages.getWarningIcon()
+        ) == 0
+    }
 
     /** The entry the next comment replies to, null when it replies to none. */
     private var replyTo: ReviewEvent? = null
@@ -147,6 +168,12 @@ class ReviewThreadDialog(
     }
 
     override fun getPreferredFocusedComponent(): JComponent = input
+
+    /** Escape, *Close* and the window's cross all come here. */
+    override fun doCancelAction() {
+        val typed = input.text.isNotBlank() || suggestionField.text.isNotBlank()
+        if (!typed || confirmDiscard()) super.doCancelAction()
+    }
 
     override fun createActions(): Array<Action> = arrayOf(approveAction, requestAction, markAction, commentAction, cancelAction)
 

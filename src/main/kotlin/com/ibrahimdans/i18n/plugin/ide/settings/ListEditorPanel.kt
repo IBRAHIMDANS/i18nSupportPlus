@@ -1,6 +1,9 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
+import java.awt.CardLayout
 import java.awt.Component
 import java.awt.Dimension
 import java.awt.FlowLayout
@@ -13,6 +16,7 @@ import javax.swing.JList
 import javax.swing.JPanel
 import javax.swing.JScrollPane
 import javax.swing.ListSelectionModel
+import javax.swing.SwingConstants
 
 /**
  * Master-detail editor: the items on the left, a caller-supplied form on the right.
@@ -26,6 +30,9 @@ import javax.swing.ListSelectionModel
  * in the IDE — but it would take these panels out of reach of the only tests that cover them at
  * all, and those tests are what caught the clipping below. The trade stands: plain buttons, laid
  * out with room to breathe, and a headless suite that can still measure them.
+ *
+ * With nothing selected, a sentence takes the place of the form: greyed out, its fields looked like
+ * an item that could not be edited.
  *
  * Items are never edited in place — [replaceSelected] swaps the element for a new one. The
  * Configurable snapshots the settings by copying the *list* and not its elements, so an
@@ -41,16 +48,25 @@ internal class ListEditorPanel<T : Any>(
     addName: String,
     removeLabel: String,
     removeName: String,
-    private val onSelectionChanged: (T?) -> Unit
-) : JPanel(BorderLayout(8, 0)) {
+    private val onSelectionChanged: (T?) -> Unit,
+    listLabel: String,
+) : JPanel(BorderLayout(JBUI.scale(8), 0)) {
 
     private val listModel = DefaultListModel<T>()
     private val list = JList(listModel)
+    private val addButton = labelledButton(PluginBundle.message("settings.list.add"), addLabel)
+    private val removeButton = labelledButton(PluginBundle.message("settings.list.remove"), removeLabel)
+    private val detailCards = CardLayout()
+    private val detail = JPanel(detailCards)
+
+    /** Set by [freeze]: the list is only read here. */
+    private var frozen = false
 
     init {
         items.forEach { listModel.addElement(it) }
 
         list.name = listName
+        list.accessibleContext.accessibleName = listLabel
         list.selectionMode = ListSelectionModel.SINGLE_SELECTION
         list.cellRenderer = object : DefaultListCellRenderer() {
             @Suppress("UNCHECKED_CAST")
@@ -68,10 +84,13 @@ internal class ListEditorPanel<T : Any>(
             }
         }
         list.addListSelectionListener { event ->
-            if (!event.valueIsAdjusting) onSelectionChanged(selected())
+            if (!event.valueIsAdjusting) {
+                showSelection()
+                onSelectionChanged(selected())
+            }
         }
 
-        val buttonRow = buttons(addLabel, addName, removeLabel, removeName)
+        val buttonRow = buttons(addName, removeName)
 
         val master = JPanel(BorderLayout())
         master.add(JScrollPane(list), BorderLayout.CENTER)
@@ -84,10 +103,35 @@ internal class ListEditorPanel<T : Any>(
         // bundle, so a width that fits in English clips in a language whose words are longer,
         // and the IDE renders in a font this JVM does not have. A constant chosen today is a
         // constant wrong on someone else's machine.
-        master.preferredSize = Dimension(maxOf(LIST_WIDTH, buttonRow.preferredSize.width), LIST_HEIGHT)
+        master.preferredSize = Dimension(maxOf(JBUI.scale(LIST_WIDTH), buttonRow.preferredSize.width), JBUI.scale(LIST_HEIGHT))
 
         add(master, BorderLayout.WEST)
-        add(detailForm, BorderLayout.CENTER)
+        detail.add(detailForm, FORM)
+        detail.add(JLabel(PluginBundle.message("settings.list.none.selected"), SwingConstants.CENTER), NOTHING)
+        add(detail, BorderLayout.CENTER)
+        showSelection()
+    }
+
+    /** Shows the form of the selected item, or that there is none; *Remove* needs one too. */
+    private fun showSelection() {
+        val selected = selected() != null
+        detailCards.show(detail, if (selected) FORM else NOTHING)
+        removeButton.isEnabled = selected && !frozen
+    }
+
+    /** Short on screen, where the list is next to it; [label] says what of, in the tooltip and to a screen reader. */
+    private fun labelledButton(text: String, label: String) = JButton(text).apply {
+        toolTipText = label
+        accessibleContext.accessibleName = label
+    }
+
+    /** Leaves the list to be read only, *Add* and *Remove* disabled for the reason [tooltip] gives. */
+    fun freeze(tooltip: String) {
+        frozen = true
+        listOf(addButton, removeButton).forEach {
+            it.isEnabled = false
+            it.toolTipText = tooltip
+        }
     }
 
     /** The item currently selected, or null when the selection is empty. */
@@ -106,24 +150,26 @@ internal class ListEditorPanel<T : Any>(
         if (items.isNotEmpty()) list.selectedIndex = 0
     }
 
-    private fun buttons(addLabel: String, addName: String, removeLabel: String, removeName: String): JPanel {
-        val addButton = JButton(addLabel)
+    private fun buttons(addName: String, removeName: String): JPanel {
         addButton.name = addName
         addButton.addActionListener { addItem() }
 
-        val removeButton = JButton(removeLabel)
         removeButton.name = removeName
         removeButton.addActionListener { removeSelected() }
 
         // FlowLayout rather than BoxLayout: the two buttons sat edge to edge with no gap and no
         // margin, which is most of why they read as flat text rather than as a pair of buttons.
-        val panel = JPanel(FlowLayout(FlowLayout.LEFT, BUTTON_GAP, BUTTON_GAP))
+        val panel = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(BUTTON_GAP), JBUI.scale(BUTTON_GAP)))
         panel.add(addButton)
         panel.add(removeButton)
         return panel
     }
 
     private companion object {
+        /** The two cards of the detail side. */
+        const val FORM = "form"
+        const val NOTHING = "nothing"
+
         /** Width the item list gets whenever the buttons under it need no more. */
         const val LIST_WIDTH = 200
         const val LIST_HEIGHT = 200
@@ -148,6 +194,11 @@ internal class ListEditorPanel<T : Any>(
         // no selection event and would leave the form showing the item that is now gone.
         list.clearSelection()
         val next = minOf(index, items.size - 1)
-        if (next < 0) onSelectionChanged(null) else list.selectedIndex = next
+        if (next >= 0) {
+            list.selectedIndex = next
+        } else {
+            showSelection()
+            onSelectionChanged(null)
+        }
     }
 }
