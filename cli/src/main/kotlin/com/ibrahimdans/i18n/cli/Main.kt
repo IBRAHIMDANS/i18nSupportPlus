@@ -22,7 +22,8 @@ class CannotCheck(message: String) : Exception(message)
 /**
  * What the command line asks for. [project] is where `.idea/i18nSettings.xml` is looked for, and the
  * translation files too unless [locales] names their directory; [code] checks the keys the code uses,
- * [values] the placeholders, tags and ICU of the translations.
+ * [values] the placeholders, tags and ICU of the translations. With [since], an earlier copy of the
+ * project, only what changed from it is reported ([TranslationsSince]).
  */
 data class Options(
     val project: Path,
@@ -32,6 +33,7 @@ data class Options(
     val maxProblems: Int,
     val code: Boolean = false,
     val values: Boolean = true,
+    val since: Path? = null,
 ) {
     companion object {
         /** The options of [args], or null when they ask for the help. */
@@ -43,6 +45,7 @@ data class Options(
             var maxProblems = 0
             var code = false
             var values = true
+            var since: Path? = null
             val rest = args.iterator()
             fun value(option: String): String =
                 if (rest.hasNext()) rest.next() else throw UsageError("$option needs a value")
@@ -51,6 +54,7 @@ data class Options(
                     "-h", "--help" -> return null
                     "--locales" -> locales = Path.of(value(arg))
                     "--reference" -> reference = value(arg)
+                    "--since" -> since = Path.of(value(arg))
                     "--code" -> code = true
                     "--no-values" -> values = false
                     "--format" -> format = value(arg).let { name ->
@@ -68,7 +72,10 @@ data class Options(
                 }
             }
             if (code && locales != null) throw UsageError("--code checks a whole project: drop --locales")
-            return Options(project ?: Path.of("."), locales, reference, format, maxProblems, code, values)
+            if (since != null && (code || locales != null || format != Format.TEXT)) {
+                throw UsageError("--since writes a report of its own: drop --code, --locales and --format")
+            }
+            return Options(project ?: Path.of("."), locales, reference, format, maxProblems, code, values, since)
         }
     }
 }
@@ -87,10 +94,13 @@ object I18nCheck {
 
     val USAGE = """
         Usage: i18n-check [project] [--locales <dir> | --code] [--reference <locale>] [--format text|json|github] [--max-problems N] [--no-values]
+               i18n-check [project] --since <dir> [--reference <locale>] [--max-problems N]
 
           project              the project checked, where .idea/i18nSettings.xml is read from (default: the current directory)
           --locales <dir>      only check the directory holding <locale>.json|yml or <locale>/<namespace>.json|yml
           --code               also report the keys the code (i18next, next-intl, vue-i18n, Transloco, ngx-translate, react-intl, Lingui, svelte-i18n, Laravel) never uses, and those it uses but the reference lacks
+          --since <dir>        an earlier copy of the project: only report, in Markdown, the translations changed since and
+                               the locales that did not follow the reference; each key left behind is a problem
           --reference <locale> the locale the others are compared to (default: the module's or the settings', then en)
           --format text|json|github
                                the report's format (default: text); github prints GitHub Actions annotations
@@ -109,6 +119,11 @@ object I18nCheck {
             return CANNOT_CHECK
         }
         return try {
+            options.since?.let { since ->
+                val report = TranslationsSince.report(options.project, since, readSettings(options.project), options.reference)
+                out.print(report.markdown)
+                return if (report.lagging > options.maxProblems) PROBLEMS else OK
+            }
             val result = check(options, err)
             warnUnreadLocales(options, err)
             out.println(options.format.render(result, options.maxProblems, options.project))
@@ -130,13 +145,15 @@ object I18nCheck {
         }
     }
 
+    private fun readSettings(project: Path): Config = try {
+        SettingsFile.read(project)
+    } catch (e: Exception) {
+        throw CannotCheck("cannot read ${e.message}")
+    }
+
     /** [err] takes the warnings of the code's reading: a source file that is not UTF-8. */
     private fun check(options: Options, err: PrintStream): ProjectResult {
-        val config = try {
-            SettingsFile.read(options.project)
-        } catch (e: Exception) {
-            throw CannotCheck("cannot read ${e.message}")
-        }
+        val config = readSettings(options.project)
         val scopes = scopesOf(options, config)
         val results = scopes.map { scope ->
             // A locale whose files hold no value is a locale still: `fr.json` = `{}` has every key missing.

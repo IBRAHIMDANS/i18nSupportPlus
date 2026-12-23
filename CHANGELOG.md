@@ -14,6 +14,7 @@
 - [Git] **Translation changes copied for a pull request**: *Copy as Markdown* in *Translation Changes* gives a summary per locale and the old and new values.
 - [Browser] **Your running application can open a key in the IDE**: turned on in the settings, off by default, it lets a script of your development server open the translation of a text. The [request to send](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application) is documented; no ready-made script yet.
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**: the same checks as `i18n-check`, from a terminal, a pre-commit hook or CI, on Linux, macOS and Windows.
+- [CI] **A comment on each pull request says which translations are left behind**: with `comment: true`, the GitHub action lists the keys added or changed and the languages that did not follow, in one comment kept up to date.
 - [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`, whose words run from right to left.
 
 ### Fixes

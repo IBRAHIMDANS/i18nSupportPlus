@@ -57,6 +57,7 @@ The same check also comes for Java 21, not shipped with the plugin: each [GitHub
 ```bash
 unzip i18n-check-<version>.zip
 i18n-check-<version>/bin/i18n-check [project] [--locales <dir> | --code] [--reference <locale>] [--format text|json|github] [--max-problems N] [--no-values]
+i18n-check-<version>/bin/i18n-check [project] --since <dir> [--reference <locale>] [--max-problems N]
 ```
 
 `<version>` is the number of the [latest release](https://github.com/IBRAHIMDANS/i18nSupportPlus/releases/latest), without the `v`.
@@ -161,6 +162,26 @@ Unless `args` sets its own `--format`, the action runs `--format github`: each p
 - They are `::error` while the problems exceed `--max-problems`, `::warning` when the check passes. GitHub shows a limited number of annotations per step: the full list stays in the log.
 - The run's summary page gets a table of each locale's missing, orphan and empty keys and bad values (`$GITHUB_STEP_SUMMARY`).
 - Paths are given from the directory `i18n-check` runs in, the workspace in GitHub Actions.
+
+### A comment on the pull request
+
+With `comment: true`, from the release after 1.24.0, the action also writes a comment on the pull request: the translations it adds, changes and removes, and the locales that did not follow the reference. There is one comment, edited at each push; a pull request that changes no translation gets none. Nothing is translated, and nothing is sent anywhere but GitHub.
+
+```yaml
+permissions:
+  contents: read
+  pull-requests: write
+steps:
+  - uses: actions/checkout@v4
+  - uses: IBRAHIMDANS/i18nSupportPlus@v<version>
+    with:
+      comment: true
+      args: --code
+```
+
+`project` names the project's directory when it is not the repository's root. A pull request from a fork gets no comment, its token being read-only; the check still runs.
+
+The report comes from `i18n-check [project] --since <dir>`, where `<dir>` is an earlier copy of the project. It exits with 1 when more keys were left behind than `--max-problems` allows.
 
 ### Other CI systems
 
