@@ -1,10 +1,13 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
 import com.ibrahimdans.i18n.plugin.ide.actions.BundleReportPreferences
+import com.ibrahimdans.i18n.plugin.ide.browser.BrowserLink
+import com.ibrahimdans.i18n.plugin.ide.browser.BrowserLinkPreference
 import com.ibrahimdans.i18n.plugin.ide.folding.FoldingBuilderBase
 import com.ibrahimdans.i18n.plugin.ide.preview.EditorRefresh
 import com.ibrahimdans.i18n.plugin.ide.whatsnew.WhatsNewPreferences
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.options.BaseConfigurable
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.project.Project
@@ -26,13 +29,17 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
     /** *Announce plugin updates* and *Open export reports in a window* are application settings, outside [Config]. */
     private var announceUpdates = true
     private var reportInWindow = false
+    /** *Let the running application open keys* is this machine's, outside [Config] too. */
+    private val browserLink = BrowserLinkPreference(project)
+    private var openFromBrowser = false
 
     override fun createComponent(): JComponent {
         snapshot = Settings.getInstance(project).config()
         announceUpdates = WhatsNewPreferences.announceUpdates
         reportInWindow = BundleReportPreferences.openInWindow
+        openFromBrowser = browserLink.enabled
         val settings = Settings.getInstance(project)
-        val page = SettingsPanel(settings, project, ProjectConfigFileExport.viewFor(project))
+        val page = SettingsPanel(settings, project, ProjectConfigFileExport.viewFor(project), browserLink::enabled)
         val root = page.getRootPanel()
         gui = root
         LocaleChoice.discover(project, alive = { gui === root }) { page.offerLocales(it) }
@@ -49,7 +56,8 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
 
     override fun isModified(): Boolean =
         Settings.getInstance(project).config() != snapshot ||
-            WhatsNewPreferences.announceUpdates != announceUpdates || BundleReportPreferences.openInWindow != reportInWindow
+            WhatsNewPreferences.announceUpdates != announceUpdates || BundleReportPreferences.openInWindow != reportInWindow ||
+            browserLink.enabled != openFromBrowser
 
     /**
      * Validating is when a change of *Enable folding* reaches the open editors, once, as *Show
@@ -61,6 +69,10 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
         snapshot = after
         announceUpdates = WhatsNewPreferences.announceUpdates
         reportInWindow = BundleReportPreferences.openInWindow
+        if (openFromBrowser != browserLink.enabled) {
+            openFromBrowser = browserLink.enabled
+            ApplicationManager.getApplication().executeOnPooledThread { BrowserLink.getInstance(project).refresh() }
+        }
         if (before != null && before.foldingEnabled != after.foldingEnabled) {
             EditorRefresh.afterSettingsChange(project) { FoldingBuilderBase.refreshOpenEditors(project, fold = after.foldingEnabled) }
         }
@@ -82,6 +94,7 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
             }
             WhatsNewPreferences.announceUpdates = announceUpdates
             BundleReportPreferences.openInWindow = reportInWindow
+            browserLink.enabled = openFromBrowser
         }
         gui = null
         snapshot = null

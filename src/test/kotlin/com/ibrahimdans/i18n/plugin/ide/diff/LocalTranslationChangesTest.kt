@@ -3,6 +3,8 @@ package com.ibrahimdans.i18n.plugin.ide.diff
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.intellij.openapi.application.ApplicationManager
+import java.util.concurrent.TimeUnit
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.vcs.FilePath
 import com.intellij.openapi.vcs.changes.Change
@@ -86,6 +88,31 @@ class LocalTranslationChangesTest : PlatformBaseTest() {
         val found = ReadAction.compute<TranslationChanges, RuntimeException> { LocalTranslationChanges.collect(project, changes) }
 
         assertEquals(listOf("common.json"), read)
+        assertEquals(listOf(listOf("menu", "home")), found.changes.map { it.path })
+    }
+
+    /** `git show` under a read action holds back typing: the text is read outside, and only once. */
+    @Test
+    fun theTextBeforeIsReadOutsideAnyReadAction() = myFixture.runWithConfig(Config(defaultNs = "translation")) {
+        val en = pathOf(addFileToProject("locales/en/common.json", """{"menu": {"home": "Home page"}}""").virtualFile)
+        val code = pathOf(addFileToProject("src/App.tsx", "export const App = () => null").virtualFile)
+        val underReadAction = mutableListOf<Boolean>()
+        fun revision(path: FilePath, text: String) = object : ContentRevision {
+            override fun getContent(): String = text.also { underReadAction += ApplicationManager.getApplication().isReadAccessAllowed }
+            override fun getFile() = path
+            override fun getRevisionNumber(): VcsRevisionNumber = VcsRevisionNumber.NULL
+        }
+        val changes = listOf(
+            Change(revision(en, """{"menu": {"home": "Home"}}"""), CurrentContentRevision(en)),
+            Change(revision(code, "old"), CurrentContentRevision(code)),
+        )
+
+        val found = ApplicationManager.getApplication().executeOnPooledThread<TranslationChanges> {
+            val loaded = LocalTranslationChanges.withTextsBefore(project, changes)
+            ReadAction.compute<TranslationChanges, RuntimeException> { LocalTranslationChanges.collect(project, loaded) }
+        }.get(20, TimeUnit.SECONDS)
+
+        assertEquals(listOf(false), underReadAction)
         assertEquals(listOf(listOf("menu", "home")), found.changes.map { it.path })
     }
 
