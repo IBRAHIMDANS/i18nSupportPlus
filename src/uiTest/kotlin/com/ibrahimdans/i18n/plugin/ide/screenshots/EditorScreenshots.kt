@@ -167,7 +167,7 @@ object EditorScreenshots {
                 },
             ) {
                 val dialog = if (driver.ui.isDialogOpened()) driver.ui.dialog() else extractionDialog()
-                dialog.x { byVisibleText("+") }.click()
+                dialog.x { byAccessibleName("Add Namespace") }.click()
                 driver.ui.x { byVisibleText("Namespace name (letters, digits, hyphens):") }.waitFound(1.minutes)
                 dialog.boundsOnScreen
             },

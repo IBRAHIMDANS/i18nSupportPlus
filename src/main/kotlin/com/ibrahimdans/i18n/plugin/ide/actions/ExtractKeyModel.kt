@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
+import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.distance
@@ -47,6 +48,8 @@ sealed interface ExtractAnswer {
          * `key_one`, `key_other`… in place of [values]; empty for a key without plural forms.
          */
         val plurals: Map<LocalizationSource, Map<String, String>> = emptyMap(),
+        /** What whoever translates the key should know of it, kept with the key. */
+        val note: KeyNote = KeyNote(),
     ) : ExtractAnswer
 }
 
@@ -128,11 +131,7 @@ internal class ExtractKeyModel(
      */
     fun parents(namespace: String?): List<String> {
         if (keySeparator.isEmpty()) return emptyList()
-        return keyCache[namespace].orEmpty()
-            .flatMap { key -> key.split(LOADER_SEPARATOR).let { parts -> (1 until parts.size).map { parts.take(it) } } }
-            .map { it.joinToString(keySeparator) }
-            .distinct()
-            .sorted()
+        return DialogViewModel.groupsOf(keyCache[namespace].orEmpty(), LOADER_SEPARATOR).map { it.joinToString(keySeparator) }
     }
 
     /** [name] under [parent]: `myAccount.myTrustees` and `title` give `myAccount.myTrustees.title`. */
@@ -301,6 +300,13 @@ internal class ExtractKeyModel(
 
     /** The plural forms [locale] needs for an integer count, CLDR order. */
     fun pluralForms(locale: String): List<String> = PluralCategories.ALL.filter { it in PluralCategories.of(locale) }
+
+    /**
+     * The key [answer]'s note is kept for: the key itself, or its `other` form, which the other forms
+     * of a plural read theirs from.
+     */
+    fun noteKey(answer: ExtractAnswer.Create): FullKey =
+        fullKey(answer.namespace, if (answer.plurals.isEmpty()) answer.key else answer.key + PLURAL_SEPARATOR + PluralCategories.OTHER)
 
     /** The key the files are written under. Built rather than parsed: the files are already chosen. */
     fun fullKey(namespace: String?, key: String): FullKey =

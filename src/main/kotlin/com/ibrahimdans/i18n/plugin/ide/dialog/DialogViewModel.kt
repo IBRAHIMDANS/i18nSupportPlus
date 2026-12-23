@@ -338,7 +338,8 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
         donorLocale(
             declared = Settings.getInstance(project).config().modules.map { it.referenceLocale },
             translations = allTranslations,
-            candidates = sources.map { it.localeLabel() }.toSet()
+            candidates = sources.map { it.localeLabel() }.toSet(),
+            preferred = Settings.getInstance(project).config().let { ReferenceLocale.of(null, it, sources.map { source -> source.localeLabel() }) },
         )
 
     /** Where [createNamespace] writes, or why it cannot. */
@@ -462,25 +463,28 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
         internal fun donorLocale(
             declared: List<String>,
             translations: Map<String, Map<String, String>>,
-            candidates: Set<String>
+            candidates: Set<String>,
+            preferred: String? = null,
         ): String? =
             declared.firstOrNull { it in candidates }
-                ?: mostCompleteLocale(translations, candidates)
+                ?: mostCompleteLocale(translations, candidates, preferred)
 
         /**
          * The most complete locale among [candidates]: the one translated for the most keys of
          * [translations], a `key -> (locale -> value)` map as [TranslationDataLoader] builds it.
          *
-         * Ties are broken by locale name so two openings of the dialog on an unchanged project
+         * Ties go to [preferred], the project's reference locale: in a fully translated project, `de`
+         * won over `en` by its name alone. Then to the locale name, so two openings of the dialog on an unchanged project
          * always propose the same locale. Returns null only when there is no candidate at all.
          */
         internal fun mostCompleteLocale(
             translations: Map<String, Map<String, String>>,
-            candidates: Set<String>
+            candidates: Set<String>,
+            preferred: String? = null,
         ): String? =
             candidates
                 .map { locale -> locale to translations.values.count { !it[locale].isNullOrBlank() } }
-                .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first })
+                .sortedWith(compareByDescending<Pair<String, Int>> { it.second }.thenBy { it.first != preferred }.thenBy { it.first })
                 .firstOrNull()
                 ?.first
 
@@ -502,6 +506,12 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
             }
             return if (trimmed in existingKeys) KeyCheck.TAKEN else KeyCheck.AVAILABLE
         }
+
+        /** The groups [keys] sit in, as paths, sorted: `a.b.c` split on [separator] gives `a` and `a, b`. */
+        internal fun groupsOf(keys: Collection<String>, separator: String): List<List<String>> =
+            keys.flatMap { key -> key.split(separator).let { parts -> (1 until parts.size).map { parts.take(it) } } }
+                .distinct()
+                .sortedBy { it.joinToString(separator) }
 
         /**
          * What the CREATE dialog opens on for [fullKey]: the namespace to select — the one the

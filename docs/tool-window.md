@@ -33,18 +33,18 @@ The **I18n** tool window (bottom panel) provides a centralized view of all trans
 
 The toolbar picks the view — **Tree**, **Table** or **Stats** — and holds the actions — add a translation, add a namespace, refresh, Sync Keys, Count Key Usages, settings —, a **search field** filtering the tree and the table by key or value (with a result count), and, when several modules are configured, a **module selector**. In a wide window, the table's *Namespace* and *Status* filters sit next to the search field. A project in which nothing can be read shows where the plugin looked and links to the setup wizard and the settings. The window reloads itself when a translation file changes.
 
-**Add translation** opens the same dialog as the quick fix: the key is checked as you type, one field per locale says which file it writes to, **Copy Reference to Empty Locales** fills the blanks from the reference locale, and the `+` next to the namespace creates a new one on the spot.
+**Add translation** opens the same dialog as the quick fix: pick the namespace, then the group and the name of the key, which is checked as you type. One field per locale grows with its text (*Enter* creates the key, *Shift+Enter* breaks the line), under the path of the files they are written to. **Copy the en text to the empty languages** fills the blanks from the reference locale, *Note for translators* holds a description and a maximum length, and the `+` next to the namespace creates a new one on the spot.
 
 ![Create Translation](img/toolwindow-create-translation.png)
 ![Add Namespace](img/toolwindow-create-namespace.png)
 
 ### Tree View
 
-Keys grouped by **namespace**, then by segment. Every key carries its status three times over — an icon, per-locale badges (`en✓ fr✗`) and a colour — so it survives a colour-blind reader or a custom theme; a branch shows how many of its keys are fully translated (`12/14 (86%)`), and a namespace row how complete the namespace is. A plural group (`item_one`, `item_other`) counts as one key, as in **Stats**.
+Keys grouped by **namespace**, then by segment. Every key shows its text in the reference locale, then only what is wrong with it — `missing in fr`, `empty in de` — in words as well as with an icon and a colour, so it survives a colour-blind reader or a custom theme. A group says how many of its keys are fully translated (`7 of 9 keys complete`), or how many it has when all are. A plural group (`item_one`, `item_other`) counts as one key, as in **Stats**.
 
 - **Enter** or double-click edits the key — the dialog can also delete it from every locale —, **F4** opens the translation file at the key, typing jumps to a key
 - Right-click: edit, open file, copy key
-- A permanent legend sits at the bottom
+- A permanent legend sits at the bottom, with the locale the texts are shown in
 - The keys of the default namespace sit in a group named after it — `common (default)` — when the configuration names a single one
 
 ![Tool Window Tree — namespaces](img/toolwindow-tree-namespaces.png)

@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.tree.Tree as KeyTree
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
@@ -17,6 +18,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.IconLoader
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.ColoredTreeCellRenderer
 import com.intellij.ui.JBColor
 import com.intellij.ui.SimpleTextAttributes
@@ -49,27 +51,29 @@ import javax.swing.tree.DefaultTreeModel
 // ── Status marks ──────────────────────────────────────────────────────────────
 // The status of a key must survive a screenshot printed in black and white, and a
 // reader who does not separate red from orange (~8% of men). Every color below is
-// therefore doubled by a shape: an icon on the node, one of these marks on the badge.
-private const val MARK_COMPLETE = "✓"
-private const val MARK_EMPTY = "!"
-private const val MARK_MISSING = "✗"
+// therefore doubled: an icon on the node, and words after the key ("missing in fr").
 private const val MARK_INHERITED = "↑"
+
+/** Locales named after a key before the rest is counted. */
+private const val MAX_LOCALES_NAMED = 4
+
+/** Characters of the reference value shown after its key. */
+private const val MAX_VALUE_LENGTH = 80
 
 // ── Status colors ─────────────────────────────────────────────────────────────
 // namedColor, never JBColor.RED / JBColor.ORANGE: those are fixed constants that no
 // theme and no colorblind-friendly palette can reach. A named key resolves against the
 // running theme first and only falls back to the literal pair given here.
-private val COLOR_COMPLETE = JBColor.namedColor("Label.successForeground", JBColor(Color(0x1E8A3B), Color(0x5FAD65)))
 private val COLOR_EMPTY = JBColor.namedColor("Label.warningForeground", JBColor(Color(0xA1740B), Color(0xF2C55C)))
 private val COLOR_MISSING = JBColor.namedColor("Label.errorForeground", JBColor(Color(0xC7222D), Color(0xFF5261)))
-// The table writes an inherited value in its plain foreground, neither success nor error: same here.
-private val COLOR_INHERITED: Color = JBColor.foreground()
 
 // ICON_EMPTY and ICON_MISSING are shared with the statistics tab's list of untranslated
 // keys, so an empty value wears the same mark in both places.
 private val ICON_COMPLETE: Icon = IconLoader.getIcon("/icons/gutter_resolved.svg", TreeViewPanel::class.java)
 internal val ICON_EMPTY: Icon = IconLoader.getIcon("/icons/gutter_partial.svg", TreeViewPanel::class.java)
 internal val ICON_MISSING: Icon = IconLoader.getIcon("/icons/gutter_missing.svg", TreeViewPanel::class.java)
+
+private val LINE_BREAKS = Regex("\\s*\\R\\s*")
 
 private const val ACTION_EDIT = "i18n.tree.edit"
 private const val ACTION_OPEN_FILE = "i18n.tree.openFile"
@@ -79,11 +83,12 @@ private val NEUTRAL_STATUS = NodeStatus(KeyStatus.COMPLETE, emptyMap(), NodeComp
 /**
  * Panel displaying translations as a hierarchical tree.
  *
- * Each key carries its status three times over — a status icon on the left, a per-locale
- * badge (`en✓ fr✗`) on the right, and a color — so that neither a color-blind reader nor a
- * custom theme can erase it. Branch nodes show how many of the keys they hold are fully
- * translated (`12/14 (86%)`), which is what lets a gap be found without expanding
- * everything. A permanent legend sits at the bottom of the panel.
+ * Each key shows its value in the reference locale, then only what is wrong with it: the locales
+ * it is *missing in* or *empty in*, in words. A translated key says nothing more — a badge per
+ * locale on every row (`en✓ fr✓ de✓`) hid the few that mattered. The status is carried by an
+ * icon, by those words and by a color, so that neither a color-blind reader nor a custom theme
+ * can erase it. Branch nodes count their keys (`7 of 9 keys complete`), which is what lets a gap
+ * be found without expanding everything. A permanent legend sits at the bottom of the panel.
  *
  * Interaction: double-click or Enter edits the key, F4 opens the translation file at the
  * key, type-to-search jumps to a key, and a right-click menu carries the same actions.
@@ -100,8 +105,14 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
 
     /** Shown only once a locale inherits a key: most projects have no regional locale and never need it. */
     private val inheritedLegend =
-        legendItem(AllIcons.General.Information, PluginBundle.message("toolwindow.tree.legend.inherited", MARK_INHERITED), COLOR_INHERITED)
+        legendItem(AllIcons.General.Information, PluginBundle.message("toolwindow.tree.legend.inherited", MARK_INHERITED))
             .apply { isVisible = false }
+
+    /** Says which locale the values are read in; hidden while none is known. */
+    private val referenceCaption = caption("").apply { isVisible = false }
+
+    /** The locale whose value follows each key; null when no file matches the reference locale. */
+    private var referenceLocale: String? = null
 
     /**
      * Status of every node, keyed by full path — computed once per reload by
@@ -152,12 +163,17 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
             try {
                 val translationRoot = viewModel.loadTranslations(project, moduleConfig)
                 allLocales = TranslationDataLoader.discoverLocales(project, moduleConfig)
-                nodeStatuses = viewModel.describeTree(translationRoot, allLocales, Settings.getInstance(project).config()::parentLocale)
+                val config = Settings.getInstance(project).config()
+                nodeStatuses = viewModel.describeTree(translationRoot, allLocales, config::parentLocale)
+                val reference = ReferenceLocale.of(moduleConfig, config, allLocales)
                 lastTranslationRoot = translationRoot
                 val inherits = nodeStatuses.values.any { LocaleState.INHERITED in it.localeStates.values }
 
                 ApplicationManager.getApplication().invokeLater {
                     inheritedLegend.isVisible = inherits
+                    referenceLocale = reference
+                    referenceCaption.text = reference?.let { PluginBundle.message("toolwindow.tree.legend.reference", it) }.orEmpty()
+                    referenceCaption.isVisible = reference != null
                     rebuildTree(viewModel.filter(currentFilter, translationRoot))
                 }
             } finally {
@@ -204,6 +220,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
                 isLeaf = child.isLeaf,
                 status = nodeStatuses[child.fullPath] ?: NEUTRAL_STATUS,
                 namespace = child.namespace,
+                value = referenceLocale?.let(child.values::get)?.let(::oneLine).orEmpty(),
             )
             val treeNode = DefaultMutableTreeNode(data)
             parent.add(treeNode)
@@ -339,29 +356,27 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     // ── Legend ────────────────────────────────────────────────────────────────
 
     /**
-     * Permanent legend: without it the icons and badges are one more code to guess.
+     * Permanent legend: without it the icons are one more code to guess.
      */
     private fun buildLegend(): JPanel {
-        val panel = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(12), JBUI.scale(2)))
-        panel.border = JBUI.Borders.empty(2, 4)
-        panel.add(caption(PluginBundle.message("toolwindow.tree.legend.title")))
-        panel.add(legendItem(ICON_COMPLETE, PluginBundle.message("toolwindow.tree.legend.complete", MARK_COMPLETE), COLOR_COMPLETE))
-        panel.add(legendItem(ICON_EMPTY, PluginBundle.message("toolwindow.tree.legend.empty", MARK_EMPTY), COLOR_EMPTY))
-        panel.add(legendItem(ICON_MISSING, PluginBundle.message("toolwindow.tree.legend.missing", MARK_MISSING), COLOR_MISSING))
-        panel.add(inheritedLegend)
-        panel.add(caption(PluginBundle.message("toolwindow.tree.legend.completeness")))
-        return panel
+        val states = JPanel(FlowLayout(FlowLayout.LEFT, JBUI.scale(12), JBUI.scale(2)))
+        states.add(legendItem(ICON_COMPLETE, PluginBundle.message("toolwindow.tree.legend.complete")))
+        states.add(legendItem(ICON_EMPTY, PluginBundle.message("toolwindow.tree.legend.empty")))
+        states.add(legendItem(ICON_MISSING, PluginBundle.message("toolwindow.tree.legend.missing")))
+        states.add(inheritedLegend)
+        return JPanel(BorderLayout()).apply {
+            border = JBUI.Borders.empty(2, 0, 2, 12)
+            add(states, BorderLayout.CENTER)
+            add(referenceCaption, BorderLayout.EAST)
+        }
     }
 
-    private fun legendItem(icon: Icon, text: String, color: Color): JBLabel =
-        JBLabel(text, icon, SwingConstants.LEADING).apply {
-            font = JBFont.small()
-            foreground = color
-        }
+    private fun legendItem(icon: Icon, text: String): JBLabel =
+        JBLabel(text, icon, SwingConstants.LEADING).apply { font = JBFont.small() }
 
     private fun caption(text: String): JBLabel = JBLabel(text).apply {
         font = JBFont.small()
-        foreground = SimpleTextAttributes.GRAYED_ATTRIBUTES.fgColor
+        foreground = JBUI.CurrentTheme.ContextHelp.FOREGROUND
     }
 
     // ── Node model ────────────────────────────────────────────────────────────
@@ -370,6 +385,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
      * Data holder for tree node user objects. [status] is the headless description
      * computed by [TreeViewModel]; the renderer only turns it into pixels.
      * [namespace] is set on a namespace group row, see [TranslationNode.namespace].
+     * [value] is the key's text in the reference locale, on one line; empty when it has none.
      */
     private data class TranslationNodeData(
         val key: String,
@@ -377,6 +393,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
         val isLeaf: Boolean,
         val status: NodeStatus,
         val namespace: NamespaceFilter? = null,
+        val value: String = "",
     ) {
         override fun toString(): String = key
     }
@@ -384,13 +401,13 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     // ── Renderer ──────────────────────────────────────────────────────────────
 
     /**
-     * Draws a node as: status icon + key + per-locale badges (leaf), or
+     * Draws a node as: status icon + key + reference value + what is wrong (leaf), or
      * folder icon + key + completeness (branch). A namespace group gets its own icon and
      * a bold label, so the boundary between two namespaces is read from the shape of the
      * row rather than from a prefix repeated on every key.
      *
-     * On a selected row the badge colors are dropped in favour of the selection
-     * foreground — the marks and the icon still carry the status, and readable text
+     * On a selected row the status colors are dropped in favour of the selection
+     * foreground — the words and the icon still carry the status, and readable text
      * beats a color fighting the selection band.
      */
     private inner class TranslationTreeCellRenderer : ColoredTreeCellRenderer() {
@@ -417,41 +434,56 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
                 else -> AllIcons.Nodes.Folder
             }
             append(data.key, if (data.namespace != null) SimpleTextAttributes.REGULAR_BOLD_ATTRIBUTES else SimpleTextAttributes.REGULAR_ATTRIBUTES)
-            if (data.isLeaf) appendLocaleBadges(data, selected) else appendCompleteness(data, selected)
+            if (data.isLeaf) appendValueAndProblems(data, selected) else appendCompleteness(data, selected)
 
             toolTipText = if (data.namespace != null) PluginBundle.message("toolwindow.tree.namespace.tooltip", data.key) else data.fullPath
             // Screen readers get the status as words, not as a color.
             setAccessibleStatusText(statusLabel(data.status.status))
         }
 
-        private fun appendLocaleBadges(data: TranslationNodeData, selected: Boolean) {
-            for ((locale, state) in data.status.localeStates) {
-                append(" ")
-                append("$locale${mark(state)}", badgeAttributes(state, selected))
+        private fun appendValueAndProblems(data: TranslationNodeData, selected: Boolean) {
+            if (data.value.isNotEmpty()) append("  ${data.value}", secondary())
+            appendLocales(data, LocaleState.MISSING, "toolwindow.tree.problem.missing", COLOR_MISSING, selected)
+            appendLocales(data, LocaleState.EMPTY, "toolwindow.tree.problem.empty", COLOR_EMPTY, selected)
+            // Not a problem: the locale reads its language's value. Told apart from a value of its own.
+            data.status.localeStates.filterValues { it == LocaleState.INHERITED }.keys.forEach {
+                append("  $MARK_INHERITED $it", secondary())
             }
+        }
+
+        /** The locales of [data] in [state], in the sentence [messageKey]; nothing when there is none. */
+        private fun appendLocales(data: TranslationNodeData, state: LocaleState, messageKey: String, color: Color, selected: Boolean) {
+            val locales = data.status.localeStates.filterValues { it == state }.keys
+            if (locales.isEmpty()) return
+            val named = locales.take(MAX_LOCALES_NAMED).joinToString()
+            val rest = locales.size - MAX_LOCALES_NAMED
+            val list = if (rest > 0) PluginBundle.message("toolwindow.tree.problem.more", named, rest) else named
+            append("  " + PluginBundle.message(messageKey, list), problemAttributes(color, selected))
         }
 
         private fun appendCompleteness(data: TranslationNodeData, selected: Boolean) {
             val completeness = data.status.completeness
             if (completeness.total == 0) return
-            append("  ")
-            append(
-                PluginBundle.message(
-                    "toolwindow.tree.completeness",
-                    completeness.complete,
-                    completeness.total,
-                    completeness.percent
-                ),
-                if (selected || completeness.isComplete) SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES
+            if (completeness.isComplete) {
+                append("  " + PluginBundle.message("toolwindow.tree.keys", completeness.total), secondary())
+            } else {
                 // Incomplete is orange, as in the statistics: red is kept for the keys themselves.
-                else SimpleTextAttributes(SimpleTextAttributes.STYLE_SMALLER, COLOR_EMPTY)
-            )
+                append(
+                    "  " + PluginBundle.message("toolwindow.tree.keys.complete", completeness.complete, completeness.total),
+                    problemAttributes(COLOR_EMPTY, selected)
+                )
+            }
         }
 
-        private fun badgeAttributes(state: LocaleState, selected: Boolean): SimpleTextAttributes =
-            if (selected) SimpleTextAttributes.GRAYED_SMALL_ATTRIBUTES
-            else SimpleTextAttributes(SimpleTextAttributes.STYLE_SMALLER, stateColor(state))
+        private fun problemAttributes(color: Color, selected: Boolean): SimpleTextAttributes =
+            if (selected) SimpleTextAttributes.REGULAR_ATTRIBUTES else SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, color)
+
+        /** Texts next to the key, not the key: readable, where the color of a disabled text is not. */
+        private fun secondary() = SimpleTextAttributes(SimpleTextAttributes.STYLE_PLAIN, JBUI.CurrentTheme.ContextHelp.FOREGROUND)
     }
+
+    private fun oneLine(value: String): String =
+        StringUtil.shortenTextWithEllipsis(value.trim().replace(LINE_BREAKS, " "), MAX_VALUE_LENGTH, 0, true)
 
     // ── Status ↔ presentation ─────────────────────────────────────────────────
 
@@ -465,19 +497,5 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
         KeyStatus.COMPLETE -> PluginBundle.message("toolwindow.tree.status.complete")
         KeyStatus.EMPTY -> PluginBundle.message("toolwindow.tree.status.empty")
         KeyStatus.MISSING -> PluginBundle.message("toolwindow.tree.status.missing")
-    }
-
-    private fun stateColor(state: LocaleState): Color = when (state) {
-        LocaleState.PRESENT -> COLOR_COMPLETE
-        LocaleState.EMPTY -> COLOR_EMPTY
-        LocaleState.MISSING -> COLOR_MISSING
-        LocaleState.INHERITED -> COLOR_INHERITED
-    }
-
-    private fun mark(state: LocaleState): String = when (state) {
-        LocaleState.PRESENT -> MARK_COMPLETE
-        LocaleState.EMPTY -> MARK_EMPTY
-        LocaleState.MISSING -> MARK_MISSING
-        LocaleState.INHERITED -> MARK_INHERITED
     }
 }

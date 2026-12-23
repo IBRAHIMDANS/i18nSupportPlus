@@ -29,7 +29,7 @@ A new key is written where the reference locale has it, next to the same neighbo
 
 ### Describing a key
 
-*Edit Translation* has a *Description* (what the text is for) and a *Maximum length*. They are sent to the engines with the text, and to AI agents with the keys to translate; the engine is told the length, a longer translation is not refused but [reported](checks.md#inspections) in the editor. They are kept in `.i18n-context.json`, at the root of the module, to commit with the project:
+*Edit Translation*, *Create Translation* and *Extract i18n Key* have a *Note for translators*: a *Description* (what the text is for) and a *Maximum length*. They are sent to the engines with the text, and to AI agents with the keys to translate; the engine is told the length, a longer translation is not refused but [reported](checks.md#inspections) in the editor. They are kept in `.i18n-context.json`, at the root of the module, to commit with the project:
 
 ```json
 {

@@ -1,5 +1,9 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
+import com.ibrahimdans.i18n.plugin.review.ReviewKey
+import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.ide.JsCodeAndTranslationGenerators
 import com.ibrahimdans.i18n.plugin.ide.JsonYamlCodeGenerators
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
@@ -268,7 +272,7 @@ class ExtractI18nIntentionActionTest: ExtractionTestBase() {
         ExtractI18nIntentionAction.opener = { _, model, _ ->
             val (en, fr) = model.sources("account")
             ExtractAnswer.Create(
-                "account", "files", emptyMap(), variables = model.variables,
+                "account", "files", emptyMap(), variables = model.variables, note = KeyNote("Under the list", 20),
                 plurals = mapOf(en to mapOf("one" to "{{count}} file", "other" to "{{count}} files"), fr to mapOf("one" to "", "other" to ""))
             )
         }
@@ -278,6 +282,8 @@ class ExtractI18nIntentionActionTest: ExtractionTestBase() {
         val en = compact("locales/en/account.json")
         Assertions.assertTrue(en.contains(""""files_one":"{{count}}file"""") && en.contains(""""files_other":"{{count}}files""""), en)
         Assertions.assertEquals("""{"files_one":"","files_other":""}""", compact("locales/fr/account.json"))
+        val notes = KeyNotes.of(ReviewLocation.rootOf(project, null)!!)
+        Assertions.assertEquals(mapOf(ReviewKey("account", "files_other") to KeyNote("Under the list", 20)), notes)
     }
 
     private fun compact(path: String): String =

@@ -77,13 +77,13 @@ Vues *Tree / Table / Stats* dans la barre d'outils (#669), libellés et sous-pag
 | Fichier | Contenu |
 |---|---|
 | `toolwindow-tree-namespaces.png` | les cinq groupes repliés avec leur complétude, dont `common (default)` |
-| `toolwindow-tree.png` | groupes de namespace dépliés (`common`, `auth`, `dashboard`), badges `en✓ fr✓`, légende |
+| `toolwindow-tree.png` | groupes de namespace dépliés (`common`, `auth`, `dashboard`), valeur de référence après chaque clé, légende |
 | `toolwindow-table.png` | colonne Namespace avec `common (default)`, deux cellules *Missing*, en-tête *Usage (not counted)* |
 | `toolwindow-table-namespace-filter.png` | combo *All namespaces* déroulée, `common (default)` en tête |
 | `toolwindow-table-orphans.png` | filtre `auth`, après **Count Key Usages** : ligne *No reference* (`errors.accountLocked`, lue par aucun code) avec le menu ouvert sur *Delete Key with No Reference*. `deposit-box` n'a plus de clé orpheline depuis que le comptage lit `<Trans i18nKey>` |
 | `toolwindow-stats.png` | phrase de synthèse, bouton *Fill Missing Translations…*, ligne *All namespaces*, barres vertes/orange, colonne *To do* |
 | `toolwindow-stats-popup.png` | popup `common (default) — 'fr': 2 missing, 0 empty` sous la cellule |
-| `toolwindow-create-translation.png` | dialogue *Create Translation* rempli (clé vérifiée, chemins, *Copy Reference to Empty Locales*) |
+| `toolwindow-create-translation.png` | dialogue *Create Translation* rempli (clé vérifiée, chemin commun, *Copy the en text…*) |
 | `toolwindow-create-namespace.png` | sous-dialogue *Add Namespace* ouvert par le `+` |
 | `settings.png` | page principale : *Namespaces and separators*, *Where translations are searched*, *Checks* |
 | `settings-folding.png` | *Folding and preview* (*Project reference locale*), *Key extraction*, *PHP / gettext*, *Appearance*, *All projects* |

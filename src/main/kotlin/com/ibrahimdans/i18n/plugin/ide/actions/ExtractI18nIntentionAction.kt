@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.plugin.factory.CallTemplate
 import com.ibrahimdans.i18n.plugin.factory.TranslationExtractor
+import com.ibrahimdans.i18n.plugin.ide.dialog.DialogKeyNotes
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.dialog.ExtractKeyDialog
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -114,6 +115,7 @@ class ExtractI18nIntentionAction(private val extractor: TranslationExtractor? = 
                     val written = if (write.suffix.isEmpty()) key else model.fullKey(answer.namespace, answer.key + write.suffix)
                     viewModel.saveTranslation(write.source, written, write.value, write.overwrite)
                 }
+                if (!answer.note.isEmpty) DialogKeyNotes.keep(project, model.noteKey(answer), model.sources(answer.namespace), answer.note)
             }
             editor.document.replaceString(range.startOffset, range.endOffset, call)
             extractor.postProcess(editor, range.startOffset)

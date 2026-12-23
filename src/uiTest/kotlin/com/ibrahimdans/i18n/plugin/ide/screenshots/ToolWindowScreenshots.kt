@@ -111,7 +111,7 @@ object ToolWindowScreenshots {
             ) {
                 // Taken over the dialog the previous screenshot left open, or a new one.
                 val dialog = if (driver.ui.isDialogOpened()) createTranslationDialog() else openCreateTranslation()
-                dialog.x { byVisibleText("+") }.click()
+                dialog.x { byAccessibleName("Add Namespace") }.click()
                 val prompt = driver.ui.x { byVisibleText("Namespace name (letters, digits, hyphens):") }.waitFound(1.minutes)
                 prompt.keyboard { typeText("settings") }
                 dialog.boundsOnScreen
@@ -161,17 +161,11 @@ object ToolWindowScreenshots {
         panel.x { byAccessibleName("Add Translation") }.waitFound(1.minutes).click()
         val dialog = createTranslationDialog()
         dialog.xx(JComboBoxUiComponent::class.java) { byType(JComboBox::class.java) }.list().first().selectItem("auth")
-        val keyField = dialog.x { byType("com.intellij.ui.components.JBTextField") }
+        val keyField = dialog.x { and(byType("com.intellij.ui.components.JBTextField"), byAccessibleName("Key")) }
         keyField.click()
         keyField.keyboard { typeText("login.button.signUp") }
-        dialog.waitOneText("Key is available", timeout = 1.minutes)
-        // One text area per locale, in the order the index returns the files (not sorted): the
-        // English one is the last area above its path caption.
-        val dialogTop = dialog.boundsOnScreen.y
-        val captionY = dialog.getAllTexts().first { it.text == "public/locales/en/auth.json" }.point.y
-        val english = dialog.xx { byType("com.intellij.ui.components.JBTextArea") }.list()
-            .filter { it.boundsOnScreen.y - dialogTop < captionY }
-            .maxBy { it.boundsOnScreen.y }
+        dialog.x { byAccessibleName("auth:login.button.signUp is available") }.waitFound(1.minutes)
+        val english = dialog.x { and(byType("com.intellij.ui.components.JBTextArea"), byAccessibleName("en")) }
         english.click(Point(10, 10))
         english.keyboard { typeText("Create an account") }
         return dialog
