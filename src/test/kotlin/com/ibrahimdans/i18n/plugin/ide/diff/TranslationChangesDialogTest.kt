@@ -105,6 +105,18 @@ class TranslationChangesDialogTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a text the project already translates under another key is not sent to the engine`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("locales/en/common.json", """{"save": "Save", "store": "Save"}""")
+        addFileToProject("locales/fr/common.json", """{"save": "Enregistrer"}""")
+
+        val proposal = preview(changes(en to """{"save": "Save"}""")).single().proposals.single()
+
+        Assertions.assertEquals("common:store", proposal.item.key)
+        Assertions.assertEquals("Enregistrer", (proposal.result as Translation.Done).text)
+        Assertions.assertEquals(MachineFill.MEMORY_ENGINE, (proposal.result as Translation.Done).engine)
+    }
+
+    @Test
     fun `a locale that followed the change is not proposed`() = myFixture.runWithConfig(config) {
         val en = addFileToProject("locales/en/common.json", """{"save": "Save all"}""")
         val fr = addFileToProject("locales/fr/common.json", """{"save": "Tout enregistrer"}""")

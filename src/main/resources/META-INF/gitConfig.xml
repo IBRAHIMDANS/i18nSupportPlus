@@ -16,5 +16,9 @@
             <add-to-group group-id="com.ibrahimdans.i18n.ToolsMenu" anchor="after" relative-to-action="com.ibrahimdans.i18n.ShowTranslationChanges"/>
             <add-to-group group-id="ChangesViewPopupMenu" anchor="last"/>
         </action>
+        <action id="com.ibrahimdans.i18n.FinishBranchTranslations"
+                class="com.ibrahimdans.i18n.plugin.ide.diff.git.FinishBranchTranslationsAction">
+            <add-to-group group-id="com.ibrahimdans.i18n.ToolsMenu" anchor="after" relative-to-action="com.ibrahimdans.i18n.CompareTranslationsWithBranch"/>
+        </action>
     </actions>
 </idea-plugin>

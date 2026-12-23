@@ -13,6 +13,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.translate.PluralTranslationPlan
+import com.ibrahimdans.i18n.plugin.translate.SendEstimate
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
@@ -221,9 +222,13 @@ class TranslationChangesDialog(
  */
 internal object LaggingRetranslation {
 
-    /** The keys to retranslate in one [module] — null for the project as a whole — `locale -> items`. */
+    /**
+     * The keys to retranslate in one [module] — null for the project as a whole — `locale -> items`,
+     * with the module's own [translations]: what it already translates is not sent again.
+     */
     data class Batch(
         val module: ModuleConfig?, val itemsByLocale: Map<String, List<MachineFill.Item>>, val notes: Map<String, KeyNote> = emptyMap(),
+        val translations: Map<String, Map<String, String>> = emptyMap(), val config: Config = Config(),
     )
 
     /**
@@ -263,12 +268,12 @@ internal object LaggingRetranslation {
         val reference = found.referenceLocale ?: return null
         val title = PluginBundle.message("diff.translation.retranslate.title")
         return PluginCoroutineScope.of(project).launch(ModalityState.current().asContextElement()) {
-            val (previews, otherReference) = withModalProgress(project, title) {
-                coroutineToIndicator { indicator ->
-                    val planned = planOf(project, found)
-                    translating(planned.batches, provider, reference, indicator) to planned.otherReference
-                }
+            val planned = withModalProgress(project, title) { coroutineToIndicator { planOf(project, found) } }
+            if (!withContext(Dispatchers.EDT) { MachineFill.maySend(project, title, estimateOf(planned.batches, reference)) }) return@launch
+            val previews = withModalProgress(project, title) {
+                coroutineToIndicator { indicator -> translating(planned.batches, provider, reference, indicator) }
             }
+            val otherReference = planned.otherReference
             // Null when the user cancelled: nothing is then previewed, nor written.
             val ready = previews ?: return@launch
             withContext(Dispatchers.EDT) {
@@ -285,12 +290,21 @@ internal object LaggingRetranslation {
         }
     }
 
+    /** What [translate] sends for [batches], a text the project already translates left out. */
+    private fun estimateOf(batches: List<Batch>, reference: String): SendEstimate {
+        val sent = mutableMapOf<String, List<String>>()
+        for (batch in batches) for ((target, items) in batch.itemsByLocale) {
+            sent[target] = sent[target].orEmpty() + MachineFill.sentOf(items, batch.translations, reference, target).map { it.sent }
+        }
+        return SendEstimate.of(sent)
+    }
+
     /** Each batch translated, in the order given; null when the user cancelled. */
     fun translate(batches: List<Batch>, provider: TranslationProvider, reference: String, indicator: ProgressIndicator?): List<Preview>? =
         batches.map { batch ->
             Preview(batch.module, batch.itemsByLocale.flatMap { (target, items) ->
                 indicator?.text = PluginBundle.message("action.fill.progress.locale", target)
-                MachineFill.translate(items, provider, reference, target, indicator, notes = batch.notes) ?: return null
+                MachineFill.translate(items, provider, reference, target, indicator, batch.translations, batch.config, batch.notes) ?: return null
             })
         }.filter { it.proposals.isNotEmpty() }
 
@@ -350,7 +364,7 @@ internal object LaggingRetranslation {
         val batches = scopes.mapNotNull { module ->
             val translations = TranslationDataLoader.loadAllTranslations(project, module)
             val items = itemsOf(found.lagging, changed, translations, reference, config)
-            if (items.isEmpty()) null else Batch(module, items, KeyNotes.spelled(project, module))
+            if (items.isEmpty()) null else Batch(module, items, KeyNotes.spelled(project, module), translations, config)
         }
         return Plan(batches, otherReference)
     }
