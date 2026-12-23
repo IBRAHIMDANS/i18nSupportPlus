@@ -23,7 +23,7 @@ class SettingsPanelLayoutTest {
         // Settings.config() resolves the LOCALIZATION extension point when preferredLocalization
         // is empty; outside a platform fixture that lookup throws.
         settings.preferredLocalization = "json"
-        return SettingsPanel(settings, mockk()).getRootPanel()
+        return SettingsPanel(settings, mockk(relaxed = true)).getRootPanel()
     }
 
     private fun descendants(root: Container): List<Component> =
@@ -42,7 +42,7 @@ class SettingsPanelLayoutTest {
             "sortKeysAlphabetically" to "true",
             "excludedFileExtensions" to "php",
         )
-        val root = SettingsPanel(settings, mockk(), ConfigFileView(held = held)).getRootPanel()
+        val root = SettingsPanel(settings, mockk(relaxed = true), ConfigFileView(held = held)).getRootPanel()
 
         val keyOrder = named(root, PluginBundle.message("settings.key.order")) as JComboBox<*>
         assertFalse(keyOrder.isEnabled)
@@ -103,7 +103,7 @@ class SettingsPanelLayoutTest {
     fun `the locales offered are listed without changing the settings`() {
         val settings = Settings().apply { foldingPreferredLanguage = "en"; previewLocale = "" }
         settings.preferredLocalization = "json"
-        val page = SettingsPanel(settings, mockk())
+        val page = SettingsPanel(settings, mockk(relaxed = true))
         val root = page.getRootPanel()
 
         page.offerLocales(listOf("de", "en", "fr"))

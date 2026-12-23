@@ -11,6 +11,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.json.psi.JsonProperty
 import com.intellij.openapi.application.QueryExecutorBase
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
@@ -70,7 +71,7 @@ class UnusedTranslationKeyInspectionTest : PlatformBaseTest() {
     fun testAFailingBuildIsTriedOnce() {
         val service = CodeUsageIndexService.getInstance(project)
         service.forget()
-        service.failBuilds = true
+        service.buildFailure = { IllegalStateException("build failed for the test") }
         try {
             myFixture.enableInspections(UnusedTranslationKeyInspection::class.java)
             myFixture.configureByText("en.json", """{"greeting": "Hello!"}""")
@@ -80,11 +81,25 @@ class UnusedTranslationKeyInspectionTest : PlatformBaseTest() {
             repeat(3) { assertFalse(ReadAction.compute<Boolean, RuntimeException> { service.readyForHighlighting() }) }
             assertEquals(0, service.buildsTried() - before)
         } finally {
-            service.failBuilds = false
+            service.buildFailure = null
         }
         // The code changes: the build is tried again, and succeeds.
         myFixture.addFileToProject("src/App.js", "export const a = (t) => t('other');")
         assertEquals(1, myFixture.doHighlighting().count { it.description == UNUSED_MSG })
+    }
+
+    /** The IDE starts indexing while the usages are read: read again once it is done, nothing else having changed. */
+    @Test
+    fun testABuildInterruptedByIndexingIsTriedAgain() {
+        val service = CodeUsageIndexService.getInstance(project)
+        service.forget()
+        service.buildFailure = { IndexNotReadyException.create() }
+        try {
+            assertFalse(ReadAction.compute<Boolean, RuntimeException> { service.readyForHighlighting() })
+        } finally {
+            service.buildFailure = null
+        }
+        assertTrue(ReadAction.compute<Boolean, RuntimeException> { service.readyForHighlighting() })
     }
 
     // JSON — leaf strings are flagged

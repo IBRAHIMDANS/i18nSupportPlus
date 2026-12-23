@@ -316,13 +316,14 @@ class ConfigDiagnosticsPanel(
     }
 
     /**
-     * Runs all diagnostic checks against [config] and rebuilds the banners.
+     * Runs all diagnostic checks against [config] and rebuilds the banners. None in the settings for
+     * new projects: there are no files to check them against.
      */
     fun refresh(config: Config) {
         lastConfig = config
         removeAll()
 
-        val diagnostics = ConfigDiagnostics.inspect(config, probe, facts(config))
+        val diagnostics = if (project.isDefault) emptyList() else ConfigDiagnostics.inspect(config, probe, facts(config))
         diagnostics.forEach { add(bannerFor(it)) }
         isVisible = diagnostics.isNotEmpty()
 

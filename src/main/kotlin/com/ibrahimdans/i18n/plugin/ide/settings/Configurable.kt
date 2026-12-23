@@ -41,7 +41,11 @@ class Configurable(val project: Project) : BaseConfigurable(), SearchableConfigu
         openFromBrowser = browserLink.enabled
         editFromBrowser = browserLink.editing
         val settings = Settings.getInstance(project)
-        val page = SettingsPanel(settings, project, ProjectConfigFileExport.viewFor(project), browserLink::enabled, browserLink::editing)
+        // For one project on this machine: never offered in the settings for new projects.
+        val page = SettingsPanel(
+            settings, project, ProjectConfigFileExport.viewFor(project),
+            (browserLink::enabled).takeUnless { project.isDefault }, (browserLink::editing).takeUnless { project.isDefault },
+        )
         val root = page.getRootPanel()
         gui = root
         LocaleChoice.discover(project, alive = { gui === root }) { page.offerLocales(it) }

@@ -39,6 +39,8 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.coroutineToIndicator
+import com.intellij.openapi.project.DumbService
+import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.TextRange
@@ -223,7 +225,8 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     /**
      * Builds the index in the background, then reruns the highlighting that asked for it. Only after a
      * build: a failed one rerunning the highlighting would ask for the same build again, and fail again.
-     * A cancelled one reruns it too: the pass then asks for the settings that cancelled it.
+     * A cancelled one reruns it too: the pass then asks for the settings that cancelled it. While the IDE
+     * indexes, the rerun waits for it to end.
      */
     private fun buildIn(build: Build): Job = PluginCoroutineScope.of(project).launch {
         var rerun = false
@@ -239,7 +242,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             throw e
         } finally {
             synchronized(buildLock) { if (this@CodeUsageIndexService.build === build) this@CodeUsageIndexService.build = null }
-            if (rerun) ApplicationManager.getApplication().invokeLater({ rerunHighlighting() }, project.disposed)
+            if (rerun) DumbService.getInstance(project).smartInvokeLater { rerunHighlighting() }
         }
     }
 
@@ -260,18 +263,25 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     /**
      * Builds the index, unless the last build failed on the same settings, key scopes and code: it would
      * fail again, and each highlighting pass would ask for it. A change of any of them tries once more.
+     * One the IDE's own indexing interrupted did not fail: the next pass goes on with the files left.
+     *
+     * @return whether the highlighting is to run again
      */
     private fun tryBuild(): Boolean {
         val state = buildState()
         if (state == failedOn) return false
         builds.incrementAndGet()
         return try {
-            if (failBuilds) throw IllegalStateException("build failed for the test")
+            buildFailure?.let { throw it() }
             refresh()
             failedOn = null
             true
         } catch (e: ProcessCanceledException) {
             throw e
+        } catch (_: IndexNotReadyException) {
+            // Not ready: the files left are read by a build, never by a highlighting pass.
+            listedAt = -1
+            true
         } catch (e: Exception) {
             LOG.warn("Reading the code's key usages failed; not tried again before the settings or the code change", e)
             failedOn = state
@@ -310,7 +320,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     /** Set by a test to make every build fail, as a file the indexer cannot read would. */
     @Volatile
     @TestOnly
-    var failBuilds = false
+    var buildFailure: (() -> Exception)? = null
 
     /** The settings and key scopes in force: what the index must be built with to answer. */
     private fun wantedState(): Pair<Config, Set<String>> = readStep { Settings.getInstance(project).config() to keyScopesOf(project) }

@@ -24,6 +24,8 @@
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
+- [Usages] **Usage counts no longer slow the editor down when the IDE starts indexing while they are read**: they go on in the background once it is done.
+- [Settings] **The page opens without an error in the settings for new projects**, and no longer asks there for a translation directory.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
 - [Settings] **The Machine Translation page no longer freezes** while the API key is read from the system keychain.
 - [Translate] **A new key goes where the reference locale has it**, not at the end of the file, when missing keys are filled, synchronized or written by an AI agent. JSON and YAML files.

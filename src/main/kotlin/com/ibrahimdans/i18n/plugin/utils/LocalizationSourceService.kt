@@ -220,6 +220,8 @@ class LocalizationSourceService {
      * reports as a non-idempotent provider in unit-test mode.
      */
     fun findAllSources(project: Project): List<LocalizationSource> {
+        // The settings for new projects have no files, and the platform refuses to search them.
+        if (project.isDefault) return emptyList()
         val cache = composedSources(project)
         cache.all?.let { cached -> if (allValid(cached)) return cached }
         val config = Settings.getInstance(project).config()
