@@ -36,6 +36,10 @@ import com.intellij.openapi.vfs.VirtualFile
  * `locales/en-XA/common.json`, `locales/en.json` gives `locales/en-XA.json`; the structure is kept,
  * only string values change. Regenerating overwrites the files.
  *
+ * `ar-XB`, the other name proposed, is mirrored instead of accented: with `dir="rtl"` set by the
+ * application, it shows a layout that does not follow a right-to-left language. Any name of such a
+ * language is ([PseudoLocalizer.styleOf]).
+ *
  * The default name, `en-XA`, is the pseudo-locale Android and Chrome use. Its region is no ISO
  * country, so the plugin does not take it for a locale: it stays out of the table, the tree and
  * the statistics. A name the plugin does recognise (`qps`, say, is not; `fr-CA` is) would show up
@@ -58,11 +62,11 @@ class GeneratePseudoLocaleAction : AnAction() {
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        val locale = Messages.showInputDialog(
-            project,
+        val locale = Messages.showEditableChooseDialog(
             PluginBundle.message("action.generate.pseudo.locale.prompt"),
             PluginBundle.message("action.generate.pseudo.locale.title"),
             null,
+            arrayOf(DEFAULT_LOCALE, RIGHT_TO_LEFT_LOCALE),
             DEFAULT_LOCALE,
             null
         )?.trim()?.takeIf { it.isNotEmpty() } ?: return
@@ -82,6 +86,9 @@ class GeneratePseudoLocaleAction : AnAction() {
     internal companion object {
 
         const val DEFAULT_LOCALE = "en-XA"
+
+        /** The right-to-left pseudo-locale of Android and Chrome: its region is no ISO country either. */
+        const val RIGHT_TO_LEFT_LOCALE = "ar-XB"
 
         /**
          * The pseudo-locale files [locale] gets: one per JSON or YAML file of each module's
@@ -138,7 +145,7 @@ class GeneratePseudoLocaleAction : AnAction() {
             val psiFile = ModuleSources.readableFile(source) ?: return null
             val file = psiFile.virtualFile ?: return null
             val yaml = file.extension?.lowercase() in YAML_EXTENSIONS
-            val leaves = if (empty) emptyMap() else TranslationFileKeys.translationLeaves(psiFile).mapValues { (_, value) -> PseudoLocalizer.localize(value) }
+            val leaves = if (empty) emptyMap() else TranslationFileKeys.translationLeaves(psiFile).mapValues { (_, value) -> PseudoLocalizer.localize(value, PseudoLocalizer.styleOf(locale)) }
             // An empty mapping, `{}`, is read the same in JSON and in YAML.
             val text = if (empty) "{}\n" else if (yaml) toYaml(leaves) else toJson(leaves)
             if (source.isLocaleNamedFile()) {
@@ -155,6 +162,8 @@ class GeneratePseudoLocaleAction : AnAction() {
             val anchor = directory?.parent ?: return null
             return PseudoFile(listOf(locale) + below, anchor, file.name, text)
         }
+
+        private val BIDI_MARKS = ('\u200E'..'\u200F') + ('\u202A'..'\u202E')
 
         private val YAML_EXTENSIONS = setOf("yml", "yaml")
 
@@ -220,7 +229,8 @@ class GeneratePseudoLocaleAction : AnAction() {
                     char == '\n' -> out.append("\\n")
                     char == '\t' -> out.append("\\t")
                     char == '\r' -> out.append("\\r")
-                    char < ' ' -> out.append("\\u%04x".format(char.code))
+                    // The bidi marks too: written raw, they would turn the line around in every editor.
+                    char < ' ' || char in BIDI_MARKS -> out.append("\\u%04x".format(char.code))
                     else -> out.append(char)
                 }
             }

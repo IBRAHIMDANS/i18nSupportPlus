@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.diff
 
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
 import com.ibrahimdans.i18n.plugin.ide.dialog.MachineTranslationPreviewDialog
@@ -10,6 +11,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.translate.PluralTranslationPlan
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
@@ -24,6 +26,7 @@ import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.asContextElement
 import com.intellij.openapi.components.service
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.progress.coroutineToIndicator
@@ -43,6 +46,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
 import java.awt.FlowLayout
+import java.awt.datatransfer.StringSelection
+import java.awt.event.ActionEvent
 import javax.swing.Action
 import javax.swing.JButton
 import javax.swing.JComponent
@@ -53,6 +58,8 @@ import javax.swing.table.DefaultTableModel
  * The translation changes as a table — key, locale, change, before, after — with a switch to the
  * locales left behind the reference, the follow-up a review usually asks for. On that view,
  * *Retranslate Lagging…* machine-translates them again ([LaggingRetranslation]).
+ *
+ * *Copy as Markdown* writes both views for a pull request ([TranslationChangesMarkdown]).
  *
  * When configured modules translate from different locales ([TranslationChanges.references]), a
  * combo picks the reference the lagging locales are compared with: the project's by default, and
@@ -99,6 +106,17 @@ class TranslationChangesDialog(
 
     /** Nothing here is accepted or given up: one button, which Enter and Escape press too. */
     override fun createActions(): Array<Action> = arrayOf(okAction)
+
+    /** *Copy as Markdown*, for the description of a pull request: every change, whichever view is shown. */
+    override fun createLeftSideActions(): Array<Action> =
+        arrayOf(object : DialogWrapperAction(PluginBundle.message("diff.translation.copy.markdown")) {
+            override fun doAction(e: ActionEvent?) = CopyPasteManager.getInstance().setContents(StringSelection(markdown()))
+        })
+
+    internal fun markdown(): String {
+        val config = Settings.getInstance(project).config()
+        return TranslationChangesMarkdown.of(shown.changes, shown.lagging, shown.referenceLocale) { namespace, path -> keyOf(config, namespace, path) }
+    }
 
     override fun createCenterPanel(): JComponent = JPanel(BorderLayout()).apply {
         add(JPanel(BorderLayout()).apply {
@@ -204,7 +222,9 @@ class TranslationChangesDialog(
 internal object LaggingRetranslation {
 
     /** The keys to retranslate in one [module] — null for the project as a whole — `locale -> items`. */
-    data class Batch(val module: ModuleConfig?, val itemsByLocale: Map<String, List<MachineFill.Item>>)
+    data class Batch(
+        val module: ModuleConfig?, val itemsByLocale: Map<String, List<MachineFill.Item>>, val notes: Map<String, KeyNote> = emptyMap(),
+    )
 
     /**
      * What [batchesOf] proposes, and the modules left out of it: each translates from another
@@ -270,7 +290,7 @@ internal object LaggingRetranslation {
         batches.map { batch ->
             Preview(batch.module, batch.itemsByLocale.flatMap { (target, items) ->
                 indicator?.text = PluginBundle.message("action.fill.progress.locale", target)
-                MachineFill.translate(items, provider, reference, target, indicator) ?: return null
+                MachineFill.translate(items, provider, reference, target, indicator, notes = batch.notes) ?: return null
             })
         }.filter { it.proposals.isNotEmpty() }
 
@@ -330,7 +350,7 @@ internal object LaggingRetranslation {
         val batches = scopes.mapNotNull { module ->
             val translations = TranslationDataLoader.loadAllTranslations(project, module)
             val items = itemsOf(found.lagging, changed, translations, reference, config)
-            if (items.isEmpty()) null else Batch(module, items)
+            if (items.isEmpty()) null else Batch(module, items, KeyNotes.spelled(project, module))
         }
         return Plan(batches, otherReference)
     }

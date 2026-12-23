@@ -75,4 +75,32 @@ class PseudoLocalizerTest {
         val message = "Hello {{name}}, <b>welcome</b>"
         assertEquals(PseudoLocalizer.localize(message), PseudoLocalizer.localize(message))
     }
+
+    private fun mirrored(message: String) = PseudoLocalizer.localize(message, PseudoLocalizer.Style.RIGHT_TO_LEFT)
+
+    /** A word between right-to-left marks. */
+    private fun rtl(word: String) = "\u200F\u202E$word\u202C\u200F"
+
+    @Test
+    fun `a right-to-left locale turns each word around, its length unchanged`() {
+        assertEquals("${rtl("Save")} ${rtl("changes")}?", mirrored("Save changes?"))
+        assertEquals("", mirrored(""))
+    }
+
+    @Test
+    fun `variables, tags and ICU blocks are kept from right to left too`() {
+        assertEquals("${rtl("Hi")} {{name}} <b>${rtl("now")}</b>", mirrored("Hi {{name}} <b>now</b>"))
+        assertEquals("{n, plural, one {# ${rtl("file")}} other {# ${rtl("files")}}}", mirrored("{n, plural, one {# file} other {# files}}"))
+    }
+
+    @Test
+    fun `the language of the locale picks the style`() {
+        listOf("ar-XB", "ar_XB", "he", "fa-IR").forEach { assertEquals(PseudoLocalizer.Style.RIGHT_TO_LEFT, PseudoLocalizer.styleOf(it), it) }
+        listOf("en-XA", "qps", "arn").forEach { assertEquals(PseudoLocalizer.Style.ACCENTED, PseudoLocalizer.styleOf(it), it) }
+    }
+
+    @Test
+    fun `neither pseudo-locale is taken for a locale`() {
+        listOf("en-XA", "ar-XB").forEach { assertTrue(!LocaleNames.looksLikeLocale(it), it) }
+    }
 }

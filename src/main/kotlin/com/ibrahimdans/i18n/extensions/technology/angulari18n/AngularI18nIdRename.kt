@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.extensions.technology.angulari18n
 
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyEdits
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffDocument
@@ -87,7 +88,7 @@ internal object AngularI18nIdRename {
         return xliffFiles(project).mapNotNull { file ->
             val source = TranslationFileScope.sourceOf(file) ?: return@mapNotNull null
             val module = ModuleSources.owner(config.modules, TranslationDataLoader.projectPathOf(source))
-            val root = ReviewLocation.rootOf(project, module)?.takeIf { store.isEnabled(it) } ?: return@mapNotNull null
+            val root = ReviewLocation.rootOf(project, module)?.takeIf { store.isEnabled(it) || KeyNotes.existIn(it) } ?: return@mapNotNull null
             val namespace = TranslationDataLoader.extractNamespace(source, defaults.first())
             fun keyOf(path: String) = ReviewKey.fromSpelling(ReviewKey(namespace, path).spelling(defaults), defaults.first())
             // An id is flat: renaming `home` leaves the review of `home.title`, another unit, where it is.

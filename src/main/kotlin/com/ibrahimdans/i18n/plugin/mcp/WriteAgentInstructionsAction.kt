@@ -7,6 +7,7 @@ import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
@@ -55,7 +56,7 @@ class WriteAgentInstructionsAction : AnAction() {
         val dialog = Dialog(project, targets, block)
         if (!dialog.showAndGet()) return
         val file = write(project, base, dialog.selected().path, block)
-        FileEditorManager.getInstance(project).openFile(file, true)
+        project.service<FileEditorManager>().openFile(file, true)
     }
 
     /** An instruction file the block can go to, at [path] relative to the project directory. */

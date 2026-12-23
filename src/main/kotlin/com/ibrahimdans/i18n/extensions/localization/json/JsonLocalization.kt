@@ -79,7 +79,10 @@ private class JsonContentGenerator: ContentGenerator {
      * [key] is the key's text, quoted here: `JsonElementGenerator.createProperty` pastes its name
      * between quotes as given, so a key holding `"` broke the file.
      */
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) {
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) = addEntry(item, key, value, null)
+
+    /** See [generateTranslationEntry]; [position] places the key in a file not kept sorted, last without one. */
+    private fun addEntry(item: PsiElement, key: String, value: String, position: ((List<String>) -> Int)?) {
         val obj = item as JsonObject
         val project = item.project
         val property = JsonElementGenerator(project).createValue<JsonObject>("{${JsonTranslationEditor.quote(key)}: $value}").propertyList.first()
@@ -89,7 +92,11 @@ private class JsonContentGenerator: ContentGenerator {
         val inOrder = config.extractSorted || config.sortKeysAlphabetically
         CodeStyleManager.getInstance(project).performActionWithFormatterDisabled {
             JsonInsertion(obj).insert(property) { props ->
-                if (inOrder) props.takeWhile { config.keyOrder.comparator.compare(it.name, key) < 0 } else props
+                when {
+                    inOrder -> props.takeWhile { config.keyOrder.comparator.compare(it.name, key) < 0 }
+                    position != null -> props.take(position(props.map { it.name }))
+                    else -> props
+                }
             }
             // A Flutter ARB template describes each key in a `@key` block, which gen-l10n reads.
             ArbMetadata.addAfterNewKey(obj, key, property.value)
@@ -102,13 +109,18 @@ private class JsonContentGenerator: ContentGenerator {
         }
     }
 
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) {
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) =
+        addChain(element, fullKey, unresolved, translationValue, null)
+
+    override fun generate(
+        element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: (List<String>) -> Int,
+    ) = addChain(element, fullKey, unresolved, translationValue, position)
+
+    private fun addChain(
+        element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: ((List<String>) -> Int)?,
+    ) {
         val first = unresolved.firstOrNull() ?: return
-        generateTranslationEntry(
-            element,
-            first.text,
-            generateContent(unresolved.drop(1), translationValue ?: fullKey.source)
-        )
+        addEntry(element, first.text, generateContent(unresolved.drop(1), translationValue ?: fullKey.source), position)
     }
 }
 

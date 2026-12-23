@@ -138,4 +138,13 @@ interface ContentGenerator {
      * Generates content and psi element
      */
     fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?)
+
+    /**
+     * [generate], the entry placed among the keys of [element] by [position]: given their names in
+     * order, how many of them it follows. A format that writes a new key last whatever is asked
+     * keeps the default.
+     */
+    fun generate(
+        element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: (List<String>) -> Int,
+    ) = generate(element, fullKey, unresolved, translationValue)
 }

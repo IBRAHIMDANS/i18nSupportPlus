@@ -169,6 +169,7 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
             group(PluginBundle.message("settings.group.scope")) {
                 row {
                     cell(checkbox(PluginBundle.message("settings.search.in.project.files.only"), settings::searchInProjectOnly))
+                        .comment(PluginBundle.message("settings.search.in.project.files.only.comment"), maxLineLength = COMMENT_WIDTH)
                 }
                 row(PluginBundle.message("settings.translations.root")) {
                     cell(textField(PluginBundle.message("settings.translations.root"), settings::translationsRoot, columns = 25))

@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.ide.preview.EditorRefresh
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.intellij.notification.NotificationAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -29,7 +30,7 @@ class ProjectConfigFileListener(private val project: Project) : BulkFileListener
                 PluginBundle.message("settings.config.file.read", ProjectConfigFile.PATH),
                 actions = *listOfNotNull(file?.let {
                     NotificationAction.createSimpleExpiring(PluginBundle.message("settings.config.file.open")) {
-                        if (it.isValid) FileEditorManager.getInstance(project).openFile(it, true)
+                        if (it.isValid) project.service<FileEditorManager>().openFile(it, true)
                     }
                 }).toTypedArray()
             )

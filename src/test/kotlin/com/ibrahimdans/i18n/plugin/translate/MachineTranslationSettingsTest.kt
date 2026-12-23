@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.IdeApplication
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.util.xmlb.XmlSerializer
 import com.intellij.openapi.util.JDOMUtil
@@ -10,17 +11,20 @@ import org.junit.jupiter.api.Assertions.assertNotEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import java.awt.Component
 import java.awt.Container
 import javax.swing.JButton
 import javax.swing.JComboBox
 import javax.swing.JLabel
 import javax.swing.JList
+import javax.swing.JPasswordField
 import javax.swing.JTextField
 
 /**
  * Machine translation is off until a project opts in, and its API keys never reach the project files.
  */
+@ExtendWith(IdeApplication::class)
 class MachineTranslationSettingsTest {
 
     private class MemoryKeys : ApiKeyStore {
@@ -130,7 +134,7 @@ class MachineTranslationSettingsTest {
     @Test
     fun `the form edits the copy and keeps typed keys apart`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl))
-        val panel = MachineTranslationPanel(copy, { "" }) { _, _, _ -> }
+        val panel = MachineTranslationPanel(copy, { _, _ -> }) { _, _, _ -> }
 
         (find(panel, PluginBundle.message("settings.translate.name")) as JTextField).text = "DeepL Pro"
         panel.keyField.text = "secret"
@@ -143,7 +147,7 @@ class MachineTranslationSettingsTest {
     @Test
     fun `choosing a preset fills the engine and keeps its id`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl))
-        val panel = MachineTranslationPanel(copy, { "" }) { _, _, _ -> }
+        val panel = MachineTranslationPanel(copy, { _, _ -> }) { _, _, _ -> }
 
         (find(panel, PluginBundle.message("settings.translate.preset")) as JComboBox<*>).selectedItem = "libretranslate"
 
@@ -157,7 +161,7 @@ class MachineTranslationSettingsTest {
     fun `Test reports the sample's translation or the reason`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl))
         var tested: Pair<EngineConfig, String>? = null
-        val panel = MachineTranslationPanel(copy, { "stored" }) { engine, key, report -> tested = engine to key; report("result") }
+        val panel = MachineTranslationPanel(copy, { _, report -> report("stored") }) { engine, key, report -> tested = engine to key; report("result") }
 
         (find(panel, "translate.test") as JButton).doClick()
 
@@ -172,12 +176,36 @@ class MachineTranslationSettingsTest {
         assertTrue(done.isNotBlank())
     }
 
+    @Test
+    fun `a stored key read late is not written over a typed one nor on another engine`() {
+        val copy = MachineTranslationSettings.Settings(enabled = true, engines = engines("deepl", "openai-compatible"))
+        val reads = mutableMapOf<String, (String) -> Unit>()
+        val panel = MachineTranslationPanel(copy, { id, report -> reads[id] = report }) { _, _, _ -> }
+        val field = find(panel, PluginBundle.message("settings.translate.apiKey")) as JPasswordField
+        val list = find(panel, "translate.engines") as JList<*>
+        val (first, second) = copy.engines.map { it.id }
+
+        list.selectedIndex = 0
+        list.selectedIndex = 1
+        reads.getValue(first)("first")
+        assertEquals("", String(field.password))
+        reads.getValue(second)("second")
+        assertEquals("second", String(field.password))
+        assertTrue(panel.keys.isEmpty(), "a key shown is not a key typed")
+
+        list.selectedIndex = 0
+        field.text = "typed"
+        reads.getValue(first)("first")
+        assertEquals("typed", String(field.password))
+        assertEquals(mapOf(first to "typed"), panel.keys.toMap())
+    }
+
     private fun engines(vararg ids: String) = ids.map { EngineState.of(TranslationEngines.preset(it)!!) }.toMutableList()
 
     @Test
     fun `Move Down and Move Up change the fallback order of the copy`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = engines("openai-compatible", "deepl", "google-cloud"))
-        val panel = MachineTranslationPanel(copy, { "" }) { _, _, _ -> }
+        val panel = MachineTranslationPanel(copy, { _, _ -> }) { _, _, _ -> }
         val list = find(panel, "translate.engines") as javax.swing.JList<*>
 
         (find(panel, "translate.moveDown") as JButton).doClick()
@@ -192,7 +220,7 @@ class MachineTranslationSettingsTest {
     @Test
     fun `the first engine cannot move up nor the last one down`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = engines("openai-compatible", "deepl"))
-        val panel = MachineTranslationPanel(copy, { "" }) { _, _, _ -> }
+        val panel = MachineTranslationPanel(copy, { _, _ -> }) { _, _, _ -> }
         val up = find(panel, "translate.moveUp") as JButton
         val down = find(panel, "translate.moveDown") as JButton
 
@@ -205,7 +233,7 @@ class MachineTranslationSettingsTest {
 
     @Test
     fun `the preset box renders without an engine selected`() {
-        val panel = MachineTranslationPanel(MachineTranslationSettings.Settings(), { "" }) { _, _, _ -> }
+        val panel = MachineTranslationPanel(MachineTranslationSettings.Settings(), { _, _ -> }) { _, _, _ -> }
         @Suppress("UNCHECKED_CAST")
         val combo = find(panel, PluginBundle.message("settings.translate.preset")) as JComboBox<String>
         val render = { value: String? -> combo.renderer.getListCellRendererComponent(JList(), value, -1, false, false) as JLabel }

@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewSource
+import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.translate.KeyUiRoles
 import com.ibrahimdans.i18n.plugin.translate.PluralTranslationPlan
 import com.ibrahimdans.i18n.plugin.translate.Translation
@@ -51,6 +52,7 @@ internal class DialogMachineTranslation(
     private val typedKey: () -> String,
     private val textAreas: () -> Map<LocalizationSource, JBTextArea>,
     private val moduleOf: (LocalizationSource) -> ModuleConfig?,
+    private val note: () -> KeyNote = { KeyNote() },
 ) {
 
     /** Shown once the project opted in to machine translation and configured an engine. */
@@ -244,10 +246,13 @@ internal class DialogMachineTranslation(
 
     /**
      * The context the dialog proposes: the key sentence, read by the engine rather than by the user
-     * (English whatever the IDE language), then where the code shows the key's text.
+     * (English whatever the IDE language), where the code shows the key's text, then what the dialog's
+     * description says of it.
      */
-    private fun generatedContext(): String =
-        TranslationContext.withRoles(TranslationContext.header(listOf(typedKey())), uiRoles)
+    private fun generatedContext(): String {
+        val keys = listOf(typedKey())
+        return TranslationContext.withNotes(TranslationContext.withRoles(TranslationContext.header(keys), uiRoles), keys, mapOf(keys.single() to note()))
+    }
 
     /** [contextField] set to [generatedContext], unless the user edited it. */
     fun refreshContext() {

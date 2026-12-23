@@ -5,6 +5,7 @@ import com.intellij.codeInspection.LocalQuickFix
 import com.intellij.codeInspection.ProblemDescriptor
 import com.intellij.lang.javascript.psi.JSCallExpression
 import com.intellij.lang.javascript.psi.JSLiteralExpression
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiDocumentManager
@@ -37,7 +38,7 @@ class AddMissingVariablesFix(private val names: List<String>) : LocalQuickFix {
         document.replaceString(start, end, text)
         PsiDocumentManager.getInstance(project).commitDocument(document)
 
-        val editor = FileEditorManager.getInstance(project).selectedTextEditor?.takeIf { it.document == document } ?: return
+        val editor = project.service<FileEditorManager>().selectedTextEditor?.takeIf { it.document == document } ?: return
         val value = start + text.indexOf("${names.first()}: ") + names.first().length + 2
         editor.caretModel.moveToOffset(value + names.first().length)
         editor.selectionModel.setSelection(value, value + names.first().length)

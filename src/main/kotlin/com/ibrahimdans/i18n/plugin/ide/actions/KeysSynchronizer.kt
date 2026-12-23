@@ -11,6 +11,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
+import com.ibrahimdans.i18n.plugin.tree.ReferenceKeyOrder
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
@@ -48,6 +49,8 @@ class KeysSynchronizer {
         val source: LocalizationSource,
         /** The value the reference locale holds, to tell what the key is; empty when it holds none. */
         val reference: String = "",
+        /** Where the files of its module get a key they lack; null to write it last. */
+        val order: ReferenceKeyOrder? = null,
     )
 
     /**
@@ -98,7 +101,7 @@ class KeysSynchronizer {
             // One list for what is read and what is written: the module's files, by their location.
             val sources = TranslationDataLoader.filterToRecognizedLocales(ModuleSources.sourcesOf(project, module))
             val locales = TranslationDataLoader.localesOf(sources)
-            findMissingEntries(
+            val missing = findMissingEntries(
                 TranslationDataLoader.translationsOf(project, sources),
                 locales,
                 sources,
@@ -107,6 +110,9 @@ class KeysSynchronizer {
                 ignoresLocale = config::ignoresLocale,
                 referenceLocale = ReferenceLocale.of(module, config, locales),
             )
+            if (missing.isEmpty()) return@flatMap missing
+            val order = orderOf(MachineFill.referenceKeys(project, module, config, sources), config)
+            missing.map { it.copy(order = order) }
         }.sortedWith(compareBy({ it.locale }, { it.key }))
 
     /**
@@ -194,8 +200,8 @@ class KeysSynchronizer {
                 WriteCommandAction.runWriteCommandAction(
                     project, PluginBundle.message("action.sync.command"), null,
                 {
-                    for ((source, fullKey, _) in operations) {
-                        viewModel.saveTranslation(source, fullKey, "")
+                    for ((source, fullKey, entry) in operations) {
+                        viewModel.saveTranslation(source, fullKey, "", order = entry.order)
                     }
                 })
             }
@@ -217,6 +223,13 @@ class KeysSynchronizer {
         if (path.isBlank()) return FullKey(source = key, ns = namespace?.let(::Literal), compositeKey = emptyList())
         val compositeKey = KeySpelling.segmentsOf(key, config).filter { it.isNotEmpty() }.map { Literal(it) }
         return FullKey(source = key, ns = namespace?.let(::Literal), compositeKey = compositeKey)
+    }
+
+    /** Where a file gets the keys it lacks, given the reference locale's [keys] in the order its files hold them. */
+    internal fun orderOf(keys: List<String>, config: Config): ReferenceKeyOrder {
+        val leaves = keys.map { buildFullKey(it, config) }
+            .groupBy({ it.ns?.text }, { full -> full.compositeKey.map { it.text } })
+        return ReferenceKeyOrder(leaves, config.keySeparator, config.pluralSeparator)
     }
 
     private companion object {

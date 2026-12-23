@@ -11,6 +11,8 @@ import com.ibrahimdans.i18n.plugin.review.shown
 import com.ibrahimdans.i18n.plugin.review.ui.ReviewActions
 import com.ibrahimdans.i18n.plugin.review.ui.ReviewThreadDialog
 import com.ibrahimdans.i18n.plugin.translate.MachineTranslationSettings
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
+import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.translate.TranslationContext
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -75,6 +77,9 @@ enum class Mode { CREATE, EDIT }
  * off the EDT once the dialog is open) — and is sent as edited; the project's translations next to the
  * key are added to it for each locale ([TranslationContext]).
  *
+ * *Description* and *Maximum length* are kept for the key in `.i18n-context.json` ([KeyNotes]), and are
+ * part of what the engines are told.
+ *
  * In a module that keeps reviews (its `.i18n-reviews/` folder exists), an EDIT dialog shows under
  * each locale what its review says of the stored value, with a *Review…* link to its thread. A locale
  * *Translate* filled and validated as proposed is marked *to review* in the command of OK, with the
@@ -116,12 +121,16 @@ class TranslationDialog(
     /** The review state under each locale, its thread, and the marks left on machine proposals. */
     private val reviews = DialogReviews(project, fullKey, sources, viewModel, caller, tabModule)
 
+    /** *Description* and *Maximum length*: what whoever translates the key should know of it. */
+    private val notes: DialogKeyNotes = DialogKeyNotes(project, fullKey, mode, sources, reviews) { machine.refreshContext() }
+
     /** *Translate*, its *Context* and *Instruction* fields, and the proposals it made. */
-    private val machine = DialogMachineTranslation(
+    private val machine: DialogMachineTranslation = DialogMachineTranslation(
         project, fullKey, tabModule, key.initialNamespace, viewModel,
         typedKey = { key.field.text },
         textAreas = { textAreas },
         moduleOf = reviews::moduleOf,
+        note = { notes.shown },
     )
 
     init {
@@ -158,6 +167,12 @@ class TranslationDialog(
             row {
                 cell(sourcesHost).align(Align.FILL)
             }.resizableRow()
+
+            row(PluginBundle.message("dialog.translation.description.label")) {
+                cell(notes.descriptionField).align(AlignX.FILL).resizableColumn()
+                label(PluginBundle.message("dialog.translation.maxLength.label"))
+                cell(notes.maxLengthField)
+            }.rowComment(PluginBundle.message("dialog.translation.description.comment"))
 
             if (machine.enabled) {
                 row(PluginBundle.message("dialog.translation.context.label")) {
@@ -352,6 +367,7 @@ class TranslationDialog(
                 }
             }
             reviews.markMachineValues(effectiveKey, written, machine.proposals)
+            notes.save(effectiveKey, textAreas.keys)
         }, PluginBundle.message("dialog.translation.command.update"), null, UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
         super.doOKAction()
     }
@@ -361,6 +377,7 @@ class TranslationDialog(
 
     override fun doValidate(): ValidationInfo? {
         key.validate()?.let { return it }
+        notes.validate()?.let { return it }
         val hasAnyValue = textAreas.values.any { it.text.isNotBlank() }
         if (!hasAnyValue) {
             return ValidationInfo(PluginBundle.message("dialog.translation.error.value.required"))
@@ -398,6 +415,14 @@ class TranslationDialog(
     /** The rows as built: a headless dialog has no content pane to walk. */
     internal var centerPanel: JComponent? = null
         private set
+
+    /** Types a note into its two fields, for tests. */
+    internal fun setNote(description: String, maxLength: String = "") {
+        notes.descriptionField.text = description
+        notes.maxLengthField.text = maxLength
+    }
+
+    internal val noteShown: KeyNote get() = notes.shown
 
     internal fun setInstruction(text: String) {
         machine.instructionField.text = text

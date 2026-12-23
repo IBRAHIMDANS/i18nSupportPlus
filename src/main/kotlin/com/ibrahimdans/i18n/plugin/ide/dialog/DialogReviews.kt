@@ -107,7 +107,7 @@ internal class DialogReviews(
         return ReviewKey(namespace, key.compositeKey.joinToString(".") { it.text }).spelling(defaults)
     }
 
-    private fun keyOf(source: LocalizationSource, key: FullKey): ReviewKey =
+    fun keyOf(source: LocalizationSource, key: FullKey): ReviewKey =
         ReviewKey.fromSpelling(spellingOf(source, key), Settings.getInstance(project).config().defaultNamespaces().first())
 
     /** What the review of [source]'s stored value says, in [badge]. */

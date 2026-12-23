@@ -26,7 +26,7 @@ class MachineTranslationConfigurable(private val project: Project) : SearchableC
     override fun createComponent(): JComponent {
         val copy = MachineTranslationSettings.getInstance(project).copy()
         working = copy
-        return MachineTranslationPanel(copy, PasswordSafeApiKeys::get, ::test).also { panel = it }
+        return MachineTranslationPanel(copy, ::readKey, ::test).also { panel = it }
     }
 
     override fun isModified(): Boolean =
@@ -45,12 +45,18 @@ class MachineTranslationConfigurable(private val project: Project) : SearchableC
         working = null
     }
 
+    /** Reads a stored key off the EDT, where the password safe refuses to be read. */
+    private fun readKey(engineId: String, report: (String) -> Unit) = offEdt({ PasswordSafeApiKeys.get(engineId) }, report)
+
     /** Translates a sample off the EDT, then reports on it. */
-    private fun test(engine: EngineConfig, key: String, report: (String) -> Unit) {
+    private fun test(engine: EngineConfig, key: String, report: (String) -> Unit) = offEdt({
+        testMessage(HttpTranslationProvider(engine, key, IdeHttpTransport).apply { glossaryWarnings = IdeGlossaryWarning })
+    }, report)
+
+    private fun offEdt(compute: () -> String, report: (String) -> Unit) {
         ApplicationManager.getApplication().executeOnPooledThread {
-            val provider = HttpTranslationProvider(engine, key, IdeHttpTransport).apply { glossaryWarnings = IdeGlossaryWarning }
-            val message = testMessage(provider)
-            ApplicationManager.getApplication().invokeLater({ report(message) }, ModalityState.any())
+            val result = compute()
+            ApplicationManager.getApplication().invokeLater({ report(result) }, ModalityState.any())
         }
     }
 

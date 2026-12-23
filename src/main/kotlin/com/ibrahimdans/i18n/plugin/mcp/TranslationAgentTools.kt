@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.mcp
 
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
@@ -50,7 +51,12 @@ class TranslationAgentTools(private val project: Project) {
         val notChecked: List<String>,
     )
 
-    data class Missing(val key: String, val source: String, val pluralFromOther: Boolean, val skipped: String?)
+    data class Missing(
+        val key: String, val source: String, val pluralFromOther: Boolean, val skipped: String?,
+        /** What the team wrote about the key, and the characters its translation may take; left out of the answer when unsaid. */
+        val description: String? = null,
+        val maxLength: Int? = null,
+    )
 
     /**
      * [glossary]: the project's glossary for [locale], `term -> translation`, a term kept as it is mapped to itself.
@@ -73,6 +79,8 @@ class TranslationAgentTools(private val project: Project) {
         val previousSource: String? = null,
         /** The commit that changed the reference text after the value was last changed, when git history says it. */
         val commit: String? = null,
+        val description: String? = null,
+        val maxLength: Int? = null,
     )
 
     data class StalePage(val module: String, val sourceLocale: String, val locale: String, val total: Int, val items: List<Stale>)
@@ -101,7 +109,12 @@ class TranslationAgentTools(private val project: Project) {
     fun missing(moduleName: String?, locale: String, limit: Int): MissingPage {
         val (name, module) = scopes.named(moduleName)
         val (source, translations, items) = snapshot(module, locale)
-        val page = items.take(limit.coerceAtLeast(1)).map { Missing(it.key, it.sent, it.needsReview, it.skipped) }
+        val notes = KeyNotes.spelled(project, module)
+        val pluralSeparator = Settings.getInstance(project).config().pluralSeparator
+        val page = items.take(limit.coerceAtLeast(1)).map {
+            val note = KeyNotes.noteFor(notes, it.key, pluralSeparator)
+            Missing(it.key, it.sent, it.needsReview, it.skipped, note?.description?.ifBlank { null }, note?.maxLength)
+        }
         val existing = translations.values.mapNotNull { values ->
             val text = values[source]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             values[locale]?.takeIf { it.isNotBlank() }?.let { text to it }
@@ -124,9 +137,14 @@ class TranslationAgentTools(private val project: Project) {
         val root = reviewsOn(module)
         if (root == null && gitStale.isEmpty()) throw Refused(REVIEWS_OFF)
         val items = staleOf(root, module, source, locale, translations, gitStale)
+        val notes = KeyNotes.spelled(project, module)
+        val pluralSeparator = Settings.getInstance(project).config().pluralSeparator
         val page = items.take(limit.coerceAtLeast(1)).map {
             val git = gitStale[locale]?.get(it.key)
-            Stale(it.key, it.sent, it.current.orEmpty(), it.skipped, git?.oldSource, git?.commit)
+            val note = KeyNotes.noteFor(notes, it.key, pluralSeparator)
+            Stale(
+                it.key, it.sent, it.current.orEmpty(), it.skipped, git?.oldSource, git?.commit, note?.description?.ifBlank { null }, note?.maxLength,
+            )
         }
         return StalePage(name, source, locale, items.size, page)
     }

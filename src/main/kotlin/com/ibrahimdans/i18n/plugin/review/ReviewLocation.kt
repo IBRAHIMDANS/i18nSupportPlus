@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.review
 
+import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
@@ -47,12 +48,15 @@ object ReviewLocation {
      * the tool window, *Fill* and the agents ask without it, the key dialog, the inspection and the
      * key moves with it. Both read the folder already there — the module's, else the project's — so
      * that reviews written by one are read by the other, wherever they were written; neither moves.
+     * The notes of the keys ([KeyNotes]) hang under the same directory, and say which one it is when
+     * there is no folder.
      */
     fun rootOf(project: Project, module: ModuleConfig?): VirtualFile? {
         val own = ownRootOf(project, module)
         val lone = ModuleSources.lone(Settings.getInstance(project).config().modules) ?: return own
         if (module != null && module != lone) return own
-        return shared(listOf(ownRootOf(project, lone), project.guessProjectDir()), own) { directoryOf(it) != null }
+        val candidates = listOf(ownRootOf(project, lone), project.guessProjectDir())
+        return shared(candidates, shared(candidates, own, KeyNotes::existIn)) { directoryOf(it) != null }
     }
 
     /**

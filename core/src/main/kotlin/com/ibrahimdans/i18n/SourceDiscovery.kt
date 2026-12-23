@@ -296,11 +296,13 @@ class SourceDiscovery<N, F : TranslationFormat>(
     companion object {
 
         // `.i18n-reviews` (ReviewLocation.DIRECTORY) holds the review files, `fr.json` one per locale:
-        // read as sources, each would be taken for a translation of its locale.
+        // read as sources, each would be taken for a translation of its locale. `.i18n-context.json`
+        // (KeyNotes.FILE_NAME) is a file, which a path crosses like a directory.
         /** The directories never searched for translations, whatever the configuration adds. */
         val DEFAULT_EXCLUDED_DIRECTORIES: Set<String> = setOf(
             "node_modules", "build", "dist", ".next", "out",
-            "storybook-static", ".nuxt", ".output", "coverage", ".cache", "vendor", ".i18n-reviews"
+            "storybook-static", ".nuxt", ".output", "coverage", ".cache", "vendor", ".i18n-reviews",
+            ".i18n-context.json"
         )
 
         /**

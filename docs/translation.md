@@ -17,11 +17,32 @@ Each engine's URL, headers, request body and the path of the translation in the 
 
 - *Create Translation* and *Edit Translation*: **Translate Empty Locales**, or *Translate* next to one locale, fills the fields from the reference locale; nothing is written before OK. An *Instruction* (formal tone, a length) is sent along to the LLM engines (OpenAI-compatible, Anthropic, Gemini).
 - **Fill Missing Translations…** (*Tools > i18n Support Plus*): the keys a locale lacks, translated from the reference locale, with a preview before writing. From 20 texts to send, it first tells how many texts and characters go to the engine, per locale, and waits for *Translate*: placeholders and tags are counted masked, as the engine receives them, while the context and the prompt are not counted.
+- **Add Language…** (*Tools > i18n Support Plus*): type a language code, and its files are created empty, laid out as the reference locale's (`locales/de.json`, or `locales/de/*.json`). With an engine configured, *Fill Missing Translations* follows on that language, with its preview; without one, its keys show as missing. A language already there is refused, `zh_CN` and `zh-CN` being the same one, and no existing file is written over. JSON and YAML files only. Your application's own list of languages is left for you to complete.
 - **Retranslate Stale Translations…**: the values whose source changed since they were reviewed, in a module keeping reviews, or in a later commit than theirs, according to the git history, next to the value each one replaces. What it writes is marked for review only where reviews are already on.
 - *Internationalize…* can translate the new keys into the module's other locales. From 20 texts it asks first, as *Fill* does; declined, the keys are extracted and nothing is sent.
 
 Variables, tags and the plural forms of the target language are kept; a proposal that lost a variable comes unchecked.
 An ICU plural (`{count, plural, one {# file} other {# files}}`) is sent with the branches of the target language — `few` and `many` added for Russian, `other` alone for Japanese —, `=0` and `offset:` kept; a branch the source lacks is translated from `other` and comes unchecked, to review. One nested in more than one other block, or without `other`, is not translated.
+
+A new key is written where the reference locale has it, next to the same neighbours, so that two languages read side by side line up. The keys already in the file do not move. With *Insert new keys in key order*, a new key goes by its name instead.
+
+### Describing a key
+
+*Edit Translation* has a *Description* (what the text is for) and a *Maximum length*. They are sent to the engines with the text, and to AI agents with the keys to translate; the engine is told the length, a longer translation is not refused. They are kept in `.i18n-context.json`, at the root of the module, to commit with the project:
+
+```json
+{
+  "version": 1,
+  "keys": {
+    "common:cart.checkout": {
+      "description": "Button at the end of the cart",
+      "maxLength": 20
+    }
+  }
+}
+```
+
+The file is created by the first description. It follows a key renamed, moved to another namespace or deleted from every locale. The forms of a plural share the description of one of them.
 
 ## AI Agents (MCP)
 
@@ -30,7 +51,7 @@ On IntelliJ-based IDEs 2025.2.6 and later, the plugin adds ten tools to the IDE'
 | Tool | What it does |
 |------|--------------|
 | `i18n_list_modules` | The translation modules, their reference locale, locales, the locales not checked for missing keys, and whether reviews are on |
-| `i18n_missing_translations` | The keys a locale lacks, with the reference text to translate and the plural forms the locale needs. Each page also carries the terminology in place: the project's glossary for that locale (`glossary`) and up to 10 translations the locale already has whose reference text shares a word with the page (`examples`), so that a term left in English or translated a given way stays so |
+| `i18n_missing_translations` | The keys a locale lacks, with the reference text to translate and the plural forms the locale needs. Each page also carries the terminology in place: the project's glossary for that locale (`glossary`) and up to 10 translations the locale already has whose reference text shares a word with the page (`examples`), so that a term left in English or translated a given way stays so. A key [described](#describing-a-key) carries its `description` and `maxLength` |
 | `i18n_stale_translations` | The stale translations of a locale — values still the ones reviewed while their key's reference text changed since — with that text as it reads now and the value to replace. Only in a module keeping reviews |
 | `i18n_write_translations` | Writes translations in one undoable command: fills a missing value, or replaces one that is stale when written — never any other existing value — and a value losing a placeholder or tag of its reference is refused with the reason. Marked *to review* (`machine:<agent>`) with the reference text it was translated from when the module keeps reviews |
 | `i18n_check` | The check of `i18n-check`, per module: the keys each locale lacks, holds in excess or leaves blank, and the keys of the reference locale no code uses — those of the keep list, and keys a dynamic key may build, left out |

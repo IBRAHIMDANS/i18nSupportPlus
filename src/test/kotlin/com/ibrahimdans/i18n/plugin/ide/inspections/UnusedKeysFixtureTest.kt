@@ -292,6 +292,16 @@ class UnusedKeysFixtureTest : PlatformBaseTest() {
         }
     }
 
+    /** Rooted at its translations, the only module of a project holds no code: the whole project is searched. */
+    @Test
+    fun `the only module of a project is used by the code outside its root directory`() {
+        myFixture.copyDirectoryToProject("monorepo", "")
+        val lone = web.copy(rootDirectory = "src/apps/web/locales", pathTemplate = "{lang}/{ns}.json", fileTemplate = "")
+        myFixture.runWithConfig(Config(modules = listOf(lone))) {
+            assertEquals(sortedSetOf("common:bothDead", "common:webDead"), inspectionReports("apps/web/locales/en/common.json"))
+        }
+    }
+
     @Test
     fun `monorepo - deleting an orphan of one module leaves the other module alone`() = withMonorepo {
         TranslationKeyDeletion.deleteKeys(project, listOf("common:webDead"), web)

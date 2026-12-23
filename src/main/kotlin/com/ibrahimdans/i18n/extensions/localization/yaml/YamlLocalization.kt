@@ -97,7 +97,10 @@ private class YamlContentGenerator: ContentGenerator {
      * YAML code style, the insertion re-indented the mapping's existing lines to two spaces, a diff
      * on lines nobody touched.
      */
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) {
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) = addEntry(item, key, value, null)
+
+    /** See [generateTranslationEntry]; [position] places the key in a file not kept sorted, last without one. */
+    private fun addEntry(item: PsiElement, key: String, value: String, position: ((List<String>) -> Int)?) {
         val project = item.project
         val generator = YAMLElementGenerator.getInstance(project)
         if (item is YAMLDocument) {
@@ -114,7 +117,11 @@ private class YamlContentGenerator: ContentGenerator {
         val column = YAMLUtil.getIndentToThisElement(props.first())
         val keyValue = entryAt(project, key, value, column)
         val config = Settings.getInstance(project).config()
-        val before = if (config.extractSorted) props.takeWhile { config.keyOrder.comparator.compare(it.name ?: "", key) < 0 } else props
+        val before = when {
+            config.extractSorted -> props.takeWhile { config.keyOrder.comparator.compare(it.name ?: "", key) < 0 }
+            position != null -> props.take(position(props.map { it.name ?: "" }))
+            else -> props
+        }
         PostprocessReformattingAspect.getInstance(project).disablePostprocessFormattingInside {
             if (before.isEmpty()) {
                 // The first key's indentation sits before the mapping: it now indents the new key.
@@ -143,13 +150,19 @@ private class YamlContentGenerator: ContentGenerator {
         return PsiTreeUtil.findChildOfType(generator.createDummyYamlWithText(text), YAMLKeyValue::class.java)!!
     }
 
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) {
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) =
+        addChain(element, fullKey, unresolved, translationValue, null)
+
+    override fun generate(
+        element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: (List<String>) -> Int,
+    ) = addChain(element, fullKey, unresolved, translationValue, position)
+
+    private fun addChain(
+        element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: ((List<String>) -> Int)?,
+    ) {
         val first = unresolved.firstOrNull() ?: return
-        generateTranslationEntry(
-            element,
-            first.text,
-            generateContent(unresolved.drop(1), translationValue ?: fullKey.source, LocalizationSettingsPanel.indent(element.project, "yaml"))
-        )
+        val indent = LocalizationSettingsPanel.indent(element.project, "yaml")
+        addEntry(element, first.text, generateContent(unresolved.drop(1), translationValue ?: fullKey.source, indent), position)
     }
 }
 
