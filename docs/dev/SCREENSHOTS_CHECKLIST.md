@@ -74,10 +74,16 @@ Vues *Tree / Table / Stats* dans la barre d'outils (#669), libellés et sous-pag
 **Refaites le 2026-12-23** aussi, sous WebStorm 2026.3.1 avec le thème *Dark* : `settings.png`, `settings-folding.png`, `settings-modules.png`,
 `settings-rules.png` et `Setup-wizard-step-*.png` (boutons *Add* / *Remove*, commentaires plus étroits, étape courante soulignée).
 
+**Refaites le 2026-12-23** enfin, pour l'arbre qui montre les textes et la mise en page commune des dialogues : `toolwindow-tree.png`,
+`toolwindow-tree-namespaces.png`, `toolwindow-create-translation.png`, `toolwindow-create-namespace.png`, `extraction.png`,
+`extraction-add-namespace.png`, `extraction-translation-value.png`. Prises à la main sur le projet de démonstration du Marketplace
+(`common`, `cart`, `checkout`), pas par `uiTest`. Restent à refaire, avec l'ancien dialogue : `marketplace/extract-i18n-key.gif` et
+`marketplace/create-key-quickfix.gif`.
+
 | Fichier | Contenu |
 |---|---|
-| `toolwindow-tree-namespaces.png` | les cinq groupes repliés avec leur complétude, dont `common (default)` |
-| `toolwindow-tree.png` | groupes de namespace dépliés (`common`, `auth`, `dashboard`), valeur de référence après chaque clé, légende |
+| `toolwindow-tree-namespaces.png` | les groupes repliés avec leur complétude, dont `common (default)` |
+| `toolwindow-tree.png` | groupe `cart` déplié, une clé *missing in de*, valeur de référence après chaque clé, légende |
 | `toolwindow-table.png` | colonne Namespace avec `common (default)`, deux cellules *Missing*, en-tête *Usage (not counted)* |
 | `toolwindow-table-namespace-filter.png` | combo *All namespaces* déroulée, `common (default)` en tête |
 | `toolwindow-table-orphans.png` | filtre `auth`, après **Count Key Usages** : ligne *No reference* (`errors.accountLocked`, lue par aucun code) avec le menu ouvert sur *Delete Key with No Reference*. `deposit-box` n'a plus de clé orpheline depuis que le comptage lit `<Trans i18nKey>` |

@@ -69,7 +69,7 @@ internal class ExtractKeyDialog(
     /** The group the key goes under, completed from the groups of the selected namespace. */
     internal val parentField = GroupField(project, model.parents(model.initialNamespace), model.initialParent(model.initialNamespace))
     internal val keyField = JBTextField(model.proposedName(model.initialNamespace))
-    private val keyStatus = JBLabel()
+    private val keyStatus = keyStatusLabel()
     private val localesHost = JPanel(BorderLayout())
     private val fields = LinkedHashMap<LocalizationSource, JBTextArea>()
 
