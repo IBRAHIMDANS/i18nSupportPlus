@@ -1,0 +1,28 @@
+name: Browser package
+
+# The npm package under browser/: plain JavaScript, which no other build reads.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'browser/**', '.github/workflows/browser.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: [ 'browser/**', '.github/workflows/browser.yml' ]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: browser
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install --no-package-lock --no-audit --no-fund
+      - run: npm test

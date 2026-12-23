@@ -29,3 +29,5 @@ HANDOFF.md
 /site/
 /.venv/
 __pycache__/
+
+/browser/node_modules/
