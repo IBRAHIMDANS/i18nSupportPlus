@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.IdeApplication
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.google.gson.JsonParser
 import com.intellij.openapi.util.JDOMUtil
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertSame
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import java.awt.Component
 import java.awt.Container
 
@@ -16,6 +18,7 @@ import java.awt.Container
  * The project glossary: a product name never reaches an engine, and an LLM is told how the
  * business terms are translated in the target locale. Without one, every request is as before.
  */
+@ExtendWith(IdeApplication::class)
 class TranslationGlossaryTest {
 
     private class Recorder(private val answer: (String) -> String) : HttpTransport {
@@ -211,7 +214,7 @@ class TranslationGlossaryTest {
     @Test
     fun `the settings page edits the glossary of the copy`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, glossary = mutableListOf(GlossaryTerm("Acme")))
-        val panel = MachineTranslationPanel(copy, { "" }) { _, _, _ -> }
+        val panel = MachineTranslationPanel(copy, { _, _ -> }) { _, _, _ -> }
         val area = find(panel, PluginBundle.message("settings.translate.glossary")) as javax.swing.JTextArea
 
         assertEquals("Acme", area.text)

@@ -35,16 +35,20 @@ import javax.swing.event.DocumentListener
  *
  * It edits [settings], a detached copy the configurable applies, and collects the API keys typed in
  * [keys] — written to the password safe on *Apply* only. [test] translates a sample with the selected
- * engine and key; the configurable runs it off the EDT.
+ * engine and key; the configurable runs it off the EDT, as it does [readKey]: the password safe may be
+ * a keychain that asks for its password.
  */
 internal class MachineTranslationPanel(
     private val settings: MachineTranslationSettings.Settings,
-    private val storedKey: (String) -> String,
+    private val readKey: (engineId: String, report: (String) -> Unit) -> Unit,
     private val test: (EngineConfig, String, (String) -> Unit) -> Unit
 ) : ItemEditorPanel<EngineState>() {
 
     /** API keys typed in this form, by engine id. */
     val keys = mutableMapOf<String, String>()
+
+    /** Id of the engine the form shows. */
+    private var shown: String? = null
 
     val enabledBox = JCheckBox(PluginBundle.message("settings.translate.enabled"), settings.enabled).apply {
         name = PluginBundle.message("settings.translate.enabled")
@@ -227,7 +231,24 @@ internal class MachineTranslationPanel(
         editor.selected()?.let { keys[it.id] = String(keyField.password) }
     }
 
-    private fun bind(engine: EngineState?) = load(engine) { selected ->
+    private fun bind(engine: EngineState?) {
+        shown = engine?.id
+        fill(engine)
+        if (engine != null && engine.id !in keys) readKey(engine.id) { showStoredKey(engine.id, it) }
+    }
+
+    /** The key may come after another engine was selected, or after one was typed: neither is written over. */
+    private fun showStoredKey(engineId: String, key: String) {
+        if (engineId in keys || shown != engineId) return
+        loading = true
+        try {
+            keyField.text = key
+        } finally {
+            loading = false
+        }
+    }
+
+    private fun fill(engine: EngineState?) = load(engine) { selected ->
         presetCombo.selectedItem = selected?.preset
         nameField.text = selected?.name.orEmpty()
         urlField.text = selected?.url.orEmpty()
@@ -235,7 +256,7 @@ internal class MachineTranslationPanel(
         bodyArea.text = selected?.body.orEmpty()
         pathField.text = selected?.responsePath.orEmpty()
         unescapeBox.isSelected = selected?.unescapeHtml == true
-        keyField.text = selected?.let { keys[it.id] ?: storedKey(it.id) }.orEmpty()
+        keyField.text = selected?.let { keys[it.id] }.orEmpty()
         testResult.text = " "
         localNote.isVisible = selected?.local == true
         listOf(presetCombo, nameField, urlField, headersArea, bodyArea, pathField, unescapeBox, keyField, testButton)

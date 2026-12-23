@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.IdeApplication
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.google.gson.Gson
 import com.google.gson.JsonParser
@@ -9,6 +10,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import java.awt.Component
 import java.awt.Container
 
@@ -17,6 +19,7 @@ import java.awt.Container
  * a sentence; the project's instructions reach an LLM before the key's. Without them, every request is
  * the same as before.
  */
+@ExtendWith(IdeApplication::class)
 class TranslationStyleTest {
 
     private class Recorder(private val answer: String) : HttpTransport {
@@ -175,7 +178,7 @@ class TranslationStyleTest {
     @Test
     fun `the settings page edits the form of address and the instructions of the copy`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, formality = linkedMapOf("de" to "informal"))
-        val panel = MachineTranslationPanel(copy, { "" }) { _, _, _ -> }
+        val panel = MachineTranslationPanel(copy, { _, _ -> }) { _, _, _ -> }
         val formality = find(panel, PluginBundle.message("settings.translate.formality")) as javax.swing.JTextField
         val instruction = find(panel, PluginBundle.message("settings.translate.instruction")) as javax.swing.JTextArea
 

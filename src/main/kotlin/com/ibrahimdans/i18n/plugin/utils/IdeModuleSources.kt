@@ -26,11 +26,15 @@ fun ModuleSources.ownerOf(project: Project, file: VirtualFile?): ModuleConfig? {
  * Where the code using a key is searched: the project's search scope, narrowed to [module]'s code
  * roots ([ModuleSources.codeRootsOf]) — a key of `apps/web`'s files is used by `apps/web`'s code, not
  * `apps/admin`'s, and a shared `packages/i18n` names the applications that use it. The whole search
- * scope for no module. Matched on paths as [owner] matches them, so the two never disagree.
+ * scope for no module, and for the only one of the project when it names no code directory: rooted at
+ * its translations (`public/locales`), it holds no code, and every key read as unused. The tool window
+ * reads such a project as one scope too ([ModuleSources.scopes]). Matched on paths as [owner] matches them, so the two never disagree.
  */
 fun ModuleSources.searchScope(project: Project, module: ModuleConfig?): GlobalSearchScope {
-    val projectScope = Settings.getInstance(project).config().searchScope(project)
+    val config = Settings.getInstance(project).config()
+    val projectScope = config.searchScope(project)
     if (module == null || codeRootsOf(module).isEmpty()) return projectScope
+    if (module.codeRoots.isBlank() && module == lone(config.modules)) return projectScope
     val basePath = project.basePath ?: ""
     return object : DelegatingGlobalSearchScope(projectScope, module) {
         override fun contains(file: VirtualFile): Boolean =
