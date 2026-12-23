@@ -266,7 +266,7 @@
             <!-- No default keyboard shortcut: ctrl alt shift and a letter is taken in the default keymap for nearly every letter. -->
             <action id="com.ibrahimdans.i18n.SyncKeys"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.SyncKeysAction"
-                    icon="AllIcons.General.Modified"/>
+                    icon="/icons/toolbar/sync_keys.svg"/>
             <action id="com.ibrahimdans.i18n.CleanupUnusedKeys"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.CleanupUnusedKeysAction"/>
             <action id="com.ibrahimdans.i18n.SortAllTranslationFiles"
@@ -283,7 +283,7 @@
                     class="com.ibrahimdans.i18n.plugin.ide.actions.ImportTranslationsAction"/>
             <action id="com.ibrahimdans.i18n.CheckTranslationBundle"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.CheckTranslationBundleAction"
-                    icon="AllIcons.General.InspectionsEye"/>
+                    icon="/icons/toolbar/check_bundle.svg"/>
             <separator/>
             <!-- Hidden outside i18next modules: the generated file is committed. Once it exists, it follows the reference locale unless the toggle is off. -->
             <action id="com.ibrahimdans.i18n.GenerateI18nTypes"
@@ -349,7 +349,7 @@
              becoming unreachable from Find Action. -->
         <action id="com.ibrahimdans.i18n.ScanOrphanKeys"
                 class="com.ibrahimdans.i18n.plugin.ide.actions.ScanOrphanKeysAction"
-                icon="AllIcons.Actions.Find"/>
+                icon="/icons/toolbar/count_usages.svg"/>
         <action id="com.ibrahimdans.i18n.CleanupOrphanReviews"
                 class="com.ibrahimdans.i18n.plugin.review.ui.CleanupReviewsAction">
             <add-to-group group-id="com.ibrahimdans.i18n.ToolsMenu" anchor="after" relative-to-action="com.ibrahimdans.i18n.CleanupUnusedKeys"/>
