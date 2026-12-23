@@ -31,6 +31,7 @@ import com.intellij.openapi.vcs.checkin.CommitInfo
 import com.intellij.openapi.vcs.checkin.CommitProblem
 import com.intellij.openapi.vcs.checkin.CommitProblemWithDetails
 import com.intellij.openapi.vcs.ui.RefreshableOnComponent
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiFileFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,7 +68,10 @@ class UnusedKeysCheckinHandler(private val project: Project) : CheckinHandler(),
         val changes = CommitUnusedKeysCheck.codeChanges(commitInfo.committedChanges)
         if (changes.isEmpty()) return null
         // A before-content comes from the VCS (`git show`): read it off any read action.
-        val texts = withContext(Dispatchers.IO) { changes.mapNotNull { CommitUnusedKeysCheck.beforeOf(it) } }
+        val texts = withContext(Dispatchers.IO) {
+            CommitUnusedKeysCheck.refresh(changes)
+            changes.mapNotNull { CommitUnusedKeysCheck.beforeOf(it) }
+        }
         val sites = smartReadAction(project) { texts.flatMap { (name, text) -> CommitUnusedKeysCheck.sitesOf(project, name, text) } }
         // The usage index takes its own read actions, in steps: never held for the whole count.
         val unused = withContext(Dispatchers.Default) { CommitUnusedKeysCheck.leftUnused(project, sites) }
@@ -88,6 +92,15 @@ internal object CommitUnusedKeysCheck {
     /** The changes of [changes] that edit or delete a code file the plugin reads keys from. */
     fun codeChanges(changes: Collection<Change>): List<Change> =
         changes.filter { change -> change.beforeRevision?.file?.let { CodeUsageIndexService.isCodeType(it.fileType) } == true }
+
+    /**
+     * Has the IDE read the files of [changes] again. The VCS commits what is on disk: a call removed from a
+     * terminal, by an AI agent for instance, still counted as a use until the IDE noticed. Off any read action.
+     */
+    fun refresh(changes: Collection<Change>) {
+        val files = changes.mapNotNull { (it.afterRevision ?: it.beforeRevision)?.file?.virtualFile }
+        if (files.isNotEmpty()) VfsUtil.markDirtyAndRefresh(false, false, false, *files.toTypedArray())
+    }
 
     /** The name and the text of [change]'s file before the commit; null when the VCS cannot give it. */
     fun beforeOf(change: Change): Pair<String, String>? {
