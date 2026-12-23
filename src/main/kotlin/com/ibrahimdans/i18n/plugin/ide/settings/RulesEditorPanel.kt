@@ -88,15 +88,17 @@ internal class RulesEditorPanel(private val settings: Settings) : ItemEditorPane
         rule.copy(negated = value)
     }
 
-    private val importButton = JButton(PluginBundle.message("settings.rules.import.i18nAlly")).apply {
-        name = "rules.import.i18nAlly"
+    /** Under the list; the empty list has its own beside *Add*. */
+    private val importRow = JPanel(FlowLayout(FlowLayout.LEFT, 0, IMPORT_ROW_GAP)).apply { add(importButton("rules.import.i18nAlly")) }
+
+    private fun importButton(name: String) = JButton(PluginBundle.message("settings.rules.import.i18nAlly")).apply {
+        this.name = name
         addActionListener { importI18nAllyFramework() }
     }
 
     init {
         editor = newEditor()
         add(editor, BorderLayout.CENTER)
-        val importRow = JPanel(FlowLayout(FlowLayout.LEFT, 0, IMPORT_ROW_GAP)).apply { add(importButton) }
         add(importRow, BorderLayout.SOUTH)
 
         bind(null)
@@ -125,7 +127,8 @@ internal class RulesEditorPanel(private val settings: Settings) : ItemEditorPane
         removeLabel = PluginBundle.message("settings.rules.remove"),
         removeName = "rules.remove",
         onSelectionChanged = ::bind,
-        listLabel = PluginBundle.message("settings.rules.label")
+        listLabel = PluginBundle.message("settings.rules.label"),
+        empty = EmptyList(PluginBundle.message("settings.rules.empty.title"), PluginBundle.message("settings.rules.empty.text"), importButton("rules.import.i18nAlly.empty")),
     )
 
     private fun detailForm(): JPanel = panel {
@@ -144,6 +147,7 @@ internal class RulesEditorPanel(private val settings: Settings) : ItemEditorPane
     }
 
     private fun bind(rule: EditorRuleState?) = load(rule) { selected ->
+        importRow.isVisible = settings.rules.isNotEmpty()
         idField.text = selected?.id ?: ""
         fill(languageCombo, LANGUAGES, selected?.language ?: "")
         triggerField.text = selected?.trigger ?: ""
@@ -181,7 +185,7 @@ internal class RulesEditorPanel(private val settings: Settings) : ItemEditorPane
      * any other edit of the list.
      */
     private fun importI18nAllyFramework() {
-        val project = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(importButton))
+        val project = CommonDataKeys.PROJECT.getData(DataManager.getInstance().getDataContext(this))
         val title = PluginBundle.message("settings.rules.import.title")
         val projectDir = project?.guessProjectDir()
         val file = projectDir?.findFileByRelativePath(I18nAllyFrameworkImport.CONFIG_PATH)

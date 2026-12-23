@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.translate
 import com.ibrahimdans.i18n.plugin.ide.settings.COMMENT_WIDTH
 import com.ibrahimdans.i18n.plugin.ide.settings.FORM_COMMENT_WIDTH
 import com.ibrahimdans.i18n.plugin.ide.settings.ItemEditorPanel
+import com.ibrahimdans.i18n.plugin.ide.settings.EmptyList
 import com.ibrahimdans.i18n.plugin.ide.settings.ListEditorPanel
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.icons.AllIcons
@@ -54,6 +55,8 @@ internal class MachineTranslationPanel(
         name = PluginBundle.message("settings.translate.enabled")
         addItemListener { settings.enabled = isSelected; refresh() }
     }
+
+    private val offNote = panel { row { comment(PluginBundle.message("settings.translate.off.comment"), COMMENT_WIDTH) } }
 
     // The icon carries the alarm, the text the colour of any other: orange on white could not be read.
     private val warning = panel {
@@ -167,11 +170,13 @@ internal class MachineTranslationPanel(
             removeLabel = PluginBundle.message("settings.translate.remove"),
             removeName = "translate.remove",
             onSelectionChanged = ::bind,
-            listLabel = PluginBundle.message("settings.translate.engines")
+            listLabel = PluginBundle.message("settings.translate.engines"),
+            empty = EmptyList(PluginBundle.message("settings.translate.empty.title"), PluginBundle.message("settings.translate.empty.text")),
         )
         val top = JPanel(BorderLayout()).apply {
             add(enabledBox, BorderLayout.NORTH)
             add(warning, BorderLayout.CENTER)
+            add(offNote, BorderLayout.SOUTH)
         }
         add(top, BorderLayout.NORTH)
         add(editor, BorderLayout.CENTER)
@@ -264,6 +269,9 @@ internal class MachineTranslationPanel(
         val index = selected?.let { settings.engines.indexOf(it) } ?: -1
         upButton.isEnabled = index > 0
         downButton.isEnabled = index >= 0 && index < settings.engines.size - 1
+        // They tell the engines how to translate: without one they are of use only to who wrote them.
+        glossaryForm.isVisible = settings.engines.isNotEmpty() ||
+            settings.glossary.isNotEmpty() || settings.formality.isNotEmpty() || settings.instruction.isNotBlank()
     }
 
     /**
@@ -300,6 +308,7 @@ internal class MachineTranslationPanel(
 
     private fun refresh() {
         warning.isVisible = enabledBox.isSelected
+        offNote.isVisible = !enabledBox.isSelected
         editor.isEnabled = enabledBox.isSelected
         glossaryArea.isEnabled = enabledBox.isSelected
         formalityField.isEnabled = enabledBox.isSelected

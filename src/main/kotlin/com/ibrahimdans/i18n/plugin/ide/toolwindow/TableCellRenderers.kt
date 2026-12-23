@@ -169,7 +169,8 @@ private val DYNAMIC_FOREGROUND = JBColor.namedColor("Label.infoForeground", JBCo
  *
  * The leading columns are the key's: with a Namespace column in front, the namespace cell
  * is set in bold — the tree does the same on its group rows — and the key cell drops the
- * prefix the namespace cell already shows, keeping the full key in its tooltip.
+ * prefix the namespace cell already shows, keeping the full key in its tooltip. It drops it too
+ * when [namespaceNamed]: the Namespace filter names the one namespace of the rows.
  *
  * [leading] is the number of columns before the locales (Key alone, or Namespace + Key);
  * [localeCount] the number of locale columns that follow.
@@ -189,6 +190,7 @@ internal class TranslationCellRenderer(
     private val viewModel: TableViewModel,
     private val review: (row: Int, column: Int, raw: String) -> CellReview = { _, _, _ -> CellReview.NONE },
     private val inherited: (row: Int, column: Int) -> String? = { _, _ -> null },
+    private val namespaceNamed: Boolean = false,
 ) : DefaultTableCellRenderer() {
     override fun getTableCellRendererComponent(
         table: JTable,
@@ -209,7 +211,7 @@ internal class TranslationCellRenderer(
 
         if (column < leading) {
             if (leading > 1 && column == 0) font = table.font.deriveFont(Font.BOLD)
-            if (leading > 1 && column == leading - 1) {
+            if ((leading > 1 || namespaceNamed) && column == leading - 1) {
                 text = viewModel.keyLabel(raw)
                 toolTipText = raw
             }
@@ -350,8 +352,9 @@ internal fun layOutColumns(
     viewModel: TableViewModel,
     review: (row: Int, column: Int, raw: String) -> CellReview,
     inherited: (row: Int, column: Int) -> String? = { _, _ -> null },
+    namespaceNamed: Boolean = false,
 ) {
-    val translationRenderer = TranslationCellRenderer(leading, localeCount, viewModel, review, inherited)
+    val translationRenderer = TranslationCellRenderer(leading, localeCount, viewModel, review, inherited, namespaceNamed)
     val usageRenderer = if (scanned) UsageCellRenderer(viewModel) else BLANK_RENDERER
     val usageColIdx = leading + localeCount
     val widths = viewModel.columnWidths(localeCount, withNamespace)

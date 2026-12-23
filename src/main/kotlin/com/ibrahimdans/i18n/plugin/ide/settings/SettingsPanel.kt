@@ -3,6 +3,8 @@ package com.ibrahimdans.i18n.plugin.ide.settings
 import com.ibrahimdans.i18n.plugin.ide.actions.BundleReportPreferences
 import com.ibrahimdans.i18n.plugin.ide.whatsnew.WhatsNewPreferences
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.ide.DataManager
+import com.intellij.openapi.options.ex.Settings as SettingsDialog
 import com.intellij.openapi.project.Project
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.dsl.builder.AlignX
@@ -27,6 +29,7 @@ import javax.swing.SwingUtilities
 import javax.swing.UIManager
 import javax.swing.event.DocumentEvent
 import javax.swing.event.DocumentListener
+import javax.swing.event.HyperlinkEvent
 import javax.swing.text.JTextComponent
 
 private fun addLimitationsAndHandlers(component: JTextComponent, maxLength: Int, onChange: (newText: String) -> Unit = {}, isValid: (e: Char) -> Boolean = { true }) {
@@ -129,51 +132,13 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                     comment(PluginBundle.message("settings.config.file.held.comment", ProjectConfigFile.PATH, configFile.held.keys.joinToString(", ")), maxLineLength = COMMENT_WIDTH)
                 }
             }
-            val fileButtons = listOfNotNull(
-                configFile.edit?.let { configFileEditButton(it) },
-                configFile.export?.let { button(PluginBundle.message("settings.config.file.export"), it) },
-            )
-            if (fileButtons.isNotEmpty()) {
-                row { fileButtons.forEach { cell(it) } }.rowComment(PluginBundle.message("settings.config.file.export.comment", ProjectConfigFile.PATH))
-            }
+            // Next to what the file holds: it is where those settings change.
+            configFile.edit?.let { edit -> row { cell(configFileEditButton(edit)) } }
 
-            row { comment(PluginBundle.message("settings.modules.moved.comment"), maxLineLength = COMMENT_WIDTH) }
-
-            group(PluginBundle.message("settings.group.namespaces")) {
-                row(PluginBundle.message("settings.namespace.separator")) {
-                    separatorCells(PluginBundle.message("settings.namespace.separator"), settings::nsSeparator, SeparatorRules.Separator.NAMESPACE)
-                }
-                row(PluginBundle.message("settings.key.separator")) {
-                    separatorCells(
-                        PluginBundle.message("settings.key.separator"), settings::keySeparator, SeparatorRules.Separator.KEY,
-                        comment = PluginBundle.message("settings.separator.refused.comment")
-                    )
-                }
-                row {
-                    cell(checkbox(PluginBundle.message("settings.first.component.ns"), settings::firstComponentNs))
-                        .comment(PluginBundle.message("settings.first.component.ns.comment"), maxLineLength = COMMENT_WIDTH)
-                }
-                row {
-                    cell(checkbox(PluginBundle.message("settings.flat.keys"), settings::flatKeys))
-                        .comment(PluginBundle.message("settings.flat.keys.comment"), maxLineLength = COMMENT_WIDTH)
-                }
-                row(PluginBundle.message("settings.plural.separator")) {
-                    separatorCells(PluginBundle.message("settings.plural.separator"), settings::pluralSeparator, SeparatorRules.Separator.PLURAL)
-                }
-                row(PluginBundle.message("settings.default.namespace")) {
-                    cell(defaultNamespace)
-                        .comment(PluginBundle.message("settings.default.namespace.comment"), maxLineLength = COMMENT_WIDTH)
-                }
-                row(PluginBundle.message("settings.fallback.namespace")) {
-                    cell(textField(PluginBundle.message("settings.fallback.namespace"), settings::fallbackNs, maxLength = 1000, columns = 20))
-                        .comment(PluginBundle.message("settings.fallback.namespace.comment"), maxLineLength = COMMENT_WIDTH)
-                }
-            }
-
-            group(PluginBundle.message("settings.group.scope")) {
-                row {
-                    cell(checkbox(PluginBundle.message("settings.search.in.project.files.only"), settings::searchInProjectOnly))
-                        .comment(PluginBundle.message("settings.search.in.project.files.only.comment"), maxLineLength = COMMENT_WIDTH)
+            // From what a project sets first to what few ever change.
+            group(PluginBundle.message("settings.group.essentials")) {
+                row(PluginBundle.message("settings.folding.preferredLanguage")) {
+                    cell(referenceLocale)
                 }
                 row(PluginBundle.message("settings.translations.root")) {
                     cell(textField(PluginBundle.message("settings.translations.root"), settings::translationsRoot, columns = 25))
@@ -183,21 +148,27 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                             maxLineLength = COMMENT_WIDTH
                         )
                 }
-                row(PluginBundle.message("settings.js.configuration")) {
-                    cell(textField(PluginBundle.message("settings.js.configuration"), settings::jsConfiguration, maxLength = 500, columns = 25))
-                        .comment(PluginBundle.message("settings.js.configuration.comment"), maxLineLength = COMMENT_WIDTH)
+                row(PluginBundle.message("settings.default.namespace")) {
+                    cell(defaultNamespace)
+                        .comment(PluginBundle.message("settings.default.namespace.comment"), maxLineLength = COMMENT_WIDTH)
                 }
-                row(PluginBundle.message("settings.excluded.directories")) {
-                    cell(textField(PluginBundle.message("settings.excluded.directories"), settings::excludedDirectories, columns = 25))
-                        .comment(PluginBundle.message("settings.excluded.directories.comment"), maxLineLength = COMMENT_WIDTH)
+                row {
+                    comment(PluginBundle.message("settings.other.pages.comment"), maxLineLength = COMMENT_WIDTH) { event -> openPage(event) }
                 }
-                row(PluginBundle.message("settings.excluded.file.extensions")) {
-                    cell(textField(PluginBundle.message("settings.excluded.file.extensions"), settings::excludedFileExtensions, columns = 25))
-                        .comment(PluginBundle.message("settings.excluded.file.extensions.comment"), maxLineLength = COMMENT_WIDTH)
+            }
+
+            group(PluginBundle.message("settings.group.editor")) {
+                row {
+                    cell(checkbox(PluginBundle.message("settings.gutter.icons.enabled"), settings::gutterIconsEnabled))
                 }
-                row(PluginBundle.message("settings.locale.aliases")) {
-                    cell(textField(PluginBundle.message("settings.locale.aliases"), settings::localeAliases, columns = 25))
-                        .comment(PluginBundle.message("settings.locale.aliases.comment"), maxLineLength = COMMENT_WIDTH)
+                row {
+                    cell(checkbox(PluginBundle.message("settings.folding.enabled"), settings::foldingEnabled))
+                }
+                row(PluginBundle.message("settings.folding.maxLength")) {
+                    cell(numberField(PluginBundle.message("settings.folding.maxLength"), settings::foldingMaxLength))
+                }
+                row(PluginBundle.message("settings.preview.locale")) {
+                    cell(previewLocale).comment(PluginBundle.message("settings.preview.locale.comment"), maxLineLength = COMMENT_WIDTH)
                 }
             }
 
@@ -221,21 +192,6 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
             }
 
-            group(PluginBundle.message("settings.group.folding")) {
-                row {
-                    cell(checkbox(PluginBundle.message("settings.folding.enabled"), settings::foldingEnabled))
-                }
-                row(PluginBundle.message("settings.folding.preferredLanguage")) {
-                    cell(referenceLocale)
-                }
-                row(PluginBundle.message("settings.folding.maxLength")) {
-                    cell(numberField(PluginBundle.message("settings.folding.maxLength"), settings::foldingMaxLength))
-                }
-                row(PluginBundle.message("settings.preview.locale")) {
-                    cell(previewLocale).comment(PluginBundle.message("settings.preview.locale.comment"), maxLineLength = COMMENT_WIDTH)
-                }
-            }
-
             group(PluginBundle.message("settings.group.extraction")) {
                 row {
                     cell(checkbox(PluginBundle.message("settings.extraction.sorted"), settings::extractSorted))
@@ -249,21 +205,62 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
             }
 
+            group(PluginBundle.message("settings.group.namespaces")) {
+                row(PluginBundle.message("settings.namespace.separator")) {
+                    separatorCells(PluginBundle.message("settings.namespace.separator"), settings::nsSeparator, SeparatorRules.Separator.NAMESPACE)
+                }
+                row(PluginBundle.message("settings.key.separator")) {
+                    separatorCells(
+                        PluginBundle.message("settings.key.separator"), settings::keySeparator, SeparatorRules.Separator.KEY,
+                        comment = PluginBundle.message("settings.separator.refused.comment")
+                    )
+                }
+                row {
+                    cell(checkbox(PluginBundle.message("settings.first.component.ns"), settings::firstComponentNs))
+                        .comment(PluginBundle.message("settings.first.component.ns.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+                row {
+                    cell(checkbox(PluginBundle.message("settings.flat.keys"), settings::flatKeys))
+                        .comment(PluginBundle.message("settings.flat.keys.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+                row(PluginBundle.message("settings.plural.separator")) {
+                    separatorCells(PluginBundle.message("settings.plural.separator"), settings::pluralSeparator, SeparatorRules.Separator.PLURAL)
+                }
+                row(PluginBundle.message("settings.fallback.namespace")) {
+                    cell(textField(PluginBundle.message("settings.fallback.namespace"), settings::fallbackNs, maxLength = 1000, columns = 20))
+                        .comment(PluginBundle.message("settings.fallback.namespace.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+            }
+
+            group(PluginBundle.message("settings.group.scope")) {
+                row {
+                    cell(checkbox(PluginBundle.message("settings.search.in.project.files.only"), settings::searchInProjectOnly))
+                        .comment(PluginBundle.message("settings.search.in.project.files.only.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+                row(PluginBundle.message("settings.js.configuration")) {
+                    cell(textField(PluginBundle.message("settings.js.configuration"), settings::jsConfiguration, maxLength = 500, columns = 25))
+                        .comment(PluginBundle.message("settings.js.configuration.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+                row(PluginBundle.message("settings.excluded.directories")) {
+                    cell(textField(PluginBundle.message("settings.excluded.directories"), settings::excludedDirectories, columns = 25))
+                        .comment(PluginBundle.message("settings.excluded.directories.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+                row(PluginBundle.message("settings.excluded.file.extensions")) {
+                    cell(textField(PluginBundle.message("settings.excluded.file.extensions"), settings::excludedFileExtensions, columns = 25))
+                        .comment(PluginBundle.message("settings.excluded.file.extensions.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+                row(PluginBundle.message("settings.locale.aliases")) {
+                    cell(textField(PluginBundle.message("settings.locale.aliases"), settings::localeAliases, columns = 25))
+                        .comment(PluginBundle.message("settings.locale.aliases.comment"), maxLineLength = COMMENT_WIDTH)
+                }
+            }
+
             group(PluginBundle.message("settings.group.gettext")) {
                 row {
                     cell(checkbox(PluginBundle.message("settings.gettext.enabled"), settings::gettext))
                 }
                 row(PluginBundle.message("settings.gettext.aliases")) {
                     cell(textField(PluginBundle.message("settings.gettext.aliases"), settings::gettextAliases, columns = 20))
-                }
-            }
-
-            group(PluginBundle.message("settings.group.appearance")) {
-                row {
-                    cell(checkbox(PluginBundle.message("settings.gutter.icons.enabled"), settings::gutterIconsEnabled))
-                }
-                row {
-                    cell(checkbox(PluginBundle.message("settings.setup.wizard.enabled"), settings::setupWizardEnabled))
                 }
             }
 
@@ -292,6 +289,18 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
             }
 
+            group(PluginBundle.message("settings.group.setup")) {
+                row {
+                    cell(checkbox(PluginBundle.message("settings.setup.wizard.enabled"), settings::setupWizardEnabled))
+                }
+                configFile.export?.let { export ->
+                    row {
+                        cell(button(PluginBundle.message("settings.config.file.export"), export))
+                            .comment(PluginBundle.message("settings.config.file.export.comment", ProjectConfigFile.PATH), maxLineLength = COMMENT_WIDTH)
+                    }
+                }
+            }
+
             // Last, under their own title: the only settings of the page that are not this project's.
             group(PluginBundle.message("settings.group.all.projects")) {
                 row {
@@ -304,6 +313,13 @@ class SettingsPanel(val settings: Settings, val project: Project, private val co
                 }
             }
         }
+    }
+
+    /** Shows the page below this one a link names, in the settings dialog the link is in. */
+    private fun openPage(event: HyperlinkEvent) {
+        val source = event.source as? Component ?: return
+        val dialog = SettingsDialog.KEY.getData(DataManager.getInstance().getDataContext(source)) ?: return
+        dialog.find(event.description)?.let(dialog::select)
     }
 
     /** Lists the project's locales in the two locale fields, once [LocaleChoice.discover] found them. */

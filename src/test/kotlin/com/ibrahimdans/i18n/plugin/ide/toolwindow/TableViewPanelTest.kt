@@ -38,6 +38,7 @@ import javax.swing.JComboBox
 import javax.swing.JList
 import javax.swing.JLabel
 import javax.swing.JTable
+import javax.swing.table.DefaultTableModel
 
 /**
  * Characterization tests for [TableViewPanel] — what it does today, not what it should do.
@@ -253,6 +254,17 @@ class TableViewPanelTest : PlatformBaseTest() {
         assertFalse(model.isCellEditable(0, 1), "the key column is read-only")
         assertTrue(model.isCellEditable(0, 2), "en is editable in place")
         assertFalse(model.isCellEditable(0, 3), "the usage count is computed, not typed")
+    }
+
+    @Test
+    fun `the key column leaves out the namespace its filter already names`() {
+        val table = JTable(DefaultTableModel(arrayOf(arrayOf("cart:title", "Cart")), arrayOf("Key", "en")))
+        fun shown(namespaceNamed: Boolean) = TranslationCellRenderer(1, 1, TableViewModel(), namespaceNamed = namespaceNamed)
+            .getTableCellRendererComponent(table, table.getValueAt(0, 0), false, false, 0, 0) as JLabel
+
+        assertTrue(shown(true).text == "title", "the filter says cart")
+        assertTrue(shown(true).toolTipText == "cart:title", "the full key stays within reach")
+        assertTrue(shown(false).text == "cart:title", "nothing else says cart")
     }
 
     @Test

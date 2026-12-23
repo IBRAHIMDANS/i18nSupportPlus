@@ -226,6 +226,18 @@ class ModulesEditorPanelTest {
     }
 
     @Test
+    fun testAnEmptyListTheFileHoldsOffersNoModuleToAdd() {
+        val (_, panel) = panelHeldByFile()
+
+        val add = buttons(panel).filter { it.text == PluginBundle.message("settings.modules.add") }
+        assertEquals(1, add.size)
+        assertFalse(add.single().isEnabled, "a module is added in the file")
+    }
+
+    private fun buttons(root: Container): List<JButton> =
+        root.components.flatMap { listOfNotNull(it as? JButton) + ((it as? Container)?.let(::buttons) ?: emptyList()) }
+
+    @Test
     fun testModulesTheFileDoesNotListStayEditable() {
         val (_, panel) = panelWith(ModuleConfig(name = "web"))
 
@@ -349,4 +361,37 @@ class RulesEditorPanelTest {
         assertFalse(form.isVisible)
         assertFalse(remove.isEnabled)
     }
+
+    @Test
+    fun `an empty list gives way to what rules are for, with both ways to add some`() {
+        val panel = RulesEditorPanel(Settings())
+        val list = findByName(panel, "rules.list")!!
+        val importRow = findByName(panel, "rules.import.i18nAlly")!!.parent
+        val importFirst = findByName(panel, "rules.import.i18nAlly.empty")!!
+        val addFirst = importFirst.parent.components.filterIsInstance<JButton>().single { it.text == PluginBundle.message("settings.rules.add") }
+
+        assertFalse(shownIn(list, panel), "an empty list says nothing")
+        assertFalse(shownIn(importRow, panel))
+        assertTrue(shownIn(addFirst, panel))
+
+        addFirst.doClick()
+
+        assertTrue(shownIn(list, panel))
+        assertTrue(shownIn(importRow, panel))
+        assertFalse(shownIn(addFirst, panel))
+    }
+
+    @Test
+    fun `an empty list takes the height of its sentence, not of the hidden form`() {
+        val panel = RulesEditorPanel(Settings())
+        val empty = panel.minimumSize.height
+
+        (findByName(panel, "rules.add") as JButton).doClick()
+
+        assertTrue(panel.minimumSize.height > empty * 2, "$empty, then ${panel.minimumSize.height}")
+    }
+
+    /** Whether [component] would show if [root] did: no window is opened here. */
+    private fun shownIn(component: Component, root: Component): Boolean =
+        generateSequence(component) { it.parent }.takeWhile { it !== root }.all { it.isVisible }
 }

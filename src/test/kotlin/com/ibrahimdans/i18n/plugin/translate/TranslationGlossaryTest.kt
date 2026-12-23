@@ -212,6 +212,19 @@ class TranslationGlossaryTest {
     }
 
     @Test
+    fun `the glossary waits for an engine, unless it already holds a term`() {
+        fun glossaryShown(settings: MachineTranslationSettings.Settings, act: (MachineTranslationPanel) -> Unit = {}): Boolean {
+            val panel = MachineTranslationPanel(settings, { _, _ -> }) { _, _, _ -> }
+            act(panel)
+            return generateSequence<java.awt.Component>(panel.glossaryArea) { it.parent }.takeWhile { it !== panel }.all { it.isVisible }
+        }
+
+        assertFalse(glossaryShown(MachineTranslationSettings.Settings()))
+        assertTrue(glossaryShown(MachineTranslationSettings.Settings()) { (find(it, "translate.add") as javax.swing.JButton).doClick() })
+        assertTrue(glossaryShown(MachineTranslationSettings.Settings().apply { glossary.add(GlossaryTerm("Acme")) }))
+    }
+
+    @Test
     fun `the settings page edits the glossary of the copy`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, glossary = mutableListOf(GlossaryTerm("Acme")))
         val panel = MachineTranslationPanel(copy, { _, _ -> }) { _, _, _ -> }
