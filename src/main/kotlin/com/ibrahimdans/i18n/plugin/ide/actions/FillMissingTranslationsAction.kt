@@ -458,7 +458,7 @@ internal object MachineFill {
     ): List<Proposal>? {
         val (examples, remembered, sent) = selectionOf(items, known, source, target)
         val calls = sent.chunked(KEYS_PER_CALL)
-        val executor = AppExecutorUtil.createBoundedApplicationPoolExecutor("i18n machine translation", PARALLEL_REQUESTS)
+        val executor = AppExecutorUtil.createBoundedApplicationPoolExecutor("I18n machine translation", PARALLEL_REQUESTS)
         val stop = Stop()
         try {
             val futures: List<Future<List<Translation>>> = calls.map { call ->

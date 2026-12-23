@@ -35,6 +35,7 @@
 - [Settings] **The page opens without an error in the settings for new projects**, and no longer asks there for a translation directory.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
 - [Settings] **The Machine Translation page no longer freezes** while the API key is read from the system keychain.
+- [Tool window] **The Table's right-click menu no longer waits for the system keychain** when machine translation is on.
 - [Translate] **A new key goes where the reference locale has it**, not at the end of the file, when missing keys are filled, synchronized or written by an AI agent. JSON and YAML files.
 - [Clean Up] **Cleaning up keys can no longer delete them by accident**: once the keys are counted, a notification offers to review them, where a preview used to open over your work with *Delete* ready to answer the next key press. The preview now shows each key's reference value and the locales it is deleted from, *Cancel* is the default button, and the count can be cancelled.
 - [Tool window] **An incomplete namespace has the same colour in Tree and Stats**, orange, and both write the locales as your project does (`fr`, not `FR`). In the tree, the Menu key opens the menu of the selected key.
