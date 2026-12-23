@@ -22,15 +22,18 @@ object PluginNotifications {
     /** Fades out: for a result to read. */
     const val RESULTS = "i18n Support Plus results"
 
-    /** Shows [content] under [title], with [actions]; an information fades out, anything else stays. */
+    /**
+     * Shows [content] under [title], with [actions]; an information fades out, anything else stays,
+     * unless [group] says otherwise: a result that waits for the user's decision is [STICKY].
+     */
     fun notify(
         project: Project,
         content: String,
         type: NotificationType = NotificationType.INFORMATION,
         title: String = "",
-        vararg actions: NotificationAction
+        vararg actions: NotificationAction,
+        group: String = if (type == NotificationType.INFORMATION) RESULTS else STICKY,
     ): Notification {
-        val group = if (type == NotificationType.INFORMATION) RESULTS else STICKY
         val notification = NotificationGroupManager.getInstance()
             .getNotificationGroup(group)
             .createNotification(title, content, type)

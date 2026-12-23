@@ -94,6 +94,17 @@ class PluginNotificationsTest : PlatformBaseTest() {
         assertEquals(listOf(PluginBundle.message("action.cleanup.none")), shown.map { it.content })
     }
 
+    /** The count ends long after the click: a dialog opening by itself took the next key press as its confirmation. */
+    @Test
+    fun cleanupWaitsForTheUserBeforeOpeningItsPreview() {
+        val file = myFixture.addFileToProject("locales/en/common.json", """{"unused":"Unused"}""")
+        val shown = notified { CleanupUnusedKeysAction().cleanUp(project) }
+        assertEquals(listOf(PluginBundle.message("action.cleanup.found", 1)), shown.map { it.content })
+        assertEquals(PluginNotifications.STICKY, shown.single().groupId)
+        assertEquals(listOf(PluginBundle.message("action.cleanup.review")), shown.single().actions.map { it.templateText })
+        assertEquals("""{"unused":"Unused"}""", file.text)
+    }
+
     @Test
     fun cleanupReviewsWithNoReviewSaysSoWithoutAModal() {
         val action = CleanupReviewsAction()
