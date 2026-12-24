@@ -51,6 +51,16 @@ class PropertiesLocalizationTest : PlatformBaseTest() {
         const val BRAZILIAN = "user.name=Nome\nuser.greeting=Ol\\u00e1 {0}\ncafe=Caf\\u00e9\nlong=longo\n"
     }
 
+    /** Java keeps the last line of a key written twice; the first one was shown and moved. */
+    @Test
+    fun `a key written twice reads as its last line`() = myFixture.runWithConfig(Config()) {
+        val file = addFileToProject("$DIR/messages.properties", "home=Old\nmenu=Menu\nhome=Home\n")
+        ReadAction.run<RuntimeException> {
+            val home = PropertiesElementTree.create(file)!!.findChild("home")!!
+            Assertions.assertEquals("Home", TranslationPsi.readValue(home.value()))
+        }
+    }
+
     private fun addBundle() {
         myFixture.addFileToProject("$DIR/messages.properties", ENGLISH)
         myFixture.addFileToProject("$DIR/messages_fr.properties", FRENCH)

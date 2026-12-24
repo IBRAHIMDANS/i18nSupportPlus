@@ -12,7 +12,7 @@ import com.ibrahimdans.i18n.plugin.utils.TextSpan
  *   whitespace is dropped.
  * - The key ends at the first unescaped `=`, `:` or whitespace; the escapes (`\uXXXX`, `\t`, `\n`,
  *   `\=`, `\:`…) are decoded in the key and in the value.
- * - The first occurrence of a duplicated key wins, as the other trees answer.
+ * - The last occurrence of a duplicated key wins, as Java reads it; the key keeps its first place.
  */
 class PropertiesTranslationTree private constructor(node: ParsedNode, children: List<PropertiesTranslationTree>?) :
     ParsedNodeTree(node, children) {
@@ -21,14 +21,12 @@ class PropertiesTranslationTree private constructor(node: ParsedNode, children: 
 
         /** The tree of [text]; never null, a `.properties` file always reads, an empty one holding no key. */
         fun parse(text: String): PropertiesTranslationTree {
-            val leaves = mutableListOf<PropertiesTranslationTree>()
-            val seen = HashSet<String>()
+            val leaves = LinkedHashMap<String, PropertiesTranslationTree>()
             for (line in logicalLines(text)) {
                 val entry = entryOf(line) ?: continue
-                if (!seen.add(entry.key.orEmpty())) continue
-                leaves += PropertiesTranslationTree(entry, null)
+                leaves[entry.key.orEmpty()] = PropertiesTranslationTree(entry, null)
             }
-            return PropertiesTranslationTree(ParsedNode(null, null, null, TextSpan(0, text.length)), leaves)
+            return PropertiesTranslationTree(ParsedNode(null, null, null, TextSpan(0, text.length)), leaves.values.toList())
         }
 
         /** A logical line: its [text] with the continuations joined, [offsets] mapping each character back to the source. */

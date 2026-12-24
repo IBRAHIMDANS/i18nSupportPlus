@@ -44,8 +44,8 @@ class PropertiesTranslationTreeTest {
     }
 
     @Test
-    fun `the first of a duplicated key wins`() {
-        Assertions.assertEquals(listOf("a" to "1"), values("a=1\na=2"))
+    fun `the last of a duplicated key wins, as in Java`() {
+        Assertions.assertEquals(listOf("a" to "2", "b" to "3"), values("a=1\nb=3\na=2"))
     }
 
     @Test

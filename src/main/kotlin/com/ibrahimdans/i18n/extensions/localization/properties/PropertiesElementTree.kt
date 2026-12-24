@@ -95,14 +95,14 @@ class PropertiesElementTree private constructor(
         fun propertyOf(file: PropertiesFile, key: String): IProperty? = keysOf(file.containingFile)[key]
 
         /**
-         * Each key of [file], unescaped, with its property, the first one winning on a duplicate, read
-         * once per version of the file: resolving a key asks for every level, and completion for every key.
+         * Each key of [file], unescaped, with its property, the last one winning on a duplicate as in
+         * Java, read once per version of the file: resolving a key asks for every level, and completion for every key.
          */
         private fun keysOf(file: PsiFile): Map<String, IProperty> =
             CachedValuesManager.getCachedValue(file) {
                 val keys = LinkedHashMap<String, IProperty>()
                 propertiesOf(file as PropertiesFile).forEach { property ->
-                    property.unescapedKey?.let { keys.putIfAbsent(it, property) }
+                    property.unescapedKey?.let { keys[it] = property }
                 }
                 CachedValueProvider.Result.create(keys, file)
             }
