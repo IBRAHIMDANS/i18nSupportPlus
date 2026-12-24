@@ -57,7 +57,7 @@ The file is created by the first description. It follows a key renamed, moved to
 
 ## AI Agents (MCP)
 
-On IntelliJ-based IDEs 2025.2.6 and later, the plugin adds twelve tools to the IDE's built-in MCP server, so an AI agent translates, checks and maintains keys through the plugin rather than by rewriting the files — with your own Codex or Claude plan, no API key:
+On IntelliJ-based IDEs 2025.2.6 and later, the plugin adds thirteen tools to the IDE's built-in MCP server, so an AI agent translates, checks and maintains keys through the plugin rather than by rewriting the files — with your own Codex or Claude plan, no API key:
 
 | Tool | What it does |
 |------|--------------|
@@ -71,6 +71,7 @@ On IntelliJ-based IDEs 2025.2.6 and later, the plugin adds twelve tools to the I
 | `i18n_rename_key` | Renames a key's last segment in every locale and call site, as Shift+F6 does — a whole level or a plural group too — in one undoable command; refused when the new key exists, keys built at runtime listed rather than rewritten |
 | `i18n_move_key` | Moves a key, with the forms of its plural, to another existing namespace in every locale and call site, as *Move i18n Key to Namespace…* does, its reviews and description following, in one undoable command; refused when that namespace holds the key or one of its files cannot take it. The calls that cannot name the new namespace — under a hook's key prefix, or built at runtime — are listed (`notRewritten`) to fix by hand |
 | `i18n_create_key` | Creates a key with its values in one undoable command; refused when it exists, or without a value in the reference locale, and a value losing a placeholder of the reference one is refused with the reason. Not created while another key holds the same reference text: the answer lists it (`existing`), and `allowDuplicate` creates the key anyway |
+| `i18n_describe_key` | Writes the [description and maximum length](#describing-a-key) of an existing key in `.i18n-context.json`, in one undoable command; what is not given stays as it is |
 | `i18n_delete_unused_keys` | Deletes keys from every locale, their reviews included, in one undoable command; a key still used, kept, or possibly built at runtime is refused with the reason |
 | `i18n_hardcoded_texts` | The hard-coded texts of the JS/TS, JSX, Vue, Svelte and Angular code — a file, a folder or the whole project, page by page — with file, line and the key *Internationalize…* would give them: an existing one when a translation already holds the text. Strings that look like data (URLs, identifiers) are only counted. Changes nothing; needs the JavaScript plugin |
 

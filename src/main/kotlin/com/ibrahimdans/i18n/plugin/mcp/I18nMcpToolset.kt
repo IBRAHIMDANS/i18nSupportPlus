@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 /**
  * The plugin's tools on the IDE's MCP server, for an agent — Codex or Claude in AI Assistant (with
  * *Pass IntelliJ MCP server* checked), Codex CLI, Claude Code — to translate through the plugin
- * rather than by rewriting files. [TranslationAgentTools], [KeyMaintenanceTools] and [KeyMove] do the work; this
+ * rather than by rewriting files. [TranslationAgentTools], [KeyMaintenanceTools], [KeyMove] and [KeyDescription] do the work; this
  * class only adapts the protocol. With `McpCalls.kt`, it is all that names the MCP server's classes.
  *
  * Built against 2025.3, whose API 2025.2.6 already has: in the first 2025.2 builds the server keeps the
@@ -195,6 +195,22 @@ class I18nMcpToolset : McpToolset {
             withContext(Dispatchers.EDT) { tools.applyCreate(plan) }
             readAction { tools.created(plan) }
         }
+    }
+
+    @McpTool(name = "i18n_describe_key")
+    @McpDescription(
+        description = "Says what a key is for and how long its text may be, for whoever translates it: kept in " +
+            ".i18n-context.json, given back by i18n_missing_translations. What is omitted stays as it is."
+    )
+    suspend fun i18n_describe_key(
+        @McpDescription(description = "Existing key, e.g. 'common:cart.checkout'") key: String,
+        @McpDescription(description = "What the text is for, e.g. 'Button at the end of the cart'; empty to remove it") description: String? = null,
+        @McpDescription(description = "Maximum number of characters; 0 to remove it") maxLength: Int? = null,
+        @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
+    ): String = respond { project, _ ->
+        val notes = KeyDescription(project)
+        val plan = readAction { notes.plan(module, key, description, maxLength) }
+        withContext(Dispatchers.EDT) { notes.apply(plan) }
     }
 
     @McpTool(name = "i18n_delete_unused_keys")
