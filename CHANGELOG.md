@@ -35,7 +35,6 @@
 - [Pseudo-locale] **Your translations are no longer overwritten**: *Generate Pseudo-Locale* refuses a language the project already has, such as `fr` or the reference one. `en-XA` and `ar-XB` are still regenerated.
 - [Pseudo-locale] **The pseudo-locale keeps the whole file**: arrays, numbers, booleans and empty values of the reference files are no longer left out.
 - [Pseudo-locale] **A name that cannot be a file name, such as `en/XA`, is now refused with a message** instead of raising an IDE error.
-- [Delete] **The confirmation names every key that goes**: deleting `step_one` also deletes `step_two`, read as another form of the same plural, and only the first was shown.
 - [Move] **Moving a key no longer loses a translation**: when a language's file cannot take the key, or the key is a group, nothing is moved and a message names the file.
 - [Move] **Moving `step_one` updates the calls of `step_one` and `step_two`**: moved together as forms of one plural, they left their calls on the old namespace.
 - [Delete] **The confirmation names every key that goes**: deleting `step_one` also deletes `step_two`, read as another form of the same plural, and only the first was shown. *Move i18n Key* lists them too.

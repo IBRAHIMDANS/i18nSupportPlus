@@ -437,8 +437,9 @@ class KeyMaintenanceTools(private val project: Project) {
     internal fun applyDelete(plan: DeletePlan): DeleteResult {
         if (plan.keys.isEmpty()) return DeleteResult(emptyList(), 0, plan.rejected)
         if (plan.stamps.changed()) throw Refused(DELETE_CHANGED)
-        val entries = TranslationKeyDeletion.deleteKeys(project, plan.keys, plan.module)
-        return DeleteResult(plan.keys.sorted(), entries, plan.rejected)
+        val deletion = TranslationKeyDeletion.delete(project, plan.keys, plan.module)
+        val left = deletion.left.mapValues { (_, files) -> "Not deleted: keys cannot be deleted from ${files.joinToString()} yet, remove it there by hand" }
+        return DeleteResult((plan.keys - left.keys).sorted(), deletion.entries, (plan.rejected + left).toSortedMap())
     }
 
     // ── Shared ──────────────────────────────────────────────────────────────

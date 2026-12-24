@@ -333,4 +333,18 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         undo(en)
         Assertions.assertTrue("\"unused\": \"Unused\"" in text(en), "one Ctrl+Z: ${text(en)}")
     }
+
+    /** The key left in a `.properties` file was reported as deleted. */
+    @Test
+    fun `a key of a format without deletion is rejected, not told as deleted`() = myFixture.runWithConfig(Config()) {
+        val file = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+
+        Assertions.assertEquals(emptyList<String>(), result.deleted)
+        Assertions.assertEquals(0, result.entries)
+        Assertions.assertTrue("messages.properties" in result.rejected.getValue("home"), result.rejected.toString())
+        Assertions.assertEquals("home=Home\n", text(file))
+    }
 }
