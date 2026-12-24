@@ -103,8 +103,9 @@ class I18nMcpToolset : McpToolset {
             "the keys the reference locale does not hold ('orphans') and the blank values ('empty'), plural forms " +
             "compared with what each language needs; per locale, what is wrong with the placeholders, tags and ICU of " +
             "its values ('values'); and, with unused=true, the keys of the reference locale no code " +
-            "uses ('unused'), keys kept by the project's keep list or possibly built at runtime left out. The same " +
-            "check as the i18n-check command line. Locales the project does not check are left out."
+            "uses ('unused'), keys kept by the project's keep list or possibly built at runtime left out. The check " +
+            "of the i18n-check command line, plus the lost variables written without braces (:name, %name%, %.2f), " +
+            "which it does not report. Locales the project does not check are left out."
     )
     suspend fun i18n_check(
         @McpDescription(description = "Module name from i18n_list_modules; omit to check every module") module: String? = null,
