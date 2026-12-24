@@ -17,7 +17,9 @@ import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.intellij.lang.properties.PropertiesImplUtil
 import com.intellij.lang.xml.XMLLanguage
 import com.intellij.openapi.extensions.DefaultPluginDescriptor
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.patterns.XmlPatterns
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiElementResolveResult
@@ -31,6 +33,7 @@ import com.intellij.psi.impl.source.PsiFileImpl
 import com.intellij.psi.PsiManager
 import com.intellij.psi.impl.source.resolve.reference.PsiReferenceContributorEP
 import com.intellij.psi.xml.XmlAttributeValue
+import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.util.ProcessingContext
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
@@ -224,6 +227,27 @@ class PropertiesLocalizationTest : PlatformBaseTest() {
             listOf("cafe", "long", "other", "user.greeting"),
             CleanupUnusedKeysAction().orphans(project, viewModel).map { it.second.key }.sorted(),
         )
+    }
+
+    @Test
+    fun `counting a bundle's usages gives way to a write between two keys, and goes on`() = myFixture.runWithConfig(Config(defaultNs = "messages")) {
+        addFileToProject("src/main/resources/messages.properties", (0 until 200).joinToString("\n") { "key$it=Text $it" })
+        addFileToProject("src/main/resources/messages_fr.properties", "key0=Texte 0\n")
+        registerMessageKeyReferences()
+        addFileToProject("src/main/resources/templates/page.xml", """<page><msg key="key0"/><msg key="key199"/></page>""")
+        val counting = ApplicationManager.getApplication().executeOnPooledThread<Map<String, Int>> { PropertiesBundleKeys.usageCounts(project) }
+
+        var writes = 0
+        while (!counting.isDone) {
+            WriteAction.run<RuntimeException> { writes++ }
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+            Thread.sleep(20)
+        }
+
+        Assertions.assertTrue(writes > 1, "the writes waited for the whole count")
+        val counts = counting.get()
+        Assertions.assertEquals(200, counts.size)
+        Assertions.assertEquals(setOf("key0", "key199"), counts.filterValues { it > 0 }.keys)
     }
 
     /** Registers [MessageKeyReferences] for the test only, as `plugin.xml` would declare it. */

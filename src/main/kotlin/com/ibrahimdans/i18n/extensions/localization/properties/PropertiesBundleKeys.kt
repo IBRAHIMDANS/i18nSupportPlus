@@ -4,14 +4,17 @@ import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.usageScope
 import com.intellij.lang.properties.psi.PropertiesFile
-import com.intellij.openapi.application.runReadAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiManager
 import com.intellij.psi.search.searches.ReferencesSearch
 import com.intellij.util.Processor
 import java.util.concurrent.ConcurrentHashMap
@@ -31,34 +34,51 @@ object PropertiesBundleKeys {
      * Each key of the project's resource bundles, spelled as the tool window spells it, with the number
      * of places in the code referring to it — zero for a key nothing reads. In a monorepo, only the code
      * of the module owning the bundle counts ([ModuleSources.usageScope]).
+     *
+     * One key per read action, given up to a write and started again: a search for each key of a large bundle
+     * takes minutes, and typing waited for all of them.
      */
     fun usageCounts(project: Project): Map<String, Int> =
-        runReadAction { referring(project, only = null).mapValues { it.value.size } }
+        CodeUsageIndexService.readStep { declared(project, only = null) }.mapValues { (_, declarations) ->
+            ProgressManager.checkCanceled()
+            CodeUsageIndexService.readStep { referring(project, declarations).size }
+        }
 
     /** The places [usageCounts] counts for [key], for a list of them; needs no read action of the caller. */
     fun usagesOf(project: Project, key: String): Collection<PsiElement> =
-        runReadAction { referring(project, only = key)[key].orEmpty() }
+        CodeUsageIndexService.readStep { referring(project, declared(project, only = key)[key].orEmpty()) }
 
-    private fun referring(project: Project, only: String?): Map<String, Set<PsiElement>> {
-        val sources = project.service<LocalizationSourceService>().findAllSources(project)
-            .filter { it.tree?.value()?.containingFile?.virtualFile?.extension == PropertiesBundle.EXTENSION }
-        if (sources.isEmpty()) return emptyMap()
+    /** Where the [file] of a bundle writes [key], as it is spelled there. */
+    private class Declaration(val file: VirtualFile, val key: String)
+
+    /** The files declaring each key of the bundles, or [only] that key, by its spelling. */
+    private fun declared(project: Project, only: String?): Map<String, List<Declaration>> {
         val defaultNamespaces = Settings.getInstance(project).config().defaultNamespaces()
-        val referring = LinkedHashMap<String, MutableSet<PsiElement>>()
-        for (source in sources) {
-            val file = source.tree?.value()?.containingFile as? PropertiesFile ?: continue
+        val declared = LinkedHashMap<String, MutableList<Declaration>>()
+        for (source in project.service<LocalizationSourceService>().findAllSources(project)) {
+            val file = source.tree?.value()?.containingFile ?: continue
+            if (file.virtualFile?.extension != PropertiesBundle.EXTENSION || file !is PropertiesFile) continue
             // The prefix the tool window gives the source's keys (TranslationDataLoader.translationsOf).
             val namespace = TranslationDataLoader.extractNamespace(source, defaultNamespaces.first())
             val prefix = if (namespace in defaultNamespaces) "" else namespace + KeySpelling.NAMESPACE_SEPARATOR
-            val scope = ModuleSources.usageScope(project, file.virtualFile)
-            for (property in PropertiesElementTree.propertiesOf(file)) {
-                val key = property.unescapedKey ?: continue
-                if (only != null && prefix + key != only) continue
-                // A concurrent set: the search calls the processor from several threads at once.
-                val found = referring.getOrPut(prefix + key) { ConcurrentHashMap.newKeySet() }
+            PropertiesElementTree.propertiesOf(file).mapNotNullTo(LinkedHashSet()) { it.unescapedKey }.forEach { key ->
+                if (only == null || prefix + key == only) declared.getOrPut(prefix + key) { mutableListOf() } += Declaration(file.virtualFile, key)
+            }
+        }
+        return declared
+    }
+
+    /** What refers to the properties of [declarations], read again from their files: a write may have come since. */
+    private fun referring(project: Project, declarations: List<Declaration>): Set<PsiElement> {
+        // A concurrent set: the search calls the processor from several threads at once.
+        val found: MutableSet<PsiElement> = ConcurrentHashMap.newKeySet()
+        for (declaration in declarations) {
+            val file = declaration.file.takeIf { it.isValid }?.let(PsiManager.getInstance(project)::findFile) as? PropertiesFile ?: continue
+            val scope = ModuleSources.usageScope(project, declaration.file)
+            for (property in PropertiesElementTree.propertiesNamed(file, declaration.key)) {
                 ReferencesSearch.search(property.psiElement, scope).forEach(Processor { found += it.element; true })
             }
         }
-        return referring
+        return found
     }
 }

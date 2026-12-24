@@ -111,7 +111,9 @@ fun deletePropertiesAndSeparators(properties: List<PsiElement>) {
     json.groupBy { it.parent }.forEach { (parent, inParent) ->
         if (parent != null && parent.isValid) runsOf(parent, inParent.toSet()).forEach(::deleteRun)
     }
-    others.forEach { if (it.isValid && !TranslationPsi.deleteOwn(it)) it.delete() }
+    val (bundled, own) = others.filter { it.isValid }.partition(TranslationPsi::isProperties)
+    if (bundled.isNotEmpty()) TranslationPsi.deleteProperties(bundled)
+    own.forEach { if (it.isValid && !TranslationPsi.deleteOwn(it)) it.delete() }
 }
 
 /** The runs of [targets] among [parent]'s children, in file order: (first, last) of each. */
