@@ -43,13 +43,11 @@ function listen(i18n, marks) {
     if (problem) say(x, y, problem)
   }
 
-  const save = async (entry, changed) => {
-    for (const { locale, value, expected } of changed) {
-      const problem = problemOf(await ask('write', entry, locale, { value, expected: expected ?? undefined }), entry)
-      if (problem) return `${locale}: ${problem}`
-      // Shown at once, whether or not the server reloads its translations.
-      i18n.addResource(locale, entry.namespace, entry.key, value)
-    }
+  const save = async (entry, { locale, value, expected }) => {
+    const problem = problemOf(await ask('write', entry, locale, { value, expected: expected ?? undefined }), entry)
+    if (problem) return problem
+    // Shown at once, whether or not the server reloads its translations.
+    i18n.addResource(locale, entry.namespace, entry.key, value)
     i18n.emit('languageChanged', i18n.language)
     return null
   }
@@ -59,7 +57,7 @@ function listen(i18n, marks) {
     if (answer.result === 'not allowed') return open(entry, locale, x, y)
     const problem = problemOf(answer, entry)
     if (problem) return say(x, y, problem)
-    edit(x, y, entry, answer.values, locale, changed => save(entry, changed), () => open(entry, locale, x, y))
+    edit(x, y, entry, answer.values, locale, change => save(entry, change), () => open(entry, locale, x, y))
   }
 
   const displayed = () => i18n.resolvedLanguage ?? i18n.language

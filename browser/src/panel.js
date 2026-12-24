@@ -88,9 +88,24 @@ export function choose(x, y, keys, guess, onChosen) {
 }
 
 /**
+ * Sends to `write`, one at a time, the fields whose text changed, up to the first problem, given back
+ * with its locale. A field written expects its new text from then on: saving again sends what is left.
+ */
+export async function saveFields(fields, write) {
+  for (const field of fields) {
+    const { value } = field.area
+    if (value === (field.expected ?? '')) continue
+    const problem = await write({ locale: field.locale, value, expected: field.expected })
+    if (problem) return `${field.locale}: ${problem}`
+    field.expected = value
+  }
+  return null
+}
+
+/**
  * The translations of `entry` to correct: `values` is `[{ locale, value }]`, `first` the locale to show on
- * top. `onSave` gets the ones changed, `[{ locale, value, expected }]`, and gives what to say, or nothing
- * when all is written.
+ * top. `onSave` gets each one changed, `{ locale, value, expected }`, and gives what to say, or nothing
+ * when it is written.
  */
 export function edit(x, y, entry, values, first, onSave, onOpen) {
   const fields = [...values].sort((a, b) => (b.locale === first) - (a.locale === first)).map(({ locale, value }, index) => {
@@ -109,11 +124,8 @@ export function edit(x, y, entry, values, first, onSave, onOpen) {
   const status = line('')
   status.setAttribute('role', 'status')
   const save = button('Save', async () => {
-    const changed = fields.filter(({ area, expected }) => area.value !== (expected ?? ''))
-      .map(({ locale, area, expected }) => ({ locale, value: area.value, expected }))
-    if (!changed.length) return close()
     save.disabled = true
-    const problem = await onSave(changed)
+    const problem = await saveFields(fields, onSave)
     if (!problem) return close()
     save.disabled = false
     status.textContent = problem
