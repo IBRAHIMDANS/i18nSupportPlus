@@ -65,10 +65,10 @@ object TranslationDataLoader {
     internal fun fuzzyTranslations(project: Project, moduleConfig: ModuleConfig? = null): Map<String, Set<String>> =
         fuzzyOf(project, findSources(project, moduleConfig))
 
-    /** [loadAllTranslations] as coverage counts it: a fuzzy draft is an empty value. */
-    internal fun loadTranslatedValues(project: Project, moduleConfig: ModuleConfig? = null): Map<String, Map<String, String>> {
-        val translations = loadAllTranslations(project, moduleConfig)
-        val fuzzy = fuzzyTranslations(project, moduleConfig)
+    /** The translations of [load] as coverage counts them: a fuzzy draft is an empty value. */
+    internal fun translatedValues(load: TranslationLoad): Map<String, Map<String, String>> {
+        val translations = load.translations
+        val fuzzy = load.fuzzy
         if (fuzzy.isEmpty()) return translations
         return translations.mapValues { (key, values) ->
             val drafts = fuzzy[key] ?: return@mapValues values
@@ -323,5 +323,9 @@ object TranslationDataLoader {
  * Loads [project]'s translations and builds the hierarchical tree structure.
  * When [moduleConfig] is non-null, only translations from that module are loaded.
  */
-fun TreeViewModel.loadTranslations(project: Project, moduleConfig: ModuleConfig? = null): TranslationNode =
-    buildTree(TranslationDataLoader.loadAllTranslations(project, moduleConfig), Settings.getInstance(project).config())
+fun TreeViewModel.loadTranslations(
+    project: Project,
+    moduleConfig: ModuleConfig? = null,
+    load: TranslationLoad = TranslationLoad(project, moduleConfig),
+): TranslationNode =
+    buildTree(load.translations, Settings.getInstance(project).config())

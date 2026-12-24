@@ -269,7 +269,8 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         if (!loadRequested) refresh()
     }
 
-    fun refresh() {
+    /** Reloads the report. [load] as in [TableViewPanel.refresh]. */
+    fun refresh(load: TranslationLoad = TranslationLoad(project, moduleConfig)) {
         loadRequested = true
         if (report == null) headline.text = PluginBundle.message("toolwindow.stats.loading")
         setLoading(+1)
@@ -277,7 +278,7 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the table painting busy for good.
             try {
-                val report = TranslationStatsAnalyzer.report(project, moduleConfig)
+                val report = TranslationStatsAnalyzer.report(project, moduleConfig, load)
                 val config = Settings.getInstance(project).config()
                 val sources = TranslationDataLoader.findSources(project, moduleConfig)
                 // Read as the table reads them, against the locales of this report.

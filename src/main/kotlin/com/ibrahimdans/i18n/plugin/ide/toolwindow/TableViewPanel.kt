@@ -340,14 +340,16 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
      * which only a scan reads. Starting the counts over is the Scan action's job — it recounts
      * every key — so Refresh does not need a second meaning, and the watcher and the button
      * cannot disagree about what the Usage column shows.
+     *
+     * [load] is the reading shared with the other views when they are reloaded together.
      */
-    fun refresh() {
+    fun refresh(load: TranslationLoad = TranslationLoad(project, moduleConfig)) {
         setLoading(+1)
         val number = ++startedLoad
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the table painting busy for good.
             try {
-                load(number)
+                load(number, load)
             } finally {
                 ApplicationManager.getApplication().invokeLater { setLoading(-1) }
             }
@@ -365,10 +367,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         updateEmptyText()
     }
 
-    private fun load(number: Int) {
-        val rows = viewModel.loadRows(project, moduleConfig)
+    private fun load(number: Int, load: TranslationLoad) {
+        val rows = viewModel.loadRows(project, moduleConfig, load)
         config = Settings.getInstance(project).config()
-        val discovered = viewModel.getLocales(project, moduleConfig)
+        val discovered = load.locales
         locales = discovered
         val namespaces = viewModel.namespaceFilters(rows)
         val reference = ReferenceLocale.of(moduleConfig, config, discovered)

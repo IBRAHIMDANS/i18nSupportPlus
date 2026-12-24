@@ -30,19 +30,15 @@ class TableViewModel {
      * Loads all translations as a flat list of rows.
      * When [moduleConfig] is non-null, only translations from that module are loaded.
      */
-    fun loadRows(project: Project, moduleConfig: ModuleConfig? = null): List<TranslationRow> {
-        val data = TranslationDataLoader.loadAllTranslations(project, moduleConfig)
-        val fuzzy = TranslationDataLoader.fuzzyTranslations(project, moduleConfig)
-        return data.entries
+    fun loadRows(
+        project: Project,
+        moduleConfig: ModuleConfig? = null,
+        load: TranslationLoad = TranslationLoad(project, moduleConfig),
+    ): List<TranslationRow> {
+        val fuzzy = load.fuzzy
+        return load.translations.entries
             .sortedBy { it.key }
             .map { (key, localeValues) -> TranslationRow(key, localeValues, fuzzy = fuzzy[key].orEmpty()) }
-    }
-
-    /**
-     * Returns all discovered locales for the project (or for the given module).
-     */
-    fun getLocales(project: Project, moduleConfig: ModuleConfig? = null): List<String> {
-        return TranslationDataLoader.discoverLocales(project, moduleConfig)
     }
 
     /**
