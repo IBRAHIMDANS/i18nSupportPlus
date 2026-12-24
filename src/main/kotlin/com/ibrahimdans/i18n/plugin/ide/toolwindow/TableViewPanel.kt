@@ -160,6 +160,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     /** Loads started by [refresh] and not finished yet; the table paints busy while any is. */
     private var loading: Int = 0
 
+    /** Loads are numbered in the order they start: two may run at once and end in the other order. */
+    private var startedLoad = 0
+    private var appliedLoad = 0
+
     /** Counts the usages of [allRows]; [countUsages] is read when the count runs, so a test can replace it. */
     private val usageScan = TableUsageScan(project, { allRows }, { countUsages(it) }) { scanned ->
         // Merge scanned usage counts back into allRows, preserving original order
@@ -313,10 +317,11 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
      */
     fun refresh() {
         setLoading(+1)
+        val number = ++startedLoad
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the table painting busy for good.
             try {
-                load()
+                load(number)
             } finally {
                 ApplicationManager.getApplication().invokeLater { setLoading(-1) }
             }
@@ -334,7 +339,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         updateEmptyText()
     }
 
-    private fun load() {
+    private fun load(number: Int) {
         val rows = viewModel.loadRows(project, moduleConfig)
         config = Settings.getInstance(project).config()
         val discovered = viewModel.getLocales(project, moduleConfig)
@@ -343,10 +348,13 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val root = resolveReviewRoot()
         val loadedSources = TranslationDataLoader.findSources(project, moduleConfig)
         val gitStale = GitStaleKeys.cachedStaleByLocale(project, loadedSources)
-        gitStaleCells = gitStale
         val loadedReviews = viewModel.loadReviews(project, root, discovered, config, moduleConfig, gitStale) { rowsByKey[it] }
 
         ApplicationManager.getApplication().invokeLater {
+            // A load started later is already shown: this one read older files.
+            if (number < appliedLoad) return@invokeLater
+            appliedLoad = number
+            gitStaleCells = gitStale
             sources = loadedSources
             reviewRoot = root
             reviews = loadedReviews

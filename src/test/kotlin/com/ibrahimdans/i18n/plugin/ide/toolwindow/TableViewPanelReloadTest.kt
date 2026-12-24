@@ -9,6 +9,9 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.awt.Container
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.swing.JTable
 import javax.swing.RowSorter
 import javax.swing.SortOrder
@@ -99,6 +102,34 @@ class TableViewPanelReloadTest : PlatformBaseTest() {
 
     private fun rowOf(table: JTable, key: String): Int = (0 until table.rowCount).first { table.getValueAt(it, 0) == key }
 
+    @Test
+    fun `a load ending after a newer one is dropped`() {
+        stub(listOf("en"), "a" to mapOf("en" to "A"))
+        val panel = TableViewPanel(project)
+        val table = tableOf(panel)
+        val read = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val loads = AtomicInteger()
+        // Holds the first load once it has read the rows.
+        panel.resolveReviewRoot = {
+            if (loads.incrementAndGet() == 1) {
+                read.countDown()
+                release.await(15, TimeUnit.SECONDS)
+            }
+            null
+        }
+        panel.refresh()
+        Assertions.assertTrue(read.await(15, TimeUnit.SECONDS), "the first load did not start")
+
+        stub(listOf("en"), "a" to mapOf("en" to "A"), "b" to mapOf("en" to "B"))
+        panel.refresh()
+        pumpUntil { table.rowCount == 2 }
+        release.countDown()
+        pumpUntil { !panel.isLoading }
+
+        Assertions.assertEquals(2, table.rowCount, "the older rows do not replace the newer ones")
+    }
+
     private fun type(table: JTable, row: Int, column: Int, text: String) {
         Assertions.assertTrue(table.editCellAt(row, column))
         (table.editorComponent as JTextComponent).text = text
@@ -112,12 +143,16 @@ class TableViewPanelReloadTest : PlatformBaseTest() {
 
     private fun reload(panel: TableViewPanel) {
         panel.refresh()
+        pumpUntil { !panel.isLoading }
+    }
+
+    private fun pumpUntil(done: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 15_000
-        while (panel.isLoading && System.currentTimeMillis() < deadline) {
+        while (!done() && System.currentTimeMillis() < deadline) {
             PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
             Thread.sleep(20)
         }
-        Assertions.assertFalse(panel.isLoading, "the load did not end")
+        Assertions.assertTrue(done(), "the load did not end")
     }
 
     private fun tableOf(root: Container): JTable = checkNotNull(find(root))
