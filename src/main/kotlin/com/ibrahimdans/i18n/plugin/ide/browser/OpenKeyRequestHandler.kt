@@ -77,6 +77,7 @@ internal class OpenKeyRequestHandler : HttpRequestHandler() {
                 BrowserKeyOpener.Answer.OPENED -> result(HttpResponseStatus.OK, "opened")
                 BrowserKeyOpener.Answer.NOT_FOUND -> NOT_FOUND
                 BrowserKeyOpener.Answer.REFUSED -> result(HttpResponseStatus.FORBIDDEN, "refused")
+                BrowserKeyOpener.Answer.BUSY -> result(HttpResponseStatus.SERVICE_UNAVAILABLE, "busy")
             }
         }
 

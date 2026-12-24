@@ -8,12 +8,14 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Reads and writes the translations of a key for the running application, where
@@ -30,7 +32,7 @@ internal object BrowserKeyEditor {
         /** The file no longer holds the value the page showed: nothing was written. */
         data object Changed : Answer
 
-        /** A dialog is open in the IDE: nothing was written, nor will be. */
+        /** A dialog is open in the IDE, or it is indexing: nothing was written, nor will be. */
         data object Busy : Answer
         data object NotFound : Answer
 
@@ -59,17 +61,34 @@ internal object BrowserKeyEditor {
         if (found.values[locale] != edit.expected) return@allowed Answer.Changed
         if (edit.value == edit.expected) return@allowed Answer.Written
 
+        writeWithin(
+            TimeUnit.SECONDS.toMillis(waitSeconds),
+            { ApplicationManager.getApplication().invokeLater(it, ModalityState.nonModal(), project.disposed) },
+        ) { if (DumbService.isDumb(project)) Answer.Busy else writeNow(project, found, locale, edit) }
+    }
+
+    /**
+     * What [write] answers once [post] has run it; [Answer.Busy] when it has not started after
+     * [waitMillis], and it then never will. Started, it is waited for: the page is told what happened.
+     */
+    internal fun writeWithin(waitMillis: Long, post: (Runnable) -> Unit, write: () -> Answer): Answer {
+        // Taken by one side only: the write that starts, or the wait that gives up.
+        val claimed = AtomicBoolean()
         val written = CompletableFuture<Answer>()
-        ApplicationManager.getApplication().invokeLater({
-            // Already answered: the page was told nothing is written.
-            if (!written.isDone) written.complete(writeNow(project, found, locale, edit))
-        }, ModalityState.nonModal(), project.disposed)
-        try {
-            written.get(waitSeconds, TimeUnit.SECONDS)
+        post(Runnable {
+            if (!claimed.compareAndSet(false, true)) return@Runnable
+            try {
+                written.complete(write())
+            } catch (e: Throwable) {
+                // The waiting side must not wait for ever.
+                written.completeExceptionally(e)
+                throw e
+            }
+        })
+        return try {
+            written.get(waitMillis, TimeUnit.MILLISECONDS)
         } catch (_: TimeoutException) {
-            // The write that ends at this very moment wins, and is what the page is told.
-            written.complete(Answer.Busy)
-            written.join()
+            if (claimed.compareAndSet(false, true)) Answer.Busy else written.join()
         }
     }
 
@@ -77,6 +96,8 @@ internal object BrowserKeyEditor {
         val project = BrowserKeyOpener.projectOf(request)
         if (request == null || project == null) return Answer.Refused
         if (!BrowserLinkPreference(project).editing) return Answer.NotAllowed
+        // While the IDE indexes, a key the project has would read as absent.
+        if (DumbService.isDumb(project)) return Answer.Busy
         return try {
             answer(project, request)
         } catch (_: IndexNotReadyException) {
