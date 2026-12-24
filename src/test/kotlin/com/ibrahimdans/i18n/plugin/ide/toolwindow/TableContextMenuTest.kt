@@ -1,7 +1,12 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.waitForAsyncWork
 import com.ibrahimdans.i18n.plugin.review.ui.ReviewCell
+import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.TestDialog
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.table.JBTable
 import org.junit.jupiter.api.Assertions
@@ -101,6 +106,40 @@ class TableContextMenuTest : PlatformBaseTest() {
         host.table.setRowSelectionInterval(1, 1)
         Assertions.assertTrue(menu(host).selectedToTranslate("en").isEmpty(), "b lacks nothing")
         Assertions.assertNull(menu(host).translateSelectionMenuItem(), "machine translation is off")
+    }
+
+    /** The messages shown while [keys] are deleted, every question answered yes. */
+    private fun delete(host: Host, vararg keys: String): List<String> {
+        val shown = mutableListOf<String>()
+        TestDialogManager.setTestDialog { shown += it; Messages.YES }
+        try {
+            menu(host).deleteOrphanKeys(keys.toList())
+            waitForAsyncWork()
+        } finally {
+            TestDialogManager.setTestDialog(TestDialog.DEFAULT)
+        }
+        return shown
+    }
+
+    @Test
+    fun `keys of a format without deletion are told before the question, which counts the others`() {
+        val json = addFileToProject("locales/en/common.json", """{"dead": "x", "ok": "OK"}""")
+        val bundle = addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val host = host()
+
+        val refused = delete(host, "home")
+        Assertions.assertTrue("messages.properties" in refused.single(), "$refused")
+        Assertions.assertEquals(0, host.refreshed, "nothing deleted")
+
+        val asked = delete(host, "common:dead", "home").single()
+        Assertions.assertTrue("common:dead" in asked && "messages.properties" in asked, asked)
+        Assertions.assertFalse("  home" in asked, asked)
+        Assertions.assertEquals(1, host.refreshed)
+        ReadAction.run<RuntimeException> {
+            Assertions.assertFalse("dead" in json.text, json.text)
+            Assertions.assertEquals("home=Home\n", bundle.text)
+        }
     }
 
     @Test
