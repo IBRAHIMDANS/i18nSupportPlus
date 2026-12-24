@@ -11,7 +11,6 @@ import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
 import com.intellij.json.psi.JsonElementGenerator
 import com.intellij.json.psi.JsonFile
-import com.intellij.json.psi.JsonLiteral
 import com.intellij.json.psi.JsonNullLiteral
 import com.intellij.json.psi.JsonArray
 import com.intellij.json.psi.JsonObject
@@ -131,9 +130,6 @@ object TranslationPsi {
 
     /** The names of the keys down to the one [element] belongs to, in a format that reads its own values; null in the others. */
     fun ownPathOf(element: PsiElement): List<String>? = valuesOf(element)?.pathOf(element)
-
-    /** Whether [value] is what a key holds as one text, or a number, rather than a group of keys or a list. */
-    fun isSingleValue(value: PsiElement): Boolean = value is JsonLiteral || isText(value) || isExpression(value)
 
     /** Whether [value] is code computing a text, which cannot be written elsewhere as one: PHP's `"Hello $name"`. */
     fun isExpression(value: PsiElement): Boolean = valuesOf(value)?.let { !it.isGroup(value) && !it.isText(value) } ?: false

@@ -32,6 +32,7 @@ import com.ibrahimdans.i18n.plugin.utils.hostVirtualFile
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
+import com.intellij.json.psi.JsonLiteral
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -265,7 +266,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      */
     internal fun sourceRefusal(leaves: List<PsiElement>, keyPath: String): String? = ReadAction.compute<String?, RuntimeException> {
         val undeletable = OrphanKeyDeleter.undeletableFilesOf(leaves)
-        val groups = TranslationPsi.fileNames(leaves.filterNot(TranslationPsi::isSingleValue))
+        val groups = TranslationPsi.fileNames(leaves.filterNot { it is JsonLiteral || TranslationPsi.isText(it) || TranslationPsi.isExpression(it) })
         val expressions = TranslationPsi.fileNames(leaves.filter(TranslationPsi::isExpression))
         val anchoring = TranslationPsi.fileNames(TranslationPsi.anchoring(leaves.mapNotNull { TranslationPsi.propertyOf(it) }))
         when {
