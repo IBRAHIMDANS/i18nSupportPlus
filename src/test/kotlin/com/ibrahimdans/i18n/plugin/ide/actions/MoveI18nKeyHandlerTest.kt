@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -542,6 +543,24 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertEquals("{}", textOf("locales/en/profile.json"))
         Assertions.assertEquals("const a = t('common:user.name');", myFixture.editor.document.text)
         Assertions.assertTrue("fr/profile.json" in shown.single(), "$shown")
+    }
+
+    /** Written nowhere, the value was deleted from its own file all the same. */
+    @Test
+    fun execute_targetRefusesTheKey_keepsTheSourceEntry() {
+        addFileToProject("locales/en/common.json", """{"user":{"name":"John"}}""")
+        addFileToProject("locales/en/profile.json", """{"user":"User"}""")
+        var refused = emptyList<Pair<String, WriteResult>>()
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            refused = handler.execute(
+                project, listOf(leaf(jsonFile("locales/en/common.json"), "user", "name")), emptyList(), literals("user", "name"), "profile"
+            )
+        }
+
+        Assertions.assertEquals(listOf(WriteResult.CONFLICT), refused.map { it.second })
+        Assertions.assertEquals("John", valueAt("locales/en/common.json", "user", "name"))
+        Assertions.assertEquals("User", valueAt("locales/en/profile.json", "user"))
     }
 
     @Test

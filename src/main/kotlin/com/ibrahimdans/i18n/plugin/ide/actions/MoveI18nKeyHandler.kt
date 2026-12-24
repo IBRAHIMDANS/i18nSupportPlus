@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.TranslationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
@@ -216,12 +217,14 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         )
         if (left.isNotEmpty() && !confirmsLeft(project, keyPath, left, title)) return
 
+        var refused = emptyList<Pair<String, WriteResult>>()
         // Global and without confirmation: the review file it may rewrite has no editor.
         WriteCommandAction.writeCommandAction(project)
             .withName(PluginBundle.message("action.move.title"))
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
-            .run<RuntimeException> { execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
+            .run<RuntimeException> { refused = execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
+        if (refused.isNotEmpty()) refuse(project, PluginBundle.message("action.move.stopped", keyPath, WriteResult.describe(refused).joinToString("\n")))
         onMoved()
     }
 
@@ -286,6 +289,9 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * Pure of any UI; intended to be called from within a [WriteCommandAction]. [targets] comes from
      * [planTargets] under a read action beforehand; a leaf without a target is not copied. Left out,
      * the targets are planned here, inside the write action.
+     *
+     * Returns the files that refused the key, with why, and empty once it is moved. One refusal leaves every
+     * source entry, call and review as it is: deleted there, the translation would be nowhere.
      */
     internal fun execute(
         project: Project,
@@ -294,7 +300,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         compositeKey: List<Literal>,
         targetNs: String,
         targets: Map<PsiElement, MoveTarget> = planTargets(project, sourceLeaves, targetNs),
-    ) {
+    ): List<Pair<String, WriteResult>> {
         val config = Settings.getInstance(project).config()
 
         // 0. Read before the PSI changes: where the reviews of the source entries live, and which
@@ -304,9 +310,14 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val rewrites = codeUsages.distinct().mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }
 
         // 1. Copy into the target namespace, one file per source locale (created if missing).
-        sourceLeaves.forEach { leaf ->
-            targets[leaf]?.let { insertIntoTarget(project, leaf, it, ownKeyOf(leaf, compositeKey, config), targetNs, config) }
+        val refused = sourceLeaves.mapNotNull { leaf ->
+            val target = targets[leaf]
+            val result = target?.let { insertIntoTarget(project, leaf, it, ownKeyOf(leaf, compositeKey, config), targetNs, config) }
+                ?: WriteResult.UNSUPPORTED
+            if (result.written) null
+            else (target?.let(MoveTargets::fileName) ?: TranslationPsi.fileNames(listOf(leaf)).joinToString()) to result
         }
+        if (refused.isNotEmpty()) return refused
 
         // 2. Remove the source entries, separating comma included: a bare delete()
         //    leaves `{,"sibling":…}` behind and corrupts the file whenever the moved
@@ -322,6 +333,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
 
         // 4. The reviews follow the key to its new namespace, in each locale.
         ReviewMigration.move(project, reviews)
+        return emptyList()
     }
 
     // --- Read-phase collection ---
@@ -535,17 +547,17 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         compositeKey: List<Literal>,
         targetNs: String,
         config: Config,
-    ) {
-        val value = readPsiValue(leaf) ?: return
-        val target = MoveTargets.sourceOf(project, moveTarget) ?: return
+    ): WriteResult {
+        val value = readPsiValue(leaf) ?: return WriteResult.UNSUPPORTED
+        val target = MoveTargets.sourceOf(project, moveTarget) ?: return WriteResult.UNSUPPORTED
 
-        val ref = resolveCompositeKey(compositeKey, target) ?: return
-        val rootOrLeaf = ref.element?.value() ?: return
+        val ref = resolveCompositeKey(compositeKey, target) ?: return WriteResult.UNSUPPORTED
+        val rootOrLeaf = ref.element?.value() ?: return WriteResult.UNSUPPORTED
         val generator = target.localization.contentGenerator()
-        if (ref.unresolved.isEmpty()) {
-            TranslationPsi.replaceValue(rootOrLeaf, value, project)
-        } else if (generator.isSuitable(rootOrLeaf)) {
-            generator.generate(rootOrLeaf, fullKeyOf(targetNs, compositeKey, config), ref.unresolved, value)
+        return when {
+            ref.unresolved.isEmpty() -> TranslationPsi.replaceValue(rootOrLeaf, value, project)
+            generator.isSuitable(rootOrLeaf) -> generator.generate(rootOrLeaf, fullKeyOf(targetNs, compositeKey, config), ref.unresolved, value)
+            else -> WriteResult.CONFLICT
         }
     }
 
