@@ -361,4 +361,15 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         Assertions.assertEquals(KeyMaintenanceTools.SHARED, result.rejected["common:defaults.save"])
         Assertions.assertEquals(yaml, text(file))
     }
+
+    @Test
+    fun `a rename of an inherited key is refused with the file inheriting it`() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.yml", "defaults: &defaults\n  save: Save\nmenu:\n  <<: *defaults\n")
+
+        val refused = Assertions.assertThrows(TranslationAgentTools.Refused::class.java) {
+            readOffEdt { tools().planRename(null, "common:menu.save", "common:menu.store") }
+        }
+
+        Assertions.assertTrue("inherited in en/common.yml" in refused.message.orEmpty(), refused.message)
+    }
 }

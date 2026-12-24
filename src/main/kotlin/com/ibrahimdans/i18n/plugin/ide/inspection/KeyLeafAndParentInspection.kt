@@ -75,8 +75,11 @@ class KeyLeafAndParentInspection : LocalInspectionTool() {
             // The nested spelling is the one read: the shallower ones are the ones to remove.
             val kept = spellings.maxBy { it.size }
             for (path in spellings) {
-                val fixes = if (path == kept) emptyArray() else arrayOf(RemoveKeyQuickFix("inspection.keyLeafAndParent.twice.fix"))
-                byPath.getValue(path).forEach { holder.registerProblem(it.keyElement, message, *fixes) }
+                for (entry in byPath.getValue(path)) {
+                    val fixes = if (path == kept || !isRemovable(entry.property)) emptyArray<RemoveKeyQuickFix>()
+                        else arrayOf(RemoveKeyQuickFix("inspection.keyLeafAndParent.twice.fix"))
+                    holder.registerProblem(entry.keyElement, message, *fixes)
+                }
             }
         }
     }

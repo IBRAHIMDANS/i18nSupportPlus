@@ -288,11 +288,11 @@ class KeyMaintenanceTools(private val project: Project) {
         if (form != key && key in translations && translations.keys.count { PluralKey.stripSuffix(it, config.pluralSeparator) == form } > 1) {
             throw Refused("'$key' is a plural form: rename its group, '$form', and every form follows")
         }
-        val (property, plural) = propertyOf(module, key, translations) ?: throw Refused("No translation holds '$key' in this module")
+        val (property, plural) = propertyOf(module, key, translations) ?: throw Refused(nothingToRename(module, key, translations))
         val level = KeyLevelRename.inTranslationFile(property, plural) ?: throw Refused("'$key' is not in a translation file of this module")
         val plan = level.plan(newName)
         if (plan.conflict) throw Refused("'$newKey' already exists: a key is never merged into another")
-        if (plan.files == 0) throw Refused("No translation holds '$key' in this module")
+        if (plan.files == 0) throw Refused(nothingToRename(module, key, translations))
         KeyLevelRename.unwritableChar(newName, plan.edits.map { it.document.getText(it.range) })?.let { char ->
             throw Refused(
                 "'$newName' cannot be written as a key name here: the character $char would break a translation file " +
@@ -309,6 +309,14 @@ class KeyMaintenanceTools(private val project: Project) {
         val edits = plan.plan.edits.map { KeyEdits.Edit(it.document, it.range, it.text) }
         KeyEdits.apply(project, edits, PluginBundle.message("action.rename.title"), plan.plan.reviews)
         return plan.result
+    }
+
+    /** Why no file writes [key], or a form of its plural group: it is only inherited, or it is nowhere. */
+    private fun nothingToRename(module: ModuleConfig?, key: String, translations: Map<String, Map<String, String>>): String {
+        val forms = translations.keys.filter { PluralKey.stripSuffix(it, config.pluralSeparator) == key }
+        val files = TranslationKeyDeletion.inheritingFilesOf(ModuleSources.sourcesOf(project, module), forms + key, config)
+        if (files.isEmpty()) return "No translation holds '$key' in this module"
+        return "'$key' is inherited in ${files.joinToString()} through a YAML merge or alias: rename the key it comes from, or write its own value"
     }
 
     /** The property of [key] in [module], and whether it stands for a plural group rather than itself. */

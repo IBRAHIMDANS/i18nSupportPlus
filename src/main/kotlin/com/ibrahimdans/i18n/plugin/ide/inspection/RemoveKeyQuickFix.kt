@@ -9,6 +9,12 @@ import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 
 /**
+ * Whether the key-value [property] can go: not when a YAML alias or merge that stays refers to an anchor it holds.
+ * A fix asks again when applied: in a batch, the fixes before it may have made the key the last of an anchored mapping.
+ */
+internal fun isRemovable(property: PsiElement): Boolean = TranslationPsi.anchoring(listOf(property)).isEmpty()
+
+/**
  * Removes the reported key, with its value and separator, from its file: one write command, so one
  * undo restores it. Serves the inspections reporting a key defined twice, where one definition goes.
  */
@@ -19,7 +25,7 @@ internal class RemoveKeyQuickFix(private val nameKey: String) : LocalQuickFix {
 
     override fun applyFix(project: Project, descriptor: ProblemDescriptor) {
         val target = targetOf(descriptor.psiElement ?: return)
-        if (target.isValid) deletePropertyAndSeparator(target)
+        if (target.isValid && isRemovable(target)) deletePropertyAndSeparator(target)
     }
 
     /** The key-value holding the reported name element. */
