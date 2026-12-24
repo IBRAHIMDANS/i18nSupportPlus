@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.dialog
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -204,14 +205,15 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
      *
      * Unless [overwrite], a key the source already holds keeps its value.
      *
-     * Returns whether [value] was written: it is not on a key holding other keys, a list or anything but a
-     * text ([TranslationPsi.replaceValue]), nor below a key holding a text.
+     * Returns whether [value] was written, or why not: it is not on a key holding other keys, a list or
+     * anything but a text ([TranslationPsi.replaceValue]), nor below a key holding a text.
      */
     fun saveTranslation(
         source: LocalizationSource, fullKey: FullKey, value: String, overwrite: Boolean = true, order: ReferenceKeyOrder? = null,
-    ): Boolean {
+    ): WriteResult {
         val generator = source.localization.contentGenerator()
-        var written = false
+        // Without a tree to look the key up in, nothing is written.
+        var result = WriteResult.UNSUPPORTED
         CommandProcessor.getInstance().executeCommand(
             project,
             {
@@ -220,15 +222,18 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
                     val element = ref.element
                     if (ref.unresolved.isEmpty() && element != null) {
                         // Key exists — update value in place
-                        if (overwrite && !element.isTree()) written = TranslationPsi.replaceValue(element.value(), value, project).written
+                        result = when {
+                            element.isTree() -> WriteResult.CONFLICT
+                            overwrite -> TranslationPsi.replaceValue(element.value(), value, project)
+                            else -> WriteResult.KEPT
+                        }
                     } else if (element != null) {
                         // Key partially resolved — generate missing chain
-                        if (generator.isSuitable(element.value())) {
-                            val path = element.pathToCreate(ref.unresolved)
-                            val result =
-                                if (order == null) generator.generate(element.value(), fullKey, path, value)
-                                else generator.generate(element.value(), fullKey, path, value) { existing -> positionOf(fullKey, path, order, existing) }
-                            written = result.written
+                        val path = element.pathToCreate(ref.unresolved)
+                        result = when {
+                            !generator.isSuitable(element.value()) -> WriteResult.CONFLICT
+                            order == null -> generator.generate(element.value(), fullKey, path, value)
+                            else -> generator.generate(element.value(), fullKey, path, value) { existing -> positionOf(fullKey, path, order, existing) }
                         }
                     }
                 }
@@ -239,7 +244,7 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
             null,
             UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION
         )
-        return written
+        return result
     }
 
     /** Where [order] puts the first name of [path], the end of [fullKey] a file lacks, among the [existing] ones. */

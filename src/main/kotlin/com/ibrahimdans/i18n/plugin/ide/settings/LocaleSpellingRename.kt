@@ -139,12 +139,15 @@ internal object LocaleSpellingRename {
                             step.file.move(this, step.folder)
                         }
                         is Merge -> if (step.from.isValid) {
-                            step.values.forEach { (path, value) ->
+                            val results = step.values.map { (path, value) ->
                                 val key = FullKey(path.joinToString("."), null, path.map { Literal(it) })
                                 viewModel.saveTranslation(step.into, key, value, overwrite = false)
                             }
-                            step.from.parent?.let(emptied::add)
-                            step.from.delete(this)
+                            // A value the other file did not take is only left here.
+                            if (results.none { it.refused }) {
+                                step.from.parent?.let(emptied::add)
+                                step.from.delete(this)
+                            }
                         }
                         is Rename -> Unit
                     }

@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.context.KeyNotes
@@ -612,6 +613,7 @@ internal object MachineFill {
         val order = referenceKeys.withIndex().associate { (index, key) -> key to index }
         val placed = synchronizer.orderOf(referenceKeys, config)
         val viewModel = DialogViewModel(project)
+        val refused = mutableListOf<Pair<String, WriteResult>>()
         WriteCommandAction.writeCommandAction(project)
             .withName(command)
             .withGlobalUndo()
@@ -625,7 +627,9 @@ internal object MachineFill {
                         val filled = !now.isNullOrBlank() && target !in drafts[key].orEmpty()
                         if (if (seen == null) filled else now != seen) return@filter false
                         val file = translationFileFor(key, target, sources, config) ?: return@filter false
-                        viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
+                        val result = viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
+                        if (result.refused) refused += "$key ($target)" to result
+                        result.written
                     }
                 }
                 if (marks != null) {
@@ -633,6 +637,9 @@ internal object MachineFill {
                     markWritten(project, marks.root, written, marks.origins, marks.sources) { ReviewKey.fromSpelling(it, defaultNamespace) }
                 }
             }
+        if (refused.isNotEmpty()) PluginNotifications.notify(
+            project, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString("<br/>")), NotificationType.WARNING,
+        )
     }
 
     /**

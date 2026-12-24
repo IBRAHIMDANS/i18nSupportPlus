@@ -2,6 +2,8 @@ package com.ibrahimdans.i18n.plugin.utils
 
 import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
+import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
@@ -89,6 +91,31 @@ class ValueWriteResultTest : PlatformBaseTest() {
             WriteResult.UNSUPPORTED, "src/i18n/translations.ts",
             "export const translations = {\n  en: {\n    title: 'Title',\n  },\n  fr: {\n    title: 'Titre',\n  },\n};\n", "title"
         )
+    }
+
+    @Test
+    fun `a saved translation tells what became of it`() {
+        val content = """{"menu": {"home": "Home"}, "title": "Title"}"""
+        addFileToProject("locales/en/common.json", content)
+        val source = TranslationDataLoader.findSources(project).single()
+        fun save(key: String, overwrite: Boolean = true) =
+            DialogViewModel(project).saveTranslation(source, KeysSynchronizer().buildFullKey(key), "New", overwrite)
+
+        Assertions.assertEquals(WriteResult.CONFLICT, save("common:menu"), "the group would be erased")
+        Assertions.assertEquals(WriteResult.CONFLICT, save("common:title.short"), "a text holds no key")
+        Assertions.assertEquals(WriteResult.KEPT, save("common:title", overwrite = false))
+        Assertions.assertEquals(content, textOf("locales/en/common.json"))
+        Assertions.assertEquals(WriteResult.WRITTEN, save("common:other"))
+    }
+
+    @Test
+    fun `a message names the places refused for the same reason together`() {
+        val lines = WriteResult.describe(
+            listOf("en.json" to WriteResult.CONFLICT, "en.po" to WriteResult.PLURAL, "fr.json" to WriteResult.CONFLICT)
+        )
+
+        Assertions.assertEquals(2, lines.size, "$lines")
+        Assertions.assertTrue("en.json, fr.json" in lines.first() && WriteResult.CONFLICT.reason() in lines.first(), lines.first())
     }
 
     @Test

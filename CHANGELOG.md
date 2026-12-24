@@ -35,6 +35,7 @@
 
 ### Fixes
 
+- [Translations] **A translation that could not be written tells why**, with the file or the key it concerns, when you save it from the dialog or fill several at once.
 - [Translations] **A value the plugin cannot write is no longer reported as saved**: a gettext entry with plural forms, a value of a TypeScript catalogue, or an expression in a PHP array.
 - [MCP] An AI agent filling a locale is offered its fuzzy PO drafts, with the text of each, as *Fill Missing Translations* does.
 - A `null` value in a JSON or YAML file now reads as not translated: empty in the table, hover, folding, hints and exports, never the word "null".

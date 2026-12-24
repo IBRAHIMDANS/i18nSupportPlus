@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.dialog
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.actions.DeleteI18nKeyAction
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -376,20 +377,20 @@ class TranslationDialog(
         // dialog as a whole. No confirmation: a review file is a by-product of the values.
         CommandProcessor.getInstance().executeCommand(project, {
             val written = LinkedHashMap<LocalizationSource, String>()
-            val refused = mutableListOf<String>()
+            val refused = mutableListOf<Pair<String, WriteResult>>()
             textAreas.forEach { (source, textArea) ->
                 val currentValue = sources[source]
                 val newValue = textArea.text
                 // Save only if there is a non-blank value different from the original
                 if (newValue.isNotBlank() && newValue != currentValue) {
-                    if (viewModel.saveTranslation(source, effectiveKey, newValue)) written[source] = newValue
-                    else refused += source.displayPath
+                    val result = viewModel.saveTranslation(source, effectiveKey, newValue)
+                    if (result.written) written[source] = newValue else refused += source.displayPath to result
                 }
             }
             reviews.markMachineValues(effectiveKey, written, machine.proposals)
             notes.save(effectiveKey, textAreas.keys)
             if (refused.isNotEmpty()) PluginNotifications.notify(
-                project, PluginBundle.message("dialog.translation.refused", refused.joinToString()), NotificationType.WARNING,
+                project, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString("<br/>")), NotificationType.WARNING,
             )
         }, PluginBundle.message("dialog.translation.command.update"), null, UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
         super.doOKAction()

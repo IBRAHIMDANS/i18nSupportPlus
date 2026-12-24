@@ -36,4 +36,17 @@ enum class WriteResult(private val reasonKey: String?) {
 
     /** Why nothing was written, to follow the name of a file; empty when the write is not [refused]. */
     fun reason(): String = reasonKey?.let { PluginBundle.message(it) }.orEmpty()
+
+    companion object {
+        /** How many places a message names for one reason before trailing off. */
+        private const val PLACES_NAMED = 5
+
+        /** Why nothing was written at each of [refused], a file or a key: one line per reason, naming its places. */
+        fun describe(refused: List<Pair<String, WriteResult>>): List<String> =
+            refused.groupBy({ it.second }, { it.first }).map { (result, places) ->
+                val named = places.distinct()
+                val more = if (named.size > PLACES_NAMED) ", …" else ""
+                PluginBundle.message("write.refused.places", named.take(PLACES_NAMED).joinToString() + more, result.reason())
+            }
+    }
 }
