@@ -206,6 +206,14 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a PHP concatenation with an unknown start reaches the keys sharing its end`() {
+        assertEquals(
+            listOf("icon", "items"),
+            laravel("""{"home": {"title": "a", "icon": "b"}, "items": "c"}""", "echo __(\$prefix . '.title') . __(\$name . 's');"),
+        )
+    }
+
+    @Test
     fun `a PHP key in double quotes is used, computed or not`() {
         assertEquals(
             listOf("away"),

@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.extensions.localization.php.LaravelTranslationFiles
 import com.ibrahimdans.i18n.plugin.ide.completion.CompositeKeyCompletionContributor
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.IdeWorkspace
+import com.ibrahimdans.i18n.plugin.utils.KeyElementType
 import com.ibrahimdans.i18n.plugin.utils.unQuote
 import com.intellij.codeInsight.AutoPopupController
 import com.intellij.codeInsight.completion.CompletionInitializationContext
@@ -41,7 +42,9 @@ class PhpCompletionContributor : CompositeKeyCompletionContributor(PhpLang()) {
         if (keySeparator.isEmpty() || keySeparator in typed) return
         val lang = PhpLang()
         val names = Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }
-        if (!lang.canExtractKey(position, names) && lang.computedKeyOf(position) == null) return
+        // The start of `__('messages.' . $code)`, not the end of `__($prefix . '.title')`.
+        val startsKey = lang.computedKeyOf(position)?.keyElements?.firstOrNull()?.type == KeyElementType.LITERAL
+        if (!lang.canExtractKey(position, names) && !startsKey) return
         val scopes = Extensions.TECHNOLOGY.extensionList.filterIsInstance<LaravelTranslationFiles>()
             .flatMap { it.keyScopes(IdeWorkspace(project)) }
             .distinct()

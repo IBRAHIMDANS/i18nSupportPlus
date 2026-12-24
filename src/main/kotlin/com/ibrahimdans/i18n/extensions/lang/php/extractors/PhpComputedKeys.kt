@@ -21,13 +21,19 @@ internal object PhpComputedKeys {
         return literal.firstPsiChild != null || concatenationOf(literal) != null
     }
 
-    /** The computed key [token] starts: its strings as written, its other parts as interpolations; null when it starts none. */
+    /** The computed key [token] starts, or ends when nothing written starts it ([endsUnknownKey]): its strings as written, its other parts as interpolations; null for any other piece. */
     fun startedBy(token: PsiElement): List<KeyElement>? {
         val literal = token.parent as? StringLiteralExpression ?: return null
         val operands = operandsOf(concatenationOf(literal) ?: literal.takeIf { it.firstPsiChild != null } ?: return null, literal)
-        if (operands.first() !== literal || childrenOf(literal).firstOrNull(::isText) !== token) return null
+        if (operands.first() !== literal && !endsUnknownKey(operands, literal)) return null
+        if (childrenOf(literal).firstOrNull(::isText) !== token) return null
         return operands.flatMap(::partsOf)
     }
+
+    /** `$prefix . '.title'`: the last of [operands], after a start only known at runtime. The rule of JavaScript's `ComputedKeys`, a separator first included. */
+    private fun endsUnknownKey(operands: List<PsiElement>, literal: StringLiteralExpression): Boolean =
+        operands.last() === literal && operands.first().let { it !is StringLiteralExpression && it !is TernaryExpression } &&
+            literal.firstPsiChild == null && literal.text.unQuote().firstOrNull()?.isLetterOrDigit() == false
 
     /** The outermost concatenation [literal] is a part of, or null. */
     private fun concatenationOf(literal: StringLiteralExpression): PsiElement? {
