@@ -7,10 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader.extractNamespace
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
-import com.ibrahimdans.i18n.plugin.tree.Tree
-import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
@@ -22,7 +19,6 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.psi.PsiElement
 import com.intellij.ui.JBColor
 import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBLabel
@@ -440,47 +436,21 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         if (TranslationDialog(project, fullKey, Mode.EDIT, tabModule = moduleConfig).showAndGet()) refresh()
     }
 
-    /**
-     * Navigates to [fullKey] in the file of [referenceLocale].
-     * Parses "namespace:path.to.key" or "path.to.key", traverses the PSI tree
-     * to find the exact element offset, then opens the file at that position.
-     * Falls back to opening the file at offset 0 if traversal fails.
-     */
+    /** Opens the file of [referenceLocale] at [fullKey], see [locateInReferenceFile]. */
     private fun navigateToKeyInReferenceFile(fullKey: String, referenceLocale: String) {
         ApplicationManager.getApplication().executeOnPooledThread {
-            val service = project.getService(LocalizationSourceService::class.java)
-            val allSources = service.findAllSources(project)
-
-            val (ns, segments) = parseTranslationKey(fullKey, Settings.getInstance(project).config())
-            val refSources = allSources.filter { TranslationDataLoader.isOfLocale(it, referenceLocale) }
-            val target = if (ns != null) {
-                refSources.firstOrNull { extractNamespace(it) == ns } ?: refSources.firstOrNull()
-            } else {
-                refSources.firstOrNull()
-            } ?: return@executeOnPooledThread
-
-            val result = ReadAction.compute<Pair<VirtualFile, Int>?, RuntimeException> {
-                val tree = target.tree ?: return@compute null
-                var node: Tree<PsiElement> = tree
-                for (segment in segments) {
-                    node = node.findChild(segment) ?: return@compute fallbackFile(tree)
-                }
-                val psi: PsiElement = node.value()
-                val vf = psi.containingFile?.virtualFile ?: return@compute null
-                vf to psi.textOffset
-            } ?: return@executeOnPooledThread
-
+            val (file, offset) = locateInReferenceFile(fullKey, referenceLocale) ?: return@executeOnPooledThread
             ApplicationManager.getApplication().invokeLater {
-                OpenFileDescriptor(project, result.first, result.second).navigate(true)
+                OpenFileDescriptor(project, file, offset).navigate(true)
             }
         }
     }
 
-    private fun fallbackFile(tree: Tree<PsiElement>): Pair<VirtualFile, Int>? {
-        val psi = tree.value()
-        val vf = psi.containingFile?.virtualFile ?: return null
-        return vf to 0
-    }
+    /** As the table's *Open translation file*: the key's namespace, in this tab's module only. */
+    internal fun locateInReferenceFile(fullKey: String, referenceLocale: String): Pair<VirtualFile, Int>? =
+        ReadAction.compute<Pair<VirtualFile, Int>?, RuntimeException> {
+            TableViewModel().locate(project, fullKey, referenceLocale, moduleConfig)
+        }
 
     /**
      * Renders a locale cell as `[=====    ] 84%`: the bar in a fixed width at the left, its tint
