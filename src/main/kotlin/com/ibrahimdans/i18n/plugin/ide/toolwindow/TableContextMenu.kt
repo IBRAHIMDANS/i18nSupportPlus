@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 import com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
+import com.ibrahimdans.i18n.plugin.ide.actions.ProofreadTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.dialog.Mode
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
@@ -73,8 +74,8 @@ internal interface TableMenuHost {
 /**
  * The two menus of the Table View and the row actions behind them: right-clicking a row offers
  * editing the key, opening its file — Enter and F4 too, see [TableKeyboard] —, copying, renaming, moving
- * and deleting it, the review decisions on the selected cells and machine translation of the
- * selected cells or of the column's locale; right-clicking the header picks which locale columns show.
+ * and deleting it, the review decisions on the selected cells, machine translation of the
+ * selected cells or of the column's locale and the proofreading of the selection; right-clicking the header picks which locale columns show.
  */
 internal class TableContextMenu(
     private val project: Project,
@@ -146,11 +147,11 @@ internal class TableContextMenu(
             menu.addSeparator()
             reviewItems.forEach(menu::add)
         }
-        val machineItems = listOfNotNull(translateSelectionMenuItem(), fillMenuItem(column), retranslateMenuItem(column))
-        if (machineItems.isNotEmpty()) {
-            menu.addSeparator()
-            machineItems.forEach(menu::add)
-        }
+        val machineItems = listOfNotNull(
+            translateSelectionMenuItem(), fillMenuItem(column), retranslateMenuItem(column), proofreadMenuItem()
+        )
+        menu.addSeparator()
+        machineItems.forEach(menu::add)
         menu.show(table, x, y)
     }
 
@@ -247,6 +248,38 @@ internal class TableContextMenu(
             isEnabled = count > 0
             if (count == 0) toolTipText = PluginBundle.message("toolwindow.table.translate.selected.none")
             addActionListener { MachineFill.translateKeys(project, moduleConfig, source, wanted, provider, onWritten = host::refresh) }
+        }
+    }
+
+    /**
+     * What *Proofread Selection…* reads again, `locale -> keys`: the selected keys, in the locales of the selected
+     * cells — the locales shown when the selection has none —, the [reference] left out.
+     */
+    internal fun selectedToProofread(reference: String): Map<String, List<String>> {
+        val table = host.table
+        val keys = table.selectedRows.toList().mapNotNull { table.getValueAt(it, host.keyColumn) as? String }
+        if (keys.isEmpty()) return emptyMap()
+        val locales = table.selectedColumns.toList().mapNotNull(host::localeAt).ifEmpty { host.shownLocales }
+        return locales.filter { it != reference }.associateWith { keys }
+    }
+
+    /**
+     * *Proofread Selection…*, the *Proofread Translations* action on the selected keys. Disabled, saying why, without
+     * an LLM engine or without a locale to read against the reference.
+     */
+    internal fun proofreadMenuItem(): JMenuItem {
+        val reference = ReferenceLocale.of(moduleConfig, Settings.getInstance(project).config(), host.locales)
+        val wanted = reference?.let(::selectedToProofread).orEmpty()
+        val reason = when {
+            ProofreadTranslationsAction.proofreader(project) == null -> "action.proofread.disabled"
+            wanted.isEmpty() -> "toolwindow.table.proofread.selected.none"
+            else -> null
+        }
+        return JMenuItem(PluginBundle.message("toolwindow.table.proofread.selected")).apply {
+            name = "toolwindow.table.proofread.selected"
+            isEnabled = reason == null
+            toolTipText = reason?.let { PluginBundle.message(it) }
+            addActionListener { ProofreadTranslationsAction.proofread(project, moduleConfig, wanted) }
         }
     }
 

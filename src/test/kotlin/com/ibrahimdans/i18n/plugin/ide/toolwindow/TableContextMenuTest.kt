@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.actions.ProofreadTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.waitForAsyncWork
 import com.ibrahimdans.i18n.plugin.review.ui.ReviewCell
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -179,5 +180,33 @@ class TableContextMenuTest : PlatformBaseTest() {
 
         Assertions.assertTrue(menu.showUsagesMenuItem(listOf("a")).isEnabled)
         Assertions.assertFalse(menu.showUsagesMenuItem(listOf("a", "b")).isEnabled)
+    }
+
+    @Test
+    fun `the selected keys are proofread in the selected locales, else in those shown`() {
+        val host = host()
+        host.table.setRowSelectionInterval(0, 1)
+        host.table.setColumnSelectionInterval(0, 0)
+        Assertions.assertEquals(mapOf("fr" to listOf("a", "b")), menu(host).selectedToProofread("en"))
+
+        host.table.setColumnSelectionInterval(1, 1)
+        Assertions.assertTrue(menu(host).selectedToProofread("en").isEmpty(), "the reference is not proofread")
+        Assertions.assertEquals(mapOf("en" to listOf("a", "b")), menu(host).selectedToProofread("fr"))
+    }
+
+    @Test
+    fun `proofreading says what it lacks without an LLM engine`() {
+        val host = host()
+        host.table.changeSelection(1, 2, false, false)
+        val previous = ProofreadTranslationsAction.proofreader
+        ProofreadTranslationsAction.proofreader = { null }
+        try {
+            val item = menu(host).proofreadMenuItem()
+
+            Assertions.assertFalse(item.isEnabled)
+            Assertions.assertEquals(PluginBundle.message("action.proofread.disabled"), item.toolTipText)
+        } finally {
+            ProofreadTranslationsAction.proofreader = previous
+        }
     }
 }
