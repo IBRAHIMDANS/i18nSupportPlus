@@ -74,7 +74,11 @@ internal object KeyMerge {
             return refused("action.merge.blocked", removed, if (more > 0) "$shown\n  " + PluginBundle.message("action.delete.key.used.more", more) else shown)
         }
         return ReadAction.compute<Plan, RuntimeException> {
-            val values = TranslationKeyDeletion.valuesOf(ModuleSources.sourcesOf(project, module), removed, config)
+            val sources = ModuleSources.sourcesOf(project, module)
+            if (TranslationKeyDeletion.sharedAmong(listOf(removed), sources, config).isNotEmpty()) {
+                return@compute refused("action.merge.shared", removed)
+            }
+            val values = TranslationKeyDeletion.valuesOf(sources, removed, config)
             val undeletable = OrphanKeyDeleter.undeletableFilesOf(values)
             if (undeletable.isNotEmpty()) Plan(refusal = OrphanKeyDeleter.unsupportedMessage(undeletable))
             else Plan(calls.edits, values.mapNotNull { TranslationPsi.propertyOf(it) })

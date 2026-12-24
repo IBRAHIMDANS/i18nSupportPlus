@@ -162,6 +162,15 @@ object TranslationPsi {
         else -> null
     }
 
+    /** Whether some keys of [file] are read under other keys too: a YAML anchor an alias or a merge refers to. */
+    fun sharesValues(file: PsiFile): Boolean = isYaml(file) && YamlTranslationPsi.sharesValues(file)
+
+    /**
+     * Whether the key-value [property] is, or is under, such an anchor ([sharesValues]): the code may use it
+     * through the keys sharing it, so that no usage of its own does not make it unused.
+     */
+    fun isShared(property: PsiElement): Boolean = isYaml(property) && YamlTranslationPsi.isShared(property)
+
     /** The value element of [property]: what [childOf] descends into. */
     fun valueOf(property: PsiElement): PsiElement? = when {
         property is JsonProperty -> property.value

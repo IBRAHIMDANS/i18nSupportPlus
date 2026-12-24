@@ -167,13 +167,14 @@ internal object TranslationKeyUsages : KeyComposer<PsiElement> {
 
     /**
      * True when the project's [KeepList] declares this key used: a key no code names — received
-     * from an API, stored elsewhere — that must never be reported nor offered for deletion.
+     * from an API, stored elsewhere — that must never be reported nor offered for deletion. So is a
+     * key other keys of its file share ([TranslationPsi.isShared]): the code may use it through them.
      */
     fun kept(element: PsiElement): Boolean =
         ReadAction.compute<Boolean, RuntimeException> {
             val config = Settings.getInstance(element.project).config()
             val keepList = KeepList.of(config)
-            !keepList.isEmpty() && keepList.matches(keyOf(element, config))
+            TranslationPsi.isShared(element) || !keepList.isEmpty() && keepList.matches(keyOf(element, config))
         }
 
     /** Where the code using [element]'s key is searched: its module's, in a monorepo. */

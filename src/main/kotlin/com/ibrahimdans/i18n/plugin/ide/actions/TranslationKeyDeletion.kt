@@ -63,6 +63,20 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun inheritingFilesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<String> =
         TranslationPsi.fileNames(nodesOf(fullKey, sources).filter { it.isInherited() }.map { it.value() })
 
+    /**
+     * Those of [keys] a file of [sources] writes once for several keys: under a YAML anchor another key refers to,
+     * or read through one. Deleting such a key would take a text from the others, which the code may use.
+     */
+    internal fun sharedAmong(keys: Collection<String>, sources: List<LocalizationSource>, config: Config): Set<String> {
+        val sharing = sources.filter { source -> source.tree?.value()?.containingFile?.let(TranslationPsi::sharesValues) == true }
+        if (sharing.isEmpty()) return emptySet()
+        return keys.filterTo(mutableSetOf()) { key ->
+            nodesOf(KeysSynchronizer().buildFullKey(key, config), TranslationFileRouting.filesOf(key, sharing, config)).any { node ->
+                node.isInherited() || TranslationPsi.propertyOf(node.value())?.let(TranslationPsi::isShared) == true
+            }
+        }
+    }
+
     private fun nodesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<Tree<PsiElement>> =
         sources.mapNotNull { source ->
             resolveCompositeKey(fullKey.compositeKey, source)?.takeIf { it.unresolved.isEmpty() }?.element

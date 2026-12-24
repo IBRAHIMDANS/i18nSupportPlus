@@ -1,6 +1,9 @@
 package com.ibrahimdans.i18n.extensions.localization.yaml
 
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import org.jetbrains.yaml.psi.YAMLAlias
 import org.jetbrains.yaml.psi.YAMLKeyValue
@@ -23,6 +26,13 @@ internal object YamlInheritance {
     fun resolve(value: PsiElement?): YAMLValue? {
         if (value !is YAMLAlias) return value as? YAMLValue
         return value.reference?.resolve()?.markedValue?.takeUnless { PsiTreeUtil.isAncestor(it, value, false) }
+    }
+
+    /** The anchored values of [file] an alias or a merge refers to; a file without an anchor is not walked. */
+    fun sharedValues(file: PsiFile): Set<YAMLValue> = CachedValuesManager.getCachedValue(file) {
+        val shared: Set<YAMLValue> = if ('&' !in file.viewProvider.contents) emptySet()
+            else PsiTreeUtil.findChildrenOfType(file, YAMLAlias::class.java).mapNotNullTo(HashSet()) { it.reference?.resolve()?.markedValue }
+        CachedValueProvider.Result.create(shared, file)
     }
 
     /** The keys of [mapping] in order, merged ones in place of their `<<`: its own win, then the first merge naming a key. */

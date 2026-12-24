@@ -3,10 +3,15 @@ package com.ibrahimdans.i18n.plugin.ide.usages
 import com.ibrahimdans.i18n.extensions.localization.arb.ArbCatalogues
 import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesBundleKeys
 import com.ibrahimdans.i18n.plugin.ide.IdeKeyUsageIndex
+import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.inspection.KeepList
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationRow
+import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.sourcesOf
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.project.Project
 
 /**
@@ -46,9 +51,22 @@ object KeyUsageCounts {
         // behalf of the whole batch is what keeps this to one search per distinct prefix.
         val orphanKeys = withKept.filter { it.usageCount == 0 }.map { it.key }
         val reached = index.dynamicallyReached(orphanKeys)
-        if (reached.isEmpty()) return withKept
+        // Nor can a YAML text several keys share be told unused from the calls naming one of them.
+        val shared = sharedAmong(project, orphanKeys - reached, moduleConfig, config)
+        if (reached.isEmpty() && shared.isEmpty()) return withKept
         return withKept.map { row ->
-            if (row.key in reached) row.copy(usageCount = DYNAMIC_USAGE) else row
+            when (row.key) {
+                in reached -> row.copy(usageCount = DYNAMIC_USAGE)
+                in shared -> row.copy(usageCount = NOT_SCANNED)
+                else -> row
+            }
+        }
+    }
+
+    private fun sharedAmong(project: Project, keys: List<String>, module: ModuleConfig?, config: Config): Set<String> {
+        if (keys.isEmpty()) return emptySet()
+        return ReadAction.compute<Set<String>, RuntimeException> {
+            TranslationKeyDeletion.sharedAmong(keys, ModuleSources.sourcesOf(project, module), config)
         }
     }
 

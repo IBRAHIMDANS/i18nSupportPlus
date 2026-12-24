@@ -100,6 +100,17 @@ internal object YamlTranslationPsi {
         return value is YAMLMapping || value is YAMLSequence
     }
 
+    /** See [com.ibrahimdans.i18n.plugin.utils.TranslationPsi.sharesValues]. */
+    fun sharesValues(file: PsiFile): Boolean = YamlInheritance.sharedValues(file).isNotEmpty()
+
+    /** See [com.ibrahimdans.i18n.plugin.utils.TranslationPsi.isShared]. */
+    fun isShared(property: PsiElement): Boolean {
+        val shared: Set<PsiElement> = YamlInheritance.sharedValues(property.containingFile ?: return false)
+        if (shared.isEmpty()) return false
+        return (property as? YAMLKeyValue)?.value?.let { it in shared } == true ||
+            generateSequence(property.parent) { it.parent }.takeWhile { it !is PsiFile }.any { it in shared }
+    }
+
     /** Every string leaf of [file]'s first document into [result], keyed by its path of key names, those merged or aliased included. */
     fun collectLeaves(file: PsiFile, result: MutableMap<List<String>, String>) {
         (rootMapping(file) as? YAMLMapping)?.let { collect(it, emptyList(), result) }
