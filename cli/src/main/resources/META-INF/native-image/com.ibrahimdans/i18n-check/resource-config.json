@@ -9,5 +9,8 @@
   }, {
     "pattern":"\\QMETA-INF/services/javax.xml.stream.XMLInputFactory\\E"
   }]},
-  "bundles":[]
+  "bundles":[{
+    "name":"messages.I18nCoreBundle",
+    "locales":["", "de", "es", "fr", "ja", "ko", "pt", "zh-CN"]
+  }]
 }
