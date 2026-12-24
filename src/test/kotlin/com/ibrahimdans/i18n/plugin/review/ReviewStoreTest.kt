@@ -12,6 +12,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.PlatformTestUtil
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -238,6 +239,8 @@ class ReviewStoreTest : PlatformBaseTest() {
         Assertions.assertEquals(ReviewState.APPROVED, store.reviews(root, "fr")[key]?.state)
 
         Assertions.assertTrue("\"status\": \"Aproved\"" in textOf(file), textOf(file))
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+
         Assertions.assertEquals(1, seen.size, "${seen.map { it.content }}")
         Assertions.assertTrue("fr.json" in seen.single().content, seen.single().content)
     }

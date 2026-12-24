@@ -37,8 +37,8 @@ import java.io.IOException
  *
  * One file for every translation format, committed with the project: a note is about the key, not about
  * one of its translations. Keys are sorted and each property has its line, so that a note is a diff of
- * a few lines. What an entry holds besides is kept, and so is an entry that cannot be read. The file is created by the first note and nothing
- * else: a project without notes never sees it.
+ * a few lines. What an entry holds besides is kept, and so is an entry that cannot be read. The file is
+ * created by the first note and nothing else: a project without notes never sees it.
  *
  * It hangs under the directory reviews do ([ReviewLocation.rootOf]), and is written like them, through
  * its document in the caller's command.
