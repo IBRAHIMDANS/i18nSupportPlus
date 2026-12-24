@@ -89,6 +89,15 @@ internal fun PsiElement.keyReference(): I18nReference? =
         ?.let { KeyReferences.of(this, it) }
         ?: references.filterIsInstance<I18nReference>().firstOrNull()
 
+/**
+ * The key [this], the element of an [I18nReference], writes, or null when it writes none (a constant's). PHP refers to
+ * a key from the whole literal, and reads it from the token between its quotes.
+ */
+internal fun PsiElement.writtenKey(): FullKey? =
+    (sequenceOf(this) + generateSequence(firstChild) { it.nextSibling }.filter { it.text == text.unQuote() })
+        .firstNotNullOfOrNull { written -> Extensions.LANG.extensionList.firstNotNullOfOrNull { it.extractRawKey(written) } }
+        ?.let { RawKeyParser(project).parse(it, this) }
+
 /** Builds the reference of an element naming a key. */
 private object KeyReferences : CompositeKeyResolver<PsiElement> {
 

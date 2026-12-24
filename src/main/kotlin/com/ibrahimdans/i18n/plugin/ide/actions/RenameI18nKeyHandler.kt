@@ -6,11 +6,11 @@ import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTransla
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
+import com.ibrahimdans.i18n.plugin.ide.references.code.writtenKey
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
 import com.ibrahimdans.i18n.plugin.key.FullKey
-import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.review.ReviewMove
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
@@ -206,7 +206,7 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         val literal = ref.element
         val project = literal.project
         val (fullKey, namespaces) = ReadAction.compute<Pair<FullKey, List<String>>?, RuntimeException> {
-            fullKeyOf(literal)?.let { key ->
+            literal.writtenKey()?.let { key ->
                 // None at all when no file is named after a default one (`locales/en.json`): the key is then read from every file.
                 key to readNamespaces(key, literal).ifEmpty {
                     config.defaultNamespaces().takeIf { project.service<LocalizationSourceService>().findSources(it, literal).isNotEmpty() }.orEmpty()
@@ -237,7 +237,7 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
      */
     private fun leafLevel(ref: I18nReference, config: Config): KeyLevelRename? {
         val literal = ref.element
-        val fullKey = fullKeyOf(literal) ?: return null
+        val fullKey = literal.writtenKey() ?: return null
         val path = fullKey.compositeKey.map { it.text }
         if (path.isEmpty()) return null
         // A key read from i18next's `fallbackNS` is renamed there; taken in its own namespace, the new name
@@ -251,10 +251,6 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
     /** Where the key [literal] writes is read from: its own namespaces, none when it has none, or the fallback holding it; needs a read action. */
     private fun readNamespaces(fullKey: FullKey, literal: PsiElement): List<String> =
         literal.project.service<LocalizationSourceService>().readNamespaces(fullKey, literal)
-
-    /** The key [literal] is read as, or null; needs a read action. */
-    private fun fullKeyOf(literal: PsiElement): FullKey? =
-        Extensions.LANG.extensionList.firstNotNullOfOrNull { it.extractRawKey(literal) }?.let { RawKeyParser(literal.project).parse(it, literal) }
 
     /** The level under the caret in a translation file: a property holding other keys, not a value. */
     private fun levelInTranslationFile(editor: Editor, file: PsiFile): KeyLevelRename? {

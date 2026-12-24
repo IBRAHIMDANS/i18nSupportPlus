@@ -2,7 +2,6 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.IdeI18nRegistry
-import com.ibrahimdans.i18n.Lang
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.arb.ArbMetadata
 import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
@@ -12,6 +11,7 @@ import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
+import com.ibrahimdans.i18n.plugin.ide.references.code.writtenKey
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
@@ -20,7 +20,6 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
-import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.review.ReviewMove
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
@@ -244,7 +243,6 @@ internal class KeyLevelRename(
         val fallbacks = FallbackNamespaces.of(IdeWorkspace(project), config, IdeI18nRegistry)
         val languages = Extensions.LANG.extensionList
         val sites = languages.mapNotNull { it.renameSites() }
-        val parser = RawKeyParser(project)
         PsiSearchHelper.getInstance(project).processElementsWithWord(
             { element, _ ->
                 // Paraglide's generated code names every message: rewritten at its next compilation, never edited.
@@ -273,7 +271,7 @@ internal class KeyLevelRename(
                         if (reference.element.text.contains(DYNAMIC)) {
                             if (writesLevel(reference.element.text.unQuote())) dynamic += locationOf(reference.element)
                         } else if (reference.multiResolve(false).any { result -> result.element?.let(::underLevel) == true }) {
-                            literalEdit(reference.element, newName, languages, parser)?.let(edits::add)
+                            literalEdit(reference.element, newName)?.let(edits::add)
                         }
                     }
                 }
@@ -313,9 +311,8 @@ internal class KeyLevelRename(
      * The edit rewriting [literal]'s segment at the level, or null when the level is not written in
      * it — under a key prefix going through the level, the prefix is what changes.
      */
-    private fun literalEdit(literal: PsiElement, newName: String, languages: List<Lang>, parser: RawKeyParser): Edit? {
-        val rawKey = languages.firstNotNullOfOrNull { it.extractRawKey(literal) } ?: return null
-        val fullKey = parser.parse(rawKey, literal) ?: return null
+    private fun literalEdit(literal: PsiElement, newName: String): Edit? {
+        val fullKey = literal.writtenKey() ?: return null
         val prefixSize = fullKey.keyPrefix.size
         val levelIndex = path.size - 1
         // The parsed key starts with its hook's key prefix already.
