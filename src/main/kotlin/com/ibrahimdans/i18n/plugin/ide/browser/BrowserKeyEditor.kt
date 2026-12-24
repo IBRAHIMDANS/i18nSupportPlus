@@ -77,13 +77,10 @@ internal object BrowserKeyEditor {
         val written = CompletableFuture<Answer>()
         post(Runnable {
             if (!claimed.compareAndSet(false, true)) return@Runnable
-            try {
-                written.complete(write())
-            } catch (e: Throwable) {
-                // The waiting side must not wait for ever.
-                written.completeExceptionally(e)
-                throw e
-            }
+            // A failure is told to the waiting side too, which must not wait for ever.
+            val outcome = runCatching(write)
+            outcome.fold(written::complete, written::completeExceptionally)
+            outcome.getOrThrow()
         })
         return try {
             written.get(waitMillis, TimeUnit.MILLISECONDS)
