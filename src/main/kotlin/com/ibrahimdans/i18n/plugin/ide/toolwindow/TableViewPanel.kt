@@ -127,6 +127,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     private var sources: List<LocalizationSource> = emptyList()
     private var currentFilter: String = ""
 
+    /** True while a rebuild waits for the cell edit in progress to end, see [applyFilters]. */
+    private var rebuildPending = false
+
     /**
      * Where the module's reviews folder hangs, resolved at each load; replaced by tests, whose
      * project-relative paths are not where a light fixture keeps its files.
@@ -250,6 +253,14 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         installShowMenuShortcut(table) { menus.showSelectionMenu() }
         TableKeyboard.install(table, { tableModel.isCellEditable(0, it) }, menus::editSelectedRow, menus::openSelectedRowFile)
 
+        // Set to null when the edit ends, committed or cancelled. Rebuilt later: the table is still
+        // removing its editor, and Tab or Enter have yet to move the selection.
+        table.addPropertyChangeListener("tableCellEditor") {
+            if (it.newValue == null && rebuildPending) {
+                ApplicationManager.getApplication().invokeLater({ if (rebuildPending) applyFilters() }, project.disposed)
+            }
+        }
+
         add(filterBar, BorderLayout.NORTH)
         scrollPane.viewport.addComponentListener(object : ComponentAdapter() {
             override fun componentResized(e: ComponentEvent) = stretchLocales()
@@ -257,6 +268,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         add(scrollPane, BorderLayout.CENTER)
         updateEmptyText()
     }
+
+    /** True while a load started by [refresh] is not applied yet; for the tests. */
+    internal val isLoading: Boolean get() = loading > 0
 
     /**
      * True once a scan has counted the keys: until then the Usage column has nothing to show, and
@@ -361,6 +375,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     }
 
     private fun applyFilters() {
+        // A rebuild drops the cell editor and what is typed in it. The rows loaded meanwhile are
+        // kept in [allRows], so the rebuild run when the edit ends shows the newest ones.
+        rebuildPending = table.isEditing
+        if (rebuildPending) return
         val shown = viewModel.visibleLocales(locales, hiddenLocales)
         val filtered = viewModel.visibleRows(allRows, currentFilter, filters.namespace, filters.status, shown, reviews, config::parentLocale)
         val withNamespace = viewModel.showsNamespaceColumn(filters.namespace, viewModel.namespaceFilters(allRows))
