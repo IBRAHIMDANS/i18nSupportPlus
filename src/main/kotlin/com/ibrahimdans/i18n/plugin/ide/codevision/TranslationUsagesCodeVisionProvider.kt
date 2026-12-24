@@ -38,8 +38,8 @@ import java.util.function.Supplier
  * "no usages", or whether the project's keep list declares it used, shown as "kept".
  *
  * Read from the index of the code's usages, asked once for the whole file: the count is exact and
- * shown on every key, whatever the size of the file. Nothing shows while the index is being built. JSON only — YAML is an optional dependency,
- * kept out of the code `plugin.xml` loads.
+ * shown on every key, up to [MAX_KEYS] of them. Nothing shows while the index is being built. JSON only —
+ * YAML is an optional dependency, kept out of the code `plugin.xml` loads.
  */
 class TranslationUsagesCodeVisionProvider : DaemonBoundCodeVisionProvider {
 
@@ -52,6 +52,7 @@ class TranslationUsagesCodeVisionProvider : DaemonBoundCodeVisionProvider {
         if (file !is JsonFile || TranslationFileScope.sourceOf(file) == null) return emptyList()
         if (!TranslationKeyUsages.readyForHighlighting(file.project)) return emptyList()
         val leaves = PsiTreeUtil.findChildrenOfType(file, JsonProperty::class.java).filter { it.value is JsonStringLiteral }
+        if (leaves.size > MAX_KEYS) return emptyList()
         val names = leaves.map { it.nameElement }
         val counts = TranslationKeyUsages.indirectCounts(names)
         val unnamed = names.filter { counts[it] == 0 && !TranslationKeyUsages.kept(it) }
@@ -94,5 +95,12 @@ class TranslationUsagesCodeVisionProvider : DaemonBoundCodeVisionProvider {
 
     internal companion object {
         const val ID = "com.ibrahimdans.i18n.translationUsages"
+
+        /**
+         * Above this many keys, a file shows no count: the platform adds the lenses one by one on the event thread
+         * when the file opens, going through those already there each time. In WebStorm 2026.3, 2,000 keys froze it
+         * for 3 s and 5,000 for 16 s. The table of the tool window still counts them.
+         */
+        const val MAX_KEYS = 1_000
     }
 }

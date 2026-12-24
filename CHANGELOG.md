@@ -117,6 +117,7 @@
 - [Laravel] **Editing code that calls JSON phrases is much faster**: `__('Welcome back')` read every PHP translation file again several times on each keystroke. Large `lang/*.php` files are quicker to edit too.
 - [Performance] **Typing costs less in large projects**: in big translation files and in projects with many components, less is read again after each keystroke.
 - [Properties] **Counting the usages of `.properties` keys no longer holds back typing**: on large bundles the IDE stopped responding to the keyboard until every key was counted. Cleaning up many keys of one file is faster too.
+- [Code vision] **Opening a very large JSON translation file no longer freezes the IDE**: above 1,000 keys, the usage counts are not shown above each key any more. The Usage column of the Table still gives them.
 - [Tool window] **The tool window updates with less work**: your translation files are read once for the Tree, the Table and Stats, not once for each.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.

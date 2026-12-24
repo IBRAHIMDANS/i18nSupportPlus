@@ -165,6 +165,16 @@ class TranslationUsagesCodeVisionProviderTest : PlatformBaseTest() {
         assertEquals("no usages", labels["orphan"])
     }
 
+    @Test
+    fun aFileWithTooManyKeysToShowThemWithoutAFreezeShowsNone() = myFixture.runWithConfig(Config(defaultNs = "translation")) {
+        fun file(keys: Int) = (0 until keys).joinToString(prefix = "{", postfix = "}") { "\"k$it\": \"v\"" }
+        addFileToProject("locales/en/most.json", file(TranslationUsagesCodeVisionProvider.MAX_KEYS))
+        addFileToProject("locales/en/more.json", file(TranslationUsagesCodeVisionProvider.MAX_KEYS + 1))
+        addFileToProject("src/App.js", "export const a = (t) => t('most:k0');")
+        assertEquals(TranslationUsagesCodeVisionProvider.MAX_KEYS, labelsOf("locales/en/most.json").size)
+        assertEquals(emptyMap<String, String>(), labelsOf("locales/en/more.json"))
+    }
+
     /** A catalogue of 500 keys: every key gets its count, the index being asked once for the file. */
     @Test
     fun everyKeyOfALargeFileShowsItsCount() = myFixture.runWithConfig(Config(defaultNs = "translation")) {
