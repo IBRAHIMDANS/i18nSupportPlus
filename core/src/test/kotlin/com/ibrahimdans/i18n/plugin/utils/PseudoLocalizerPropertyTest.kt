@@ -21,7 +21,7 @@ import org.junit.jupiter.api.Test
  *
  * Each case is built twice: as the message, and as the output the KDoc describes — the text
  * accented, everything else verbatim, `[` … ` ···]` around with one dot per 30 % of the letters.
- * The text never holds `{`, `}`, `%`, `<`, `>` or `&`: next to a placeholder they would form a
+ * The text never holds `{`, `}`, `%`, `<`, `>`, `&` or an ASCII `:`: next to a placeholder they would form a
  * token of their own, which the KDoc leaves to the reader. i18next nesting (`$t(key)`, options
  * included) and vue-i18n linked messages (`@:key`, `@.lower:key`, `@:{'key'}`, `@:(key)`) are kept
  * tokens too; a bare linked key is followed by a space, where vue-i18n ends it. The seed is fixed:
@@ -37,7 +37,7 @@ class PseudoLocalizerPropertyTest {
             "ABCDEFGHIJKLMNOPQRSTUVWXYZ".zip("ÅƁÇĐÉƑĜĤÎĴĶĻṀÑÖÞǪŔŠŢÛṼŴẊÝŽ")
         ).toMap()
 
-    private val textChars = listOf("a", "z", "M", "Q", "x", "0", "7", " ", ".", ",", "!", "?", "'", "-", "#", ":", "é", "日", "😀")
+    private val textChars = listOf("a", "z", "M", "Q", "x", "0", "7", " ", ".", ",", "!", "?", "'", "-", "#", "：", "é", "日", "😀")
         .flatMap { s -> s.codePoints().toArray().map(::Codepoint) }
 
     private val words = Arb.string(1..8, Arb.of(textChars))

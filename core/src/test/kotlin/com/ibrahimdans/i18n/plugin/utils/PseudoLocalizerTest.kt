@@ -27,6 +27,17 @@ class PseudoLocalizerTest {
     }
 
     @Test
+    fun `Laravel, Symfony and printf variables are kept, a colon and a percentage are text`() {
+        assertEquals("[Ĥéļļö :name ··]", PseudoLocalizer.localize("Hello :name"))
+        assertEquals("[Ĥéļļö %name%! ··]", PseudoLocalizer.localize("Hello %name%!"))
+        assertEquals("[%.2f €, %(count)d ·]", PseudoLocalizer.localize("%.2f €, %(count)d"))
+        assertEquals("[10:30 ·]", PseudoLocalizer.localize("10:30"))
+        assertEquals("[Ñöţé: 50 % öƒƒ ···]", PseudoLocalizer.localize("Note: 50 % off"))
+        assertEquals("[{host}:þöŕţ ··]", PseudoLocalizer.localize("{host}:port"))
+        assertEquals("[%sáéɱ%{x} ·]", PseudoLocalizer.localize("%saem%{x}"))
+    }
+
+    @Test
     fun `tags and entities are kept`() {
         val pseudo = PseudoLocalizer.localize("See <1>the terms</1><br/>&nbsp;<a href='/x'>link</a>")
         listOf("<1>", "</1>", "<br/>", "&nbsp;", "<a href='/x'>", "</a>").forEach {

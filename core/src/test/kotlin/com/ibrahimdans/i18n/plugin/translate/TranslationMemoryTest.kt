@@ -37,6 +37,17 @@ class TranslationMemoryTest {
     }
 
     @Test
+    fun `a translation that lost a Laravel variable is not offered`() {
+        val known = mapOf(
+            "a:hello" to mapOf("en" to "Hello :name", "fr" to "Bonjour"),
+            "a:bye" to mapOf("en" to "Bye :name", "fr" to "Au revoir :name"),
+        )
+
+        assertNull(memory(known).lookup("Hello :name"))
+        assertEquals("Au revoir :name", memory(known).lookup("Bye :name")?.value)
+    }
+
+    @Test
     fun `a blank value, an unknown text and an excluded key give nothing`() {
         assertNull(memory().lookup("Cancel"), "the French value is blank")
         assertNull(memory().lookup("Delete"))

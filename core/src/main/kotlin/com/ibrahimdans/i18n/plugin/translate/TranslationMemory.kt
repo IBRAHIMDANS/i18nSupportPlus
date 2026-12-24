@@ -28,7 +28,7 @@ class TranslationMemory private constructor(private val entries: Map<String, Lis
         val normalized = normalize(text) ?: return null
         val wanted = placeholdersOf(text)
         val values = entries[normalized].orEmpty()
-            .filter { placeholdersOf(it.target) == wanted }
+            .filter { placeholdersOf(it.target) == wanted && MessagePlaceholders.keepsLaravelVariables(text, it.target) }
             .map { it.translationFor(text) }
         if (values.isEmpty()) return null
         val counts = values.groupingBy { it }.eachCount()

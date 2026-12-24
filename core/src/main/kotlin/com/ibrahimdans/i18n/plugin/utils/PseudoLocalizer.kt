@@ -8,10 +8,10 @@ package com.ibrahimdans.i18n.plugin.utils
  * often are). Brackets show where a message is cut.
  *
  * Only the text a user reads changes. A variable, a tag or a format specifier is kept as is, so
- * the message still interpolates: `{{name}}`, `{{- name}}`, `%{name}`, `{name}`, `%s` / `%1$s`,
- * `<1>…</1>`, `<br/>`, HTML entities. In an ICU block — `{count, plural, one {# item} other
- * {# items}}` — the argument, the keywords and the selectors are kept and only the text of each
- * branch is accented.
+ * the message still interpolates: `{{name}}`, `{{- name}}`, `%{name}`, `{name}`, `%s` / `%1$s` /
+ * `%.2f`, Symfony's `%name%`, Laravel's `:name` ([MessagePlaceholders]), `<1>…</1>`, `<br/>`, HTML
+ * entities. In an ICU block — `{count, plural, one {# item} other {# items}}` — the argument, the
+ * keywords and the selectors are kept and only the text of each branch is accented.
  *
  * A reference to another key is kept too, so the nested text still shows: i18next nesting with its
  * default prefix and suffix — `$t(common:save)`, `$t(key, { "count": {{count}} })` — and vue-i18n
@@ -59,10 +59,10 @@ object PseudoLocalizer {
      * kept verbatim. A linked key ends where vue-i18n's tokenizer ends it — at a space, `{`, `@`, `|`,
      * `(` or `)` — and the `{…}` of `@:{'key'}` is kept as any brace group.
      */
-    private val PROTECTED = Regex(
-        """%\{[^{}]*}|%(?:\d+\$)?[sdif]|</?[A-Za-z0-9_.-]+(?:\s[^<>]*?)?\s*/?>|&#?\w+;""" +
+    private val PROTECTED = (
+        MessagePlaceholders.UNBRACED + """|%\{[^{}]*}|%(?:\d+\$)?[sdif]|</?[A-Za-z0-9_.-]+(?:\s[^<>]*?)?\s*/?>|&#?\w+;""" +
             """|@(?:\.[\w$-]+)?:(?:\([^()]*\)|[^\s{}@|()]+)?"""
-    )
+        ).toPattern()
 
     /** i18next's default nesting prefix; the reference runs to its matching `)`. */
     private const val NESTING_PREFIX = "\$t("
@@ -112,7 +112,7 @@ object PseudoLocalizer {
             // From index + 1: a `$t(` at index was either kept above or is never closed, then text.
             val next = listOf(text.indexOf('{', index), text.indexOf(NESTING_PREFIX, index + 1))
                 .filter { it >= 0 }.minOrNull() ?: text.length
-            out.append(plain(text.substring(index, next), transform))
+            out.append(plain(text, index, next, transform))
             index = next
         }
         return out.toString()
@@ -146,16 +146,18 @@ object PseudoLocalizer {
         return "{${parts[0]},${parts[1]},$branches}"
     }
 
-    /** [text] outside any brace: passed through [transform], protected tokens kept. */
-    private fun plain(text: String, transform: (String) -> String): String {
+    /** [text] from [start] to [end], outside any brace: passed through [transform], protected tokens kept. */
+    private fun plain(text: String, start: Int, end: Int, transform: (String) -> String): String {
         val out = StringBuilder()
-        var index = 0
-        for (match in PROTECTED.findAll(text)) {
-            out.append(transform(text.substring(index, match.range.first)))
-            out.append(match.value)
-            index = match.range.last + 1
+        var index = start
+        // Transparent bounds: whether a token is one depends on the brace just before or after the stretch.
+        val token = PROTECTED.matcher(text).region(start, end).useTransparentBounds(true)
+        while (token.find()) {
+            out.append(transform(text.substring(index, token.start())))
+            out.append(token.group())
+            index = token.end()
         }
-        out.append(transform(text.substring(index)))
+        out.append(transform(text.substring(index, end)))
         return out.toString()
     }
 

@@ -26,6 +26,7 @@ class PlaceholderMaskTest {
             "Hello {name}",
             "Hello %{name}",
             "%s of %d, %1\$s",
+            "Hello :name, %name% owes %.2f",
             "Click <0>here</0> or <1>there</1>",
             "Some <b>bold</b> and a <br/> break",
             "You have {count, plural, =0 {no item} one {# item} other {# items}}",
@@ -44,6 +45,15 @@ class PlaceholderMaskTest {
         val masked = PlaceholderMask.mask("Hi {{name}}, <0>{count, plural, one {# item} other {# items}}</0> %s")
 
         listOf("{{name}}", "<0>", "</0>", "plural", "%s", "#").forEach { assertFalse(it in masked.text, "'$it' leaked: ${masked.text}") }
+    }
+
+    @Test
+    fun `Laravel, Symfony and printf variables are masked, a time and a percentage are not`() {
+        assertEquals("""Hello <x id="0"/>""", PlaceholderMask.mask("Hello :name").text)
+        assertEquals("""Hello <x id="0"/>!""", PlaceholderMask.mask("Hello %name%!").text)
+        assertEquals("""Total: <x id="0"/> €""", PlaceholderMask.mask("Total: %.2f €").text)
+        assertEquals("<x id=\"0\"/>Hi <x id=\"1\"/><x id=\"2\"/>", PlaceholderMask.mask("<b>Hi :name</b>").text)
+        listOf("Open at 10:30", "50 % off", "100% free and 50% off", "Note: text").forEach { assertEquals(it, PlaceholderMask.mask(it).text) }
     }
 
     @Test
@@ -103,6 +113,10 @@ class PlaceholderMaskTest {
             "{{count}} of {{total}}|{{total}} : {{count}}",
             "Save <0>now</0>|<0>Maintenant</0>, enregistrer",
             "%s files|%s fichiers",
+            "Hello :name|你好:name",
+            "Hello :name|:Name, bonjour",
+            "Format: PDF|形式:PDF",
+            "Hello %name%|Bonjour %name%",
             "Plain|Simple",
         ]
     )
@@ -120,6 +134,10 @@ class PlaceholderMaskTest {
             "Save <0>now</0>|Enregistrer maintenant</0>",
             "<b>bold <i>both</i></b>|<b>gras <i>les deux</b></i>",
             "Plain|Simple {{name}}",
+            "Hello :name|Bonjour :nom",
+            "Hello :name|Bonjour :name2",
+            "Hello %name%|Bonjour %nom%",
+            "Total %.2f|Total",
         ]
     )
     fun `a translation in clear losing, doubling, renaming or breaking a placeholder is refused`(pair: String) {
