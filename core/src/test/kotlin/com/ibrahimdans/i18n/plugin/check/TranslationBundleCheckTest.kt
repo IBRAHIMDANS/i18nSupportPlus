@@ -106,6 +106,11 @@ class TranslationBundleCheckTest {
     }
 
     @Test
+    fun `the variables of a text are read whole`() {
+        assertEquals(setOf("%date%", "{{n}}", "%d"), TranslationBundleCheck.variablesOf("%date%: {{n}}, %d"))
+    }
+
+    @Test
     fun `a new key says whether the code uses it yet`() {
         export()
 

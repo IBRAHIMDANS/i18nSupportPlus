@@ -47,11 +47,11 @@ class PlaceholderConsistencyInspection : LocalInspectionTool() {
         val refKey = ValueCheck.referenceKeyOf(key) { refTranslations[it]?.isNotBlank() == true } ?: return
         val refValue = refTranslations.getValue(refKey).takeIf(ValueCheck::balanced) ?: return
         val pluralForm = ValueCheck.isPluralForm(key) { it in refTranslations }
-        val lost = ValueCheck.missingPlaceholders(value, refValue) + ValueCheck.lostVariables(value, refValue)
+        val lost = ValueCheck.missingPlaceholders(value, refValue, whole = true) + ValueCheck.lostVariables(value, refValue)
         for (missing in ValueCheck.comparedPlaceholders(lost, pluralForm)) {
             holder.registerProblem(literal, PluginBundle.message("inspection.placeholder.missing", missing))
         }
-        for (extra in ValueCheck.comparedPlaceholders(ValueCheck.extraPlaceholders(value, refValue), pluralForm)) {
+        for (extra in ValueCheck.comparedPlaceholders(ValueCheck.extraPlaceholders(value, refValue, whole = true), pluralForm)) {
             holder.registerProblem(literal, PluginBundle.message("inspection.placeholder.extra", extra))
         }
     }

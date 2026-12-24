@@ -124,6 +124,18 @@ class PlaceholderConsistencyInspectionTest : PlatformBaseTest() {
     }
 
     @Test
+    fun testNameBetweenPercentSignsGivesOneWarning() {
+        val warnings = placeholderWarnings(
+            """{"due": "{n} due %date%", "from": "{n} from %sender%"}""",
+            """{"due": "{n} à payer", "from": "{n} reçus"}"""
+        )
+        assertEquals(
+            listOf("%date%", "%sender%").map { "Placeholder '$it' present in reference locale is missing here" },
+            warnings.sorted()
+        )
+    }
+
+    @Test
     fun testPlaceholderOutsideIcuBlockStillReported() {
         val warnings = placeholderWarnings(
             """{"items": "{user}: {n, plural, =0 {none} other {# items}}"}""",

@@ -104,12 +104,13 @@ object TranslationBundleCheck {
     /** Stands for the project's reference: the export may hold a file of the same locale, checked like the others. */
     private const val REFERENCE = "\u0000reference"
 
-    private val VARIABLE = Regex("""\{+[^{}]*\}+|%[0-9]*\$?[sd]""")
+    // `%date%` before `%d`, which would be read in it.
+    private val VARIABLE = Regex("""\{+[^{}]*\}+|${MessagePlaceholders.SYMFONY}|%[0-9]*\$?[sd]""")
 
     /** What holds no word to translate: a variable, `:name` and `%name%` included. */
     private val WORDLESS = Regex("""\{+[^{}]*\}+|""" + MessagePlaceholders.UNBRACED)
 
-    /** The variables [text] holds, as written: `{{count}}`, `{name}`, `%s`. */
+    /** The variables [text] holds, as written: `{{count}}`, `{name}`, `%name%`, `%s`. */
     fun variablesOf(text: String): Set<String> = VARIABLE.findAll(text).mapTo(LinkedHashSet()) { it.value }
 
     /**

@@ -14,7 +14,7 @@ object MessagePlaceholders {
      * Symfony's `%name%`. The name has two characters or more, `%d%` being a printf variable before a
      * percent sign, and no letter follows it: `%dx%d` holds two printf variables.
      */
-    private const val SYMFONY = """(?<!\d)%[A-Za-z_]\w+(?:[.-]\w+)*%(?![\w{])"""
+    internal const val SYMFONY = """(?<!\d)%[A-Za-z_]\w+(?:[.-]\w+)*%(?![\w{])"""
 
     /**
      * printf's. The space flag is left out: `100% sure` would hold a `% s`. `%s`, `%d` and `%@` are read

@@ -22,6 +22,9 @@ data class IcuIssue(val block: String)
 object ValueCheck {
 
     private val PLACEHOLDER = Regex("""\{[\w\d_]+\}|%[0-9]*\$?[sd]""")
+
+    /** [PLACEHOLDER], or a whole `%name%`: `%date%` holds no `%d`. */
+    private val WHOLE_PLACEHOLDER = Regex("${MessagePlaceholders.SYMFONY}|${PLACEHOLDER.pattern}")
     private val TAG = Regex("""<(/?)([A-Za-z0-9_.-]+)(?:\s[^<>]*?)?\s*(/?)>""")
     private val ICU_BLOCK = Regex("""\{\s*\w+\s*,\s*(plural|select)\s*,([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}""")
     private val ICU_FORM = Regex("""(\w+)\s*\{""")
@@ -65,12 +68,18 @@ object ValueCheck {
 
     /**
      * The placeholders of [text], without the body of an ICU form that is a single word: `none` of
-     * `{n, plural, =0 {none} other {# items}}` is text to translate, not a variable.
+     * `{n, plural, =0 {none} other {# items}}` is text to translate, not a variable. [whole] gives `%date%`
+     * where `i18n-check` reads the `%d` it starts with.
      */
-    private fun placeholdersOf(text: String): Set<String> {
+    private fun placeholdersOf(text: String, whole: Boolean): Set<String> {
         val read = withoutQuotedBraces(text)
         val wordForms = wordFormBodies(read)
-        return PLACEHOLDER.findAll(read).filter { it.range !in wordForms }.map { it.value }.toSet()
+        return (if (whole) WHOLE_PLACEHOLDER else PLACEHOLDER).findAll(read)
+            .filter { it.range !in wordForms }
+            .map { it.value }
+            // A `%name%` no `%s` nor `%d` is read in is left to [lostVariables].
+            .filter { PLACEHOLDER.matchesAt(it, 0) }
+            .toSet()
     }
 
     /** The ranges, braces included, of the one-word form bodies of each ICU block of [text]. */
@@ -96,16 +105,16 @@ object ValueCheck {
 
     /**
      * The placeholders of [reference] that [value] lacks. A value with no placeholder at all is left
-     * alone: the translator may have written the variable out on purpose.
+     * alone: the translator may have written the variable out on purpose. [whole] names `%date%`, not its `%d`.
      */
-    fun missingPlaceholders(value: String, reference: String): Set<String> {
-        val placeholders = placeholdersOf(value)
-        return if (placeholders.isEmpty()) emptySet() else placeholdersOf(reference) - placeholders
+    fun missingPlaceholders(value: String, reference: String, whole: Boolean = false): Set<String> {
+        val placeholders = placeholdersOf(value, whole)
+        return if (placeholders.isEmpty()) emptySet() else placeholdersOf(reference, whole) - placeholders
     }
 
-    /** The placeholders of [value] that [reference] does not have. */
-    fun extraPlaceholders(value: String, reference: String): Set<String> =
-        placeholdersOf(value) - placeholdersOf(reference)
+    /** The placeholders of [value] that [reference] does not have, [whole] as in [missingPlaceholders]. */
+    fun extraPlaceholders(value: String, reference: String, whole: Boolean = false): Set<String> =
+        placeholdersOf(value, whole) - placeholdersOf(reference, whole)
 
     /**
      * The variables of [reference] written without braces (`:name`, `%name%`, `%.2f`) that [value] lost, those
@@ -173,7 +182,7 @@ object ValueCheck {
      *
      * [pluralLocale] is no longer read: a `plural` block only requires `other`, whatever the
      * language. It is kept so that `i18n-check`'s call stays as it is; drop it with the next change there.
-     * [unbraced] also reports the [lostVariables].
+     * [unbraced] also reports the [lostVariables], and reads `%date%` whole.
      */
     fun run(
         translations: Map<String, Map<String, String>>,
@@ -206,9 +215,9 @@ object ValueCheck {
             icuIssues(value).forEach { add("ICU '${it.block}' block without the required 'other' form") }
             if (reference == null) return@buildList
             val lost = if (unbraced) lostVariables(value, reference) else emptySet()
-            comparedPlaceholders(missingPlaceholders(value, reference) + lost, pluralForm)
+            comparedPlaceholders(missingPlaceholders(value, reference, whole = unbraced) + lost, pluralForm)
                 .forEach { add("Placeholder '$it' of the reference locale is missing") }
-            comparedPlaceholders(extraPlaceholders(value, reference), pluralForm)
+            comparedPlaceholders(extraPlaceholders(value, reference, whole = unbraced), pluralForm)
                 .forEach { add("Placeholder '$it' is not in the reference locale") }
             missingTags(value, reference).forEach { add("Tag '$it' of the reference locale is missing") }
             extraTags(value, reference).forEach { add("Tag '$it' is not in the reference locale") }
