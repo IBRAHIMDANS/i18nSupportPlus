@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.plain.`object`
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.StatusFilter
@@ -53,5 +54,16 @@ class PoFuzzyEntryTest : PlatformBaseTest() {
         val written = viewModel.loadRows(project).single { it.key == "hello" }
         Assertions.assertEquals("Bonjour \"toi\"", written.values["fr"])
         Assertions.assertTrue(written.fuzzy.isEmpty())
+    }
+
+    @Test
+    fun aFillWritesOverADraftAndLeavesATranslation() = withCatalogue(
+        "#, fuzzy\nmsgid \"hello\"\nmsgstr \"Bonjour\"\n\nmsgid \"bye\"\nmsgstr \"Salut\"\n"
+    ) {
+        MachineFill.write(project, null, "fr", mapOf("hello" to "Coucou", "bye" to "Ciao"))
+
+        Assertions.assertTrue("msgid \"hello\"\nmsgstr \"Coucou\"" in catalogue(), catalogue())
+        Assertions.assertTrue("msgstr \"Salut\"" in catalogue(), catalogue())
+        Assertions.assertFalse("fuzzy" in catalogue(), catalogue())
     }
 }
