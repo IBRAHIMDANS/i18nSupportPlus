@@ -251,9 +251,11 @@ class DeleteI18nKeyAction : AnAction() {
          * *Rename* makes, which keeps a namesake in another namespace out.
          */
         private fun usagesOf(project: Project, keys: Set<String>, config: Config): List<String> {
-            val words = keys.mapNotNull { key ->
-                val last = KeySpelling.segmentsOf(key, config).lastOrNull() ?: return@mapNotNull null
-                PluralKey.stripSuffix(last, config.pluralSeparator).split(NON_WORD).lastOrNull { it.isNotEmpty() }
+            // A call names a plural by its base, or writes `step_one` whole: both words are searched.
+            val words = keys.flatMap { key ->
+                val last = KeySpelling.segmentsOf(key, config).lastOrNull() ?: return@flatMap emptyList()
+                listOf(last, PluralKey.stripSuffix(last, config.pluralSeparator))
+                    .mapNotNull { name -> name.split(NON_WORD).lastOrNull { it.isNotEmpty() } }
             }.toSet()
             val languages = Extensions.LANG.extensionList
             // Kept in a concurrent set: the search calls the processor from several threads at once.

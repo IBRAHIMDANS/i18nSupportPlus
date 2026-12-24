@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
+import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.intellij.openapi.application.ReadAction
 import com.intellij.psi.PsiManager
@@ -80,8 +81,7 @@ class GroupKeyWriteTest : PlatformBaseTest() {
     }
 
     @Test
-    fun syncKeepsFlatKeysSharingAPrefix() {
-        Settings.getInstance(project).keySeparator = ""
+    fun syncKeepsFlatKeysSharingAPrefix() = myFixture.runWithConfig(Settings.getInstance(project).config().copy(keySeparator = "")) {
         addFileToProject("locales/en/common.json", """{"app.title":"Title"}""")
         addFileToProject("locales/fr/common.json", """{"app":"App"}""")
 

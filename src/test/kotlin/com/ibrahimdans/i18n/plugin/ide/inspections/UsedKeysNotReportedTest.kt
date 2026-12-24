@@ -24,6 +24,12 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
             .map { it.text.trim('"') }
     }
 
+    /** `step_one` reads as a plural form, and is a key of its own: only `step` was looked for in the code. */
+    @Test
+    fun `a key named like a plural form and written whole is used`() {
+        assertEquals(listOf("step_two"), unused("""{"step_one": "a", "step_two": "b"}""", "export const m = () => i18n.t('step_one');"))
+    }
+
     // ── A key built at runtime ────────────────────────────────────────────────
 
     @Test

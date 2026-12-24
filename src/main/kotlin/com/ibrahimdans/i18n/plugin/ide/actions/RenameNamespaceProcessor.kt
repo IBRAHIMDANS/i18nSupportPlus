@@ -335,7 +335,7 @@ private class NamespaceCallSites(private val container: NamespaceContainer) {
             // `t('common:errors.' + code)` names it too.
             languages.firstOrNull { it.canExtractKey(candidate, functionNames) || it.computedKeyOf(candidate) != null }?.let { candidate to it }
         } ?: return null
-        val key = lang.extractRawKey(keyElement)?.let { parser.parse(it, keyElement) } ?: return null
+        val key = (lang.computedKeyOf(keyElement) ?: lang.extractRawKey(keyElement))?.let { parser.parse(it, keyElement) } ?: return null
         // PHP reads the key from the string's token, which only its literal can rewrite.
         val holder = listOfNotNull(keyElement, keyElement.parent).firstOrNull { ElementManipulators.getManipulator(it) != null } ?: return null
         // A namespace the key writes itself; one given by its hook (`useTranslation('common')`) is not in its text.

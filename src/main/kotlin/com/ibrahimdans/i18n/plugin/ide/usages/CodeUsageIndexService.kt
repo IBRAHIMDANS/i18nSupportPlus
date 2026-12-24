@@ -411,7 +411,10 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
 
         fun found(key: String): Found {
             val query = IndirectKeyUsages.usageQuery(key, config.pluralSeparator)
-            val calls = calls(query.bareKey, query.namespace?.let { listOf(it) } ?: defaultNamespaces)
+            val namespaces = query.namespace?.let { listOf(it) } ?: defaultNamespaces
+            // `t('step_one')` writes the form whole: the key may not be a plural, or be asked by its form.
+            val calls = listOf(query.bareKey, KeySpelling.pathOf(key)).distinct()
+                .flatMapTo(sortedSetOf(USAGE_ORDER)) { calls(it, namespaces) }
             val linking = linked
                 .filter { it.key == key && covers(it.file.path) && query.words.any { word -> containsWord(it.text, word) } }
                 .mapTo(sortedSetOf(USAGE_ORDER)) { it.usage }

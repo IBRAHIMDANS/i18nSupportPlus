@@ -40,6 +40,23 @@ class EngineKeyHostTest {
         assertTrue(answer is Translation.Failed && "https://evil.example" in answer.reason, answer.toString())
     }
 
+    /** The dialog of a key asks whether there is an engine on the EDT: reading the keychain there froze the IDE. */
+    @Test
+    fun `the keychain is read by the first translation, not to know there is an engine`() {
+        var reads = 0
+        val keys = object : ApiKeyStore {
+            override fun get(entry: String) = "".also { reads++ }
+            override fun set(entry: String, key: String) = Unit
+        }
+        val settings = MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(true, mutableListOf(deepl))) }
+
+        val provider = settings.provider(keys, Recorder())!!
+        assertEquals(0, reads)
+
+        provider.translate(TranslationRequest(listOf("Hello"), "en", "fr"))
+        assertTrue(reads > 0)
+    }
+
     @Test
     fun `a key stored by an earlier version still works at the preset's address`() {
         val keys = MemoryKeys(deepl.id to "secret")
