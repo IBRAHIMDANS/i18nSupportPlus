@@ -115,6 +115,25 @@ class LaravelKeyActionsTest : PlatformBaseTest() {
         }
     }
 
+    /** The key was renamed over the one of that name. */
+    @Test
+    fun renameToANameAlreadyTakenIsRefused() = laravelProject {
+        open("<?php echo __('messages.wel<caret>come');")
+        val before = documentText("lang/en/messages.php")
+        TestDialogManager.setTestInputDialog(object : TestInputDialog {
+            override fun show(message: String): String = "auth"
+            override fun show(message: String, validator: InputValidator?): String = "auth"
+        })
+        val shown = mutableListOf<String>()
+        TestDialogManager.setTestDialog { shown += it; Messages.OK }
+
+        RenameI18nKeyHandler().invoke(project, myFixture.editor, myFixture.file, DataContext.EMPTY_CONTEXT)
+
+        Assertions.assertEquals(listOf(PluginBundle.message("action.rename.key.conflict", "auth", "welcome")), shown)
+        Assertions.assertEquals("<?php echo __('messages.welcome');", myFixture.editor.document.text)
+        Assertions.assertEquals(before, documentText("lang/en/messages.php"))
+    }
+
     @Test
     fun renameRewritesTheNestedArrayKeyInEveryLocaleAndTheCalls() = laravelProject {
         myFixture.addFileToProject("app/Other.php", "<?php echo trans('messages.auth.failed');")
