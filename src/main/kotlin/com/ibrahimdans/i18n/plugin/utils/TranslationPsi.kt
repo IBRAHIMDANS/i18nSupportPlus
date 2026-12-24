@@ -117,6 +117,16 @@ object TranslationPsi {
         return true
     }
 
+    /**
+     * The keys of [entries], about to be deleted, that the default file of their resource bundle still holds, by
+     * file: none in the other formats, nor when that file is one of a locale, whose own entry is deleted with them.
+     */
+    fun fallbacksLeft(entries: Collection<PsiElement>): Map<String, List<String>> {
+        val deleted = entries.toSet()
+        return entries.filter { isProperties(it) }.mapNotNull { PropertiesTranslationPsi.fallbackOf(it) }.filterNot { it in deleted }.distinct()
+            .groupBy({ fileNames(listOf(it)).joinToString() }, { PropertiesTranslationPsi.keyOf(it).orEmpty() })
+    }
+
     /** The names of the keys down to the one [element] belongs to, in a format that reads its own values; null in the others. */
     fun ownPathOf(element: PsiElement): List<String>? = valuesOf(element)?.pathOf(element)
 

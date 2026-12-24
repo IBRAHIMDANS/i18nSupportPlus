@@ -65,6 +65,40 @@ class FormatWritesTest : PlatformBaseTest() {
         Assertions.assertEquals("user.name=\nuser.age=Age\n", textOf("$dir/messages.properties"))
     }
 
+    /** The first line only was deleted, and the application then read the second. */
+    @Test
+    fun `a key written twice in a resource bundle leaves it whole`() = myFixture.runWithConfig(Config()) {
+        addFileToProject("$dir/messages.properties", "home=Home\nmenu=Menu\nho\\u006de : Again\n")
+        addFileToProject("$dir/messages_fr.properties", "home=Accueil\nmenu=Menu\nhome=Maison\n")
+
+        delete("home")
+
+        for (file in listOf("messages", "messages_fr")) Assertions.assertEquals("menu=Menu\n", textOf("$dir/$file.properties"))
+    }
+
+    @Test
+    fun `a deleted key the default file of its bundle still holds is told`() = myFixture.runWithConfig(Config()) {
+        addFileToProject("$dir/messages.properties", "home=Home\nmenu=Menu\n")
+        addFileToProject("$dir/messages_en.properties", "home=Home\nmenu=Menu\nonly=Only\n")
+        addFileToProject("$dir/messages_fr.properties", "home=Accueil\nmenu=Menu\n")
+
+        val deletion = TranslationKeyDeletion.delete(project, listOf("home", "only"))
+
+        Assertions.assertEquals(mapOf("resources/messages.properties" to listOf("home")), deletion.fallbacks)
+        Assertions.assertEquals("home=Home\nmenu=Menu\n", textOf("$dir/messages.properties"))
+        Assertions.assertEquals("menu=Menu\n", textOf("$dir/messages_en.properties"))
+    }
+
+    /** There, `messages.properties` holds the reference locale: its key goes with the others. */
+    @Test
+    fun `a default file that is a locale's own is not told apart`() = myFixture.runWithConfig(Config()) {
+        addFileToProject("$dir/messages.properties", "home=Home\nmenu=Menu\n")
+        addFileToProject("$dir/messages_fr.properties", "home=Accueil\nmenu=Menu\n")
+
+        Assertions.assertEquals(emptyMap<String, List<String>>(), TranslationKeyDeletion.delete(project, listOf("home")).fallbacks)
+        Assertions.assertEquals("menu=Menu\n", textOf("$dir/messages.properties"))
+    }
+
     // ── PHP arrays ────────────────────────────────────────────────────────────
 
     @Test

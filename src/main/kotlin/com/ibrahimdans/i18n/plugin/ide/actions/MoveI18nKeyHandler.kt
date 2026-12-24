@@ -228,6 +228,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val readOnly = ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(files).readonlyFiles
         if (readOnly.isNotEmpty()) return refuse(project, stoppedMessage(keyPath, readOnly.map { it.name to WriteResult.READ_ONLY }))
 
+        val fallbacks = fallbacksOf(sourceLeaves)
         var refused = emptyList<Pair<String, WriteResult>>()
         // Global and without confirmation: the review file it may rewrite has no editor.
         WriteCommandAction.writeCommandAction(project)
@@ -235,9 +236,16 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> { refused = execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
-        if (refused.isNotEmpty()) refuse(project, stoppedMessage(keyPath, refused))
+        when {
+            refused.isNotEmpty() -> refuse(project, stoppedMessage(keyPath, refused))
+            fallbacks.isNotEmpty() -> Messages.showInfoMessage(project, TranslationKeyDeletion.fallbackMessage(fallbacks), title)
+        }
         onMoved()
     }
+
+    /** The default files of a resource bundle that still hold the key of [leaves] once it is moved ([TranslationPsi.fallbacksLeft]). */
+    internal fun fallbacksOf(leaves: List<PsiElement>): Map<String, List<String>> =
+        ReadAction.compute<Map<String, List<String>>, RuntimeException> { TranslationPsi.fallbacksLeft(leaves.mapNotNull(::toPropertyElement)) }
 
     /** Says that the key at [keyPath] stays where it is, [refused] being the files that stopped its move. */
     internal fun stoppedMessage(keyPath: String, refused: List<Pair<String, WriteResult>>): String =

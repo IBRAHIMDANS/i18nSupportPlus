@@ -138,11 +138,25 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun anchoredMessage(keys: Collection<String>, files: Collection<String>): String =
         PluginBundle.message("action.key.anchored", keys.joinToString(), files.distinct().sorted().joinToString())
 
+    /** The files of [fallbacks] ([TranslationPsi.fallbacksLeft]), each with its keys, [shown] of them at most. */
+    internal fun fallbackLines(fallbacks: Map<String, List<String>>, shown: Int = Int.MAX_VALUE): List<String> =
+        fallbacks.map { (file, keys) -> "$file: ${keys.take(shown).joinToString()}" + if (keys.size > shown) ", …" else "" }
+
+    /** Says that the keys of [fallbacks] are still in the default file of their resource bundle. */
+    internal fun fallbackMessage(fallbacks: Map<String, List<String>>): String =
+        PluginBundle.message("action.key.fallback.left", fallbackLines(fallbacks, OrphanKeyDeleter.CONFIRMATION_PREVIEW).joinToString("\n") { "  $it" })
+
     /**
      * What a deletion did: the locale [entries] deleted, and the keys left whole, each with the files that prevent it:
      * [left], no key can be deleted from them; [anchored], other keys refer to its anchor ([anchoredAmong]).
+     * [fallbacks]: the deleted keys still in the default file of their resource bundle ([TranslationPsi.fallbacksLeft]).
      */
-    internal class Deletion(val entries: Int, val left: Map<String, List<String>>, val anchored: Map<String, List<String>>)
+    internal class Deletion(
+        val entries: Int,
+        val left: Map<String, List<String>>,
+        val anchored: Map<String, List<String>>,
+        val fallbacks: Map<String, List<String>>,
+    )
 
     /** [delete], for a caller that needs the number of deleted locale entries only. */
     internal fun deleteKeys(project: Project, keys: List<String>, module: ModuleConfig? = null): Int = delete(project, keys, module).entries
@@ -159,6 +173,7 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun delete(project: Project, keys: List<String>, module: ModuleConfig? = null): Deletion {
         var left = emptyMap<String, List<String>>()
         var anchored = emptyMap<String, List<String>>()
+        var fallbacks = emptyMap<String, List<String>>()
         val (properties, reviews) = ReadAction.compute<Pair<List<PsiElement>, List<ReviewSpot>>, RuntimeException> {
             // One source load for the whole batch, not one per key; [module]'s files only.
             val sources = ModuleSources.sourcesOf(project, module)
@@ -167,6 +182,7 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
             left = values.mapValues { OrphanKeyDeleter.undeletableFilesOf(it.value) }.filterValues { it.isNotEmpty() }
             anchored = anchoredAmong(values - left.keys)
             val found = (values - left.keys - anchored.keys).values.flatten().mapNotNull { TranslationPsi.deletableOf(it) }
+            fallbacks = TranslationPsi.fallbacksLeft(found)
             found to ReviewMigration.spotsOf(found)
         }
         WriteCommandAction.writeCommandAction(project)
@@ -177,6 +193,6 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
                 deletePropertiesAndSeparators(properties)
                 ReviewMigration.remove(project, reviews)
             }
-        return Deletion(properties.size, left, anchored)
+        return Deletion(properties.size, left, anchored, fallbacks)
     }
 }

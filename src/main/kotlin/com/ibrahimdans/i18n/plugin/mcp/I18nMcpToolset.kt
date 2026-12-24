@@ -163,7 +163,8 @@ class I18nMcpToolset : McpToolset {
         description = "Moves one key, with the forms of its plural, to another existing namespace, in every locale and call " +
             "site, in one command the user can undo. Refused when the namespace already holds the key. 'notRewritten' " +
             "lists the calls that could not name the new namespace (key prefix, key built at runtime): they no longer " +
-            "find the key, fix them by hand."
+            "find the key, fix them by hand. 'leftInFallback' lists the default files of a resource bundle " +
+            "(messages.properties) still holding it."
     )
     suspend fun i18n_move_key(
         @McpDescription(description = "Key to move, e.g. 'common:button.save'") key: String,
@@ -217,7 +218,8 @@ class I18nMcpToolset : McpToolset {
     @McpDescription(
         description = "Deletes keys from every locale, their reviews included, in one command the user can undo. Only a key " +
             "no code uses is deleted: one still used, possibly built at runtime, or kept by the project's keep list is " +
-            "refused with the reason. Pass the keys i18n_check lists as 'unused'."
+            "refused with the reason. Pass the keys i18n_check lists as 'unused'. 'leftInFallback' lists the default " +
+            "files of a resource bundle (messages.properties) still holding a deleted key."
     )
     suspend fun i18n_delete_unused_keys(
         @McpDescription(description = "Keys to delete, as i18n_check spells them") keys: List<String>,

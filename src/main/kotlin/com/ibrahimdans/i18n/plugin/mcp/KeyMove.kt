@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.mcp
 import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.actions.MoveI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.actions.MoveTargets
+import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
@@ -33,9 +34,17 @@ internal class KeyMove(private val project: Project) {
 
     /**
      * [files]: the translation files written. [codeFiles]: those whose calls now name [newKey].
-     * [notRewritten]: the calls left as they were (`App.js:12`), which no longer find the key.
+     * [notRewritten]: the calls left as they were (`App.js:12`), which no longer find the key. [leftInFallback]:
+     * the default files of a resource bundle still holding it ([TranslationPsi.fallbacksLeft]).
      */
-    data class Result(val key: String, val newKey: String, val files: List<String>, val codeFiles: List<String>, val notRewritten: List<String>)
+    data class Result(
+        val key: String,
+        val newKey: String,
+        val files: List<String>,
+        val codeFiles: List<String>,
+        val notRewritten: List<String>,
+        val leftInFallback: List<String> = emptyList(),
+    )
 
     /** What a read action found of the key and of where it goes. */
     private class Found(
@@ -124,6 +133,7 @@ internal class KeyMove(private val project: Project) {
         val written = runReadAction { handler.filesOf(plan.leaves, plan.usages, plan.targets) }
         if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(written).hasReadonlyFiles()) throw Refused(READ_ONLY)
 
+        val fallbacks = handler.fallbacksOf(plan.leaves)
         val before = plan.code.mapValues { (_, document) -> document.modificationStamp }
         var refused = emptyList<Pair<String, WriteResult>>()
         // Global and without confirmation, as the action does: the review file it may rewrite has no editor.
@@ -137,7 +147,7 @@ internal class KeyMove(private val project: Project) {
         if (refused.isNotEmpty()) throw Refused(handler.stoppedMessage(plan.key, refused))
         val paths = ProjectPaths(project)
         val rewritten = plan.code.filter { (file, document) -> document.modificationStamp != before[file] }.keys.map(paths::relative).sorted()
-        return Result(plan.key, plan.newKey, plan.files, rewritten, plan.notRewritten)
+        return Result(plan.key, plan.newKey, plan.files, rewritten, plan.notRewritten, TranslationKeyDeletion.fallbackLines(fallbacks))
     }
 
     companion object {

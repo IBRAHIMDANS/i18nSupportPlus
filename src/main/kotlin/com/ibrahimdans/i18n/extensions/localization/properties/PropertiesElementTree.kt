@@ -91,6 +91,9 @@ class PropertiesElementTree private constructor(
             return file.properties
         }
 
+        /** The property [file] is read to hold [key] in, or null. */
+        fun propertyOf(file: PropertiesFile, key: String): IProperty? = keysOf(file.containingFile)[key]
+
         /**
          * Each key of [file], unescaped, with its property, the first one winning on a duplicate, read
          * once per version of the file: resolving a key asks for every level, and completion for every key.

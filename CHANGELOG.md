@@ -37,6 +37,7 @@
 
 ### Fixes
 
+- [Properties] **Deleting or moving a key of a resource bundle takes out every line that writes it**, a duplicate included, and says when the default file (`messages.properties` next to `messages_en.properties`) still holds it.
 - [Quick fixes] **A quick fix that could not write a translation says why**: adding a missing key or plural form, adding an orphan key to the reference locale, aligning a value with it.
 - [MCP] **An agent is told when a value or a move was refused, and why**, instead of being told that it was written.
 - [Delete, Move, Rename] **An action the plugin cannot do in a file's format says so first**: *Delete* and *Move* are greyed out with the reason, *Add Language* stops before asking for one, and renaming a key of a TypeScript catalogue no longer changes the code only.

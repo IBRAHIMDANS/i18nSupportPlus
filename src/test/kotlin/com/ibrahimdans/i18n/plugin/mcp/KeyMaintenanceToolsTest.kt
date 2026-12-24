@@ -393,6 +393,16 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a deleted key the default file of its bundle still holds is told`() = myFixture.runWithConfig(Config()) {
+        for (suffix in listOf("", "_en", "_fr")) myFixture.addFileToProject("src/main/resources/messages$suffix.properties", "home=Home\nmenu=Menu\n")
+
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+
+        Assertions.assertEquals(listOf("home"), result.deleted)
+        Assertions.assertEquals(listOf("resources/messages.properties: home"), result.leftInFallback)
+    }
+
+    @Test
     fun `a key other keys share through a YAML anchor is neither unused nor deleted`() = myFixture.runWithConfig(config) {
         val yaml = "defaults: &defaults\n  save: Save\nmenu:\n  <<: *defaults\nplain: Plain\n"
         val file = myFixture.addFileToProject("locales/en/common.yml", yaml)

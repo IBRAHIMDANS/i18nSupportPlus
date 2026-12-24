@@ -54,7 +54,8 @@ internal class OrphanKeyDeleter(
     /**
      * Deletes every key of [fullKeys] the same way, in a single command: one undo restores
      * them all. The promise yields each key with the sources it was looked up in. The files whose
-     * format has no deletion are named once the others are done.
+     * format has no deletion are named once the others are done, as are the default files of a
+     * resource bundle still holding one.
      */
     fun delete(fullKeys: List<FullKey>, onFinished: () -> Unit = {}): CancellablePromise<List<KeySources>> =
         ReadAction.nonBlocking<List<KeySources>> {
@@ -63,10 +64,10 @@ internal class OrphanKeyDeleter(
             .inSmartMode(project)
             .expireWith(project)
             .finishOnUiThread(ModalityState.defaultModalityState()) { sourcesByKey ->
-                val left = if (sourcesByKey.any { it.second.isNotEmpty() }) deleteFromSources(sourcesByKey) else emptyList()
+                val told = if (sourcesByKey.any { it.second.isNotEmpty() }) deleteFromSources(sourcesByKey) else emptyList()
                 onFinished()
-                if (left.isNotEmpty()) {
-                    Messages.showInfoMessage(project, left.joinToString("\n\n"), PluginBundle.message("action.delete.key.title"))
+                if (told.isNotEmpty()) {
+                    Messages.showInfoMessage(project, told.joinToString("\n\n"), PluginBundle.message("action.delete.key.title"))
                 }
             }
             .submit(AppExecutorUtil.getAppExecutorService())
@@ -92,7 +93,10 @@ internal class OrphanKeyDeleter(
         return scopeToModule(found)
     }
 
-    /** Deletes the keys and returns why some were left: their files' format, or a YAML anchor another key refers to. */
+    /**
+     * Deletes the keys and returns what to tell of it: why some were left — their files' format, or a YAML anchor
+     * another key refers to —, and the default files of a resource bundle still holding one.
+     */
     private fun deleteFromSources(sourcesByKey: List<KeySources>): List<String> {
         // Collect first, then delete — both in one WriteCommandAction: a single undo restores
         // every key in every locale. Collecting inside it is what grants the PSI walk its read
@@ -103,7 +107,7 @@ internal class OrphanKeyDeleter(
         // The deletion targets the whole property (not just its value, which used to leave a
         // dangling `"key":`) and removes the separating comma with it.
         val command = if (sourcesByKey.size > 1) "toolwindow.table.delete.orphans.command" else "toolwindow.table.delete.command"
-        var left = emptyList<String>()
+        var told = emptyList<String>()
         // Global and without confirmation: launched from the tool window, where no editor holds
         // the files, and the review file it may rewrite has none either.
         WriteCommandAction.writeCommandAction(project)
@@ -115,17 +119,19 @@ internal class OrphanKeyDeleter(
                 val anchored = TranslationKeyDeletion.anchoredAmong(valuesByKey)
                 val values = (valuesByKey - anchored.keys).values.flatten()
                 val undeletable = undeletableFilesOf(values)
-                left = listOfNotNull(
+                val properties = values.mapNotNull { TranslationPsi.deletableOf(it) }
+                val fallbacks = TranslationPsi.fallbacksLeft(properties)
+                told = listOfNotNull(
                     undeletable.takeIf { it.isNotEmpty() }?.let { unsupportedMessage(it) },
                     anchored.takeIf { it.isNotEmpty() }
                         ?.let { TranslationKeyDeletion.anchoredMessage(it.keys.map(FullKey::source), it.values.flatten()) },
+                    fallbacks.takeIf { it.isNotEmpty() }?.let { TranslationKeyDeletion.fallbackMessage(it) },
                 )
-                val properties = values.mapNotNull { TranslationPsi.deletableOf(it) }
                 val reviews = ReviewMigration.spotsOf(properties)
                 properties.forEach { if (it.isValid) deletePropertyAndSeparator(it) }
                 ReviewMigration.remove(project, reviews)
             }
-        return left
+        return told
     }
 
     /** Keeps only the sources belonging to [moduleConfig], like TranslationDataLoader does for reads. */

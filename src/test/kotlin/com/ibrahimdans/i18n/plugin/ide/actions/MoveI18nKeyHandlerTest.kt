@@ -619,6 +619,22 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertEquals("const a = t('errors:user');", myFixture.editor.document.text)
     }
 
+    /** `messages.properties` is no locale's file beside `messages_en`: it keeps the key, which was not said. */
+    @Test
+    fun move_resourceBundle_tellsTheDefaultFileStillHoldingTheKey() {
+        val fallback = addFileToProject("src/main/resources/messages.properties", "user=Name\n")
+        for (locale in listOf("en", "fr")) {
+            addFileToProject("src/main/resources/messages_$locale.properties", "user=Name\nok=OK\n")
+            addFileToProject("src/main/resources/errors_$locale.properties", "failed=Failed\n")
+        }
+
+        val shown = moveAtCaret("const a = t('messages:us<caret>er');")
+
+        Assertions.assertTrue("resources/messages.properties: user" in shown.single(), "$shown")
+        Assertions.assertEquals("user=Name", psiText(fallback).trim())
+        Assertions.assertTrue("user=Name" in documentText("src/main/resources/errors_en.properties"))
+    }
+
     /** `user` is a level there, not a key: its first key was taken for it. */
     @Test
     fun move_levelOfAResourceBundle_isRefused() {

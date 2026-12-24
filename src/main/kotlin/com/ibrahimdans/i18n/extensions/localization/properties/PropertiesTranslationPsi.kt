@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.properties
 
 import com.ibrahimdans.i18n.WriteResult
+import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationEntry
 import com.intellij.lang.properties.parsing.PropertiesTokenTypes
 import com.intellij.lang.properties.psi.PropertiesFile
@@ -43,11 +44,20 @@ internal object PropertiesTranslationPsi {
         else -> null
     }
 
+    /** Deletes [property], and every other line of its file writing the same key: one left would still be read. */
+    fun delete(property: PsiElement) {
+        val key = (property as? Property)?.unescapedKey
+        val file = property.containingFile as? PropertiesFile
+        val written = if (key == null || file == null) emptyList()
+            else PropertiesElementTree.propertiesOf(file).filter { it.unescapedKey == key }.map { it.psiElement }
+        written.ifEmpty { listOf(property) }.forEach(::deleteLine)
+    }
+
     /**
      * Deletes [property] and the shorter of the blanks around it, so that no empty line is left and a blank
      * line between two sections stays. On the nodes: the comments, the order and the layout are the author's.
      */
-    fun delete(property: PsiElement) {
+    private fun deleteLine(property: PsiElement) {
         val node = property.node
         val parent = node.treeParent
         val before = node.treePrev?.takeIf { it.elementType == TokenType.WHITE_SPACE }
@@ -57,6 +67,19 @@ internal object PropertiesTranslationPsi {
             after != null -> parent.removeRange(node, after.treeNext)
             else -> parent.removeChild(node)
         }
+    }
+
+    /**
+     * The key of [property], a key of `messages_en.properties`, in the default file of its bundle,
+     * `messages.properties`, where Java reads it once the localized files no longer hold it; null without one.
+     */
+    fun fallbackOf(property: PsiElement): PsiElement? {
+        val key = (property as? Property)?.unescapedKey ?: return null
+        val file = property.containingFile?.originalFile ?: return null
+        val name = PropertiesBundle.nameOf(file.virtualFile?.nameWithoutExtension ?: return null)
+        if (name.locale == null) return null
+        val fallback = file.containingDirectory?.findFile("${name.base}.${PropertiesBundle.EXTENSION}") as? PropertiesFile ?: return null
+        return PropertiesElementTree.propertyOf(fallback, key)?.psiElement
     }
 
     /** Every key of [file] with its value, each key whole: one level, as `.`-joined paths spell it. */

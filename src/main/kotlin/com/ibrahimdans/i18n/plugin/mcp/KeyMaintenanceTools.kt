@@ -104,7 +104,8 @@ class KeyMaintenanceTools(private val project: Project) {
         val refused: String? = null,
     )
 
-    data class DeleteResult(val deleted: List<String>, val entries: Int, val rejected: Map<String, String>)
+    /** [leftInFallback]: the default files of a resource bundle still holding deleted keys ([TranslationKeyDeletion.Deletion.fallbacks]). */
+    data class DeleteResult(val deleted: List<String>, val entries: Int, val rejected: Map<String, String>, val leftInFallback: List<String> = emptyList())
 
     /**
      * A key checked under a read action: the values to write ([accepted], `locale -> text`) and those
@@ -454,7 +455,8 @@ class KeyMaintenanceTools(private val project: Project) {
         val deletion = TranslationKeyDeletion.delete(project, plan.keys, plan.module)
         val left = deletion.left.mapValues { (_, files) -> "Not deleted: keys cannot be deleted from ${files.joinToString()} yet, remove it there by hand" } +
             deletion.anchored.mapValues { (_, files) -> "Not deleted: other keys refer to its YAML anchor in ${files.joinToString()}, give them their own text first" }
-        return DeleteResult((plan.keys - left.keys).sorted(), deletion.entries, (plan.rejected + left).toSortedMap())
+        val fallbacks = TranslationKeyDeletion.fallbackLines(deletion.fallbacks)
+        return DeleteResult((plan.keys - left.keys).sorted(), deletion.entries, (plan.rejected + left).toSortedMap(), fallbacks)
     }
 
     // ── Shared ──────────────────────────────────────────────────────────────
