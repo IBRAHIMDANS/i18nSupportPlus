@@ -33,9 +33,11 @@ class PhpLang: Lang {
         readsKeyAt(element, translationFunctionNames) && !PhpComputedKeys.isPiece(element)
 
     /** Laravel returns the array of a group, `__('messages.auth')`, or of a file, `__('messages')`: the call does not say so. */
-    override fun mayReadObject(element: PsiElement): Boolean =
+    override fun allowsObjectValue(element: PsiElement): Boolean =
         KEY_EXTRACTOR.canExtract(element) && LaravelProject.isLaravel(element.project) &&
             canExtractKey(element, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() })
+
+    override fun mayNameFile(element: PsiElement): Boolean = allowsObjectValue(element)
 
     override fun computedKeyOf(element: PsiElement): RawKey? {
         if (!KEY_EXTRACTOR.canExtract(element)) return null

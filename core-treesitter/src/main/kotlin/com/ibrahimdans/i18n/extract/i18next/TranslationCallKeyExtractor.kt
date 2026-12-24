@@ -42,7 +42,7 @@ class TranslationCallKeyExtractor(private val functionNames: Set<String> = I18NE
 
     /**
      * The key made of [elements] read at [call]: the namespaces of its `{ ns }` option or of the hook binding its function,
-     * the hook's key prefix, the `context` option. Shared with
+     * the hook's key prefix, the `context` and `returnObjects` options. Shared with
      * [SelectorCallKeyExtractor] and [TemplateCallKeyExtractor].
      */
     internal fun keyAt(call: CodeNode, elements: List<KeyElement>): RawKey {
@@ -56,6 +56,7 @@ class TranslationCallKeyExtractor(private val functionNames: Set<String> = I18NE
             namespacesOption(call).ifEmpty { stringsOf(hookArguments.firstOrNull()) },
             listOfNotNull(prefix?.let(KeyElement::literal)),
             context = contextOption(call),
+            readsObject = mayReturnObjects(call),
         )
     }
 

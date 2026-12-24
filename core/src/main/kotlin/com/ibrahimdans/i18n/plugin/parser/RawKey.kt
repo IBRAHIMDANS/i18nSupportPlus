@@ -18,6 +18,9 @@ import com.ibrahimdans.i18n.plugin.utils.KeyElement
  * it: Lingui's `<Trans>Hello world!</Trans>`, catalogued under `Hello world!`.
  *
  * [context] is i18next's `context` option, `t('friend', { context: 'male' })`: see [FullKey.context].
+ *
+ * [readsObject] is true when the call may return the object under the key, every key it holds being used:
+ * i18next's `returnObjects`, next-intl's `t.raw`.
  */
 data class RawKey(
     val keyElements: List<KeyElement>,
@@ -26,4 +29,5 @@ data class RawKey(
     val unsplit: Boolean = false,
     val sourceText: Boolean = false,
     val context: ContextOption? = null,
+    val readsObject: Boolean = false,
 )

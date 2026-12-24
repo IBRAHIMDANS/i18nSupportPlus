@@ -161,6 +161,8 @@
 - [Resource bundles] A key written twice in a `.properties` file is read as Java reads it: the last line wins.
 - [Resource bundles] A key such as `user` next to `user.name` is no longer hidden: it is shown, edited, moved and deleted like any other.
 - [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
+- [Laravel] **A group or a file read whole is no longer underlined as a mistake**: `__('messages.auth')` and `__('messages')` return an array, as Laravel means them to.
+- [CLI] **`i18n-check --code` counts the keys of an object read whole as used**: i18next's `returnObjects`, next-intl's `t.raw` and Laravel's `__('courier::mail')`. A Laravel file read whole, `__('messages')`, is no longer an unknown key.
 
 ## 1.24.0 - 2026-12-21
 

@@ -71,16 +71,20 @@ class TreeSitterKeyUsageIndex(
                 key.lookupNamespaces(),
                 // As the code writes it: the literal's text, or the msgid built for a source-text `<Trans>`.
                 if (key.isDynamic) null else rawKey.keyElements.joinToString("") { it.text },
-                if (key.isDynamic) shapesOf(node.text.unQuote(), key) else emptyList(),
+                if (key.isDynamic) shapesOf(node.text.unQuote(), key, rawKey.readsObject) else emptyList(),
                 key.context,
+                readsGroups || rawKey.readsObject,
             )
         }
         this.sites.update(path, sites)
     }
 
-    /** The shapes of the keys the dynamic literal [text], read as [key], may produce. */
-    private fun shapesOf(text: String, key: FullKey): List<DynamicReach.Shape> =
-        DynamicReach.spellingsOf(text, key, config.nsSeparator, config.keySeparator).mapNotNull(DynamicReach::shapeOf)
+    /** The shapes of the keys the dynamic literal [text], read as [key], may produce; those under them for a call that [readsObject]. */
+    private fun shapesOf(text: String, key: FullKey, readsObject: Boolean): List<DynamicReach.Shape> {
+        val written = DynamicReach.spellingsOf(text, key, config.nsSeparator, config.keySeparator)
+        val under = if (readsObject && config.keySeparator.isNotEmpty()) written.map { DynamicReach.under(it, config.keySeparator) } else emptyList()
+        return (written + under).mapNotNull(DynamicReach::shapeOf)
+    }
 
     /** Drops the file at [path] from the index, if it was indexed. */
     @Synchronized
@@ -137,16 +141,19 @@ class TreeSitterKeyUsageIndex(
     override fun dynamicallyReached(keys: Collection<String>): Set<String> {
         val shapes = sites.sites().flatMapTo(mutableSetOf()) { it.shapes }
         val reached = DynamicReach.reached(keys, shapes, config.nsSeparator, config.keySeparator)
-        return if (readsGroups) reached + keys.filter(::isInGroupRead) else reached
+        return reached + keys.filter(::isInGroupRead)
     }
 
-    /** Whether a call names a group holding [key], or its whole file: a call of one level, written with no namespace. */
+    /** Whether a call reads whole a group holding [key], or its file ([namesFile]). */
     private fun isInGroupRead(key: String): Boolean {
         val namespace = KeySpelling.namespaceOf(key)
         val path = pathOf(key)
-        return (1 until path.size).any { depth -> sites.at(path.take(depth)).any { it.worksIn(namespace) } } ||
-            namespace != null && sites.at(listOf(namespace)).any { it.namespaces.isEmpty() }
+        return (1 until path.size).any { depth -> sites.at(path.take(depth)).any { it.readsObject && it.worksIn(namespace) } } ||
+            namespace != null && sites.at(listOf(namespace)).any(::namesFile)
     }
+
+    /** Whether [site] may name a file rather than a key, Laravel's `__('messages')`: one level, written with no namespace. */
+    private fun namesFile(site: CallSite): Boolean = readsGroups && site.path.size == 1 && site.namespaces.isEmpty()
 
     /**
      * The call sites naming in full a key that none of [keys] is or holds — a typo, a key never
@@ -165,9 +172,10 @@ class TreeSitterKeyUsageIndex(
             for (written in pathsOf(key)) for (depth in 1..written.size) known.getOrPut(written.subList(0, depth)) { mutableSetOf() } += namespace
             variantOf(path)?.let { (basePath, context) -> variants.getOrPut(basePath) { mutableSetOf() } += context to namespace }
         }
+        val files = keys.mapNotNullTo(mutableSetOf(), KeySpelling::namespaceOf)
         return sites.sites()
             .filter { site ->
-                site.key != null && known[site.path].orEmpty().none(site::worksIn) &&
+                site.key != null && !(namesFile(site) && site.path.single() in files) && known[site.path].orEmpty().none(site::worksIn) &&
                     variants[site.path].orEmpty().none { (context, namespace) -> ContextKey.reads(site.context, context) && site.worksIn(namespace) }
             }
             .map { KeyCall(it.key!!, it.usage) }
@@ -178,6 +186,7 @@ class TreeSitterKeyUsageIndex(
      * A call site whose literal resolves to [path] in [namespaces] — none when it writes none and
      * sits under no hook — with its [key] as written, or, for a key built at runtime, the [shapes]
      * of the keys it may produce ([shapesOf]) — and the i18next [context] it reads the key under.
+     * [readsObject] when it may return the group its key names, every key of which it then uses.
      */
     private inner class CallSite(
         val usage: KeyUsage,
@@ -186,6 +195,7 @@ class TreeSitterKeyUsageIndex(
         val key: String?,
         val shapes: List<DynamicReach.Shape>,
         val context: ContextOption?,
+        val readsObject: Boolean,
     ) : CallSiteIndex.Site {
 
         /**

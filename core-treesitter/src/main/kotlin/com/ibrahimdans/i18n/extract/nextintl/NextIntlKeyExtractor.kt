@@ -48,7 +48,11 @@ class NextIntlKeyExtractor : CodeKeyExtractor {
         val file = bindings?.takeIf { it.root == root } ?: FileBindings(root).also { bindings = it }
         val hook = scopes.firstNotNullOfOrNull { file.of(it)[name] } ?: return null
         val prefix = namespaceOf(hook.arguments().firstOrNull())?.takeIf { it.isNotBlank() }
-        return RawKey(listOf(KeyElement.literal(node.unquoted())), emptyList(), listOfNotNull(prefix?.let(KeyElement::literal)))
+        return RawKey(
+            listOf(KeyElement.literal(node.unquoted())),
+            keyPrefix = listOfNotNull(prefix?.let(KeyElement::literal)),
+            readsObject = call.calleeText()?.endsWith(".$RAW") == true,
+        )
     }
 
     /** The hook calls of one parsed file, by scope and by the name each binds. */
@@ -63,6 +67,9 @@ class NextIntlKeyExtractor : CodeKeyExtractor {
 
         /** `t.has(key)` asks whether the message exists: a usage, never a missing key. */
         const val HAS = "has"
+
+        /** `t.raw(key)` returns the message as written, an object or an array included. */
+        private const val RAW = "raw"
 
         /** The methods of `t` the next-intl hooks declare: `rich`, `markup`, `raw`, [HAS]. */
         internal val METHODS: Set<String> = FrameworkPresets.NEXT_INTL.hooks.flatMapTo(mutableSetOf()) { it.methods }

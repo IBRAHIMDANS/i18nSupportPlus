@@ -75,7 +75,7 @@ class NextIntlKeyExtractorTest {
     @Test
     fun `any name the hook binds is read, and t's methods too`() {
         assertEquals(
-            listOf(key("a", "Nav"), key("b", "Nav"), key("c", "Nav"), key("d", "Nav"), key("e", "Nav")),
+            listOf(key("a", "Nav"), key("b", "Nav"), key("c", "Nav"), key("d", "Nav").copy(readsObject = true), key("e", "Nav")),
             keys("function A() { const tNav = useTranslations('Nav'); tNav('a'); tNav.rich('b', {}); tNav.markup('c', {}); tNav.raw('d'); tNav.has('e'); }"),
         )
     }

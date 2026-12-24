@@ -51,6 +51,9 @@ interface Lang : CodeLang {
      */
     fun mayReadObject(element: PsiElement): Boolean = allowsObjectValue(element)
 
+    /** True when the call holding [element] may name a translation file rather than a key, and read it whole: Laravel's `__('messages')`. */
+    fun mayNameFile(element: PsiElement): Boolean = false
+
     /**
      * The text the call holding [element] shows while its key is missing — i18next's
      * `t('key', 'Default text')` — or null when it shows none, which is the default.
