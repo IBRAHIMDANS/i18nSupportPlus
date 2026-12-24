@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.DuplicateTranslationValueInspection
+import com.ibrahimdans.i18n.plugin.ide.inspection.UntranslatedValueInspection
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -93,7 +94,8 @@ class TableViewModel : CompositeKeyResolver<PsiElement> {
      * at nothing visible. [StatusFilter.ORPHAN] keeps the rows the scan found unused — none
      * before a scan, since "not scanned" is not "unused". [StatusFilter.DUPLICATE] compares the
      * values of one locale and one namespace at a time — one translation file, as the
-     * *Duplicate translation value* inspection does. [StatusFilter.TO_REVIEW],
+     * *Duplicate translation value* inspection does. [StatusFilter.SAME_AS_REFERENCE] compares each shown
+     * locale with [sameAsReference]'s, read from the row even when its column is hidden. [StatusFilter.TO_REVIEW],
      * [StatusFilter.SOURCE_CHANGED] and [StatusFilter.CHANGES_REQUESTED] read [reviews] against the
      * value each shown cell holds now and the row's source, read in the reference locale even when
      * its column is hidden: an approval of an older value, or on an older source, reads as *to review*.
@@ -105,6 +107,7 @@ class TableViewModel : CompositeKeyResolver<PsiElement> {
         shownLocales: List<String>,
         reviews: TableReviews = TableReviews.OFF,
         parentLocale: (String) -> String? = { null },
+        sameAsReference: SameAsReference = SameAsReference(),
     ): List<TranslationRow> {
         fun anyShown(status: ValueStatus) = { row: TranslationRow ->
             shownLocales.any { valueStatus(row.values[it] ?: "") == status }
@@ -125,12 +128,21 @@ class TableViewModel : CompositeKeyResolver<PsiElement> {
                 val duplicated = duplicatedKeys(rows, shownLocales)
                 rows.filter { it.key in duplicated }
             }
+            StatusFilter.SAME_AS_REFERENCE -> rows.filter { isSameAsReference(it, shownLocales, sameAsReference) }
             StatusFilter.TO_REVIEW -> rows.filter(anyReview(TableReviews.TO_REVIEW_STATES))
             StatusFilter.SOURCE_CHANGED -> rows.filter(anyReview(setOf(ShownReview.SOURCE_CHANGED)))
             StatusFilter.CHANGES_REQUESTED -> rows.filter(anyReview(setOf(ShownReview.CHANGES_REQUESTED)))
             StatusFilter.STALE_IN_GIT -> rows.filter { row ->
                 shownLocales.any { reviews.gitStaleOf(row.key, it, row.values[it]) != null }
             }
+        }
+    }
+
+    private fun isSameAsReference(row: TranslationRow, shownLocales: List<String>, same: SameAsReference): Boolean {
+        val reference = row.values[same.locale] ?: return false
+        return shownLocales.any { locale ->
+            val value = row.values[locale]
+            locale != same.locale && value != null && UntranslatedValueInspection.isCopyOfReference(value, reference, same.ignored)
         }
     }
 
@@ -168,8 +180,9 @@ class TableViewModel : CompositeKeyResolver<PsiElement> {
         shownLocales: List<String>,
         reviews: TableReviews = TableReviews.OFF,
         parentLocale: (String) -> String? = { null },
+        sameAsReference: SameAsReference = SameAsReference(),
     ): List<TranslationRow> =
-        filter(query, filterByStatus(status, filterByNamespace(namespace, rows), shownLocales, reviews, parentLocale))
+        filter(query, filterByStatus(status, filterByNamespace(namespace, rows), shownLocales, reviews, parentLocale, sameAsReference))
 
     /**
      * The reviews of [locales] under [root], or [TableReviews.OFF] when there is no root or it has

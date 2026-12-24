@@ -36,14 +36,29 @@ class UntranslatedValueInspection : LocalInspectionTool() {
 
     override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor =
         referenceValueVisitor(holder) { literal, value, reference ->
+            if (!isCopyOfReference(value, reference, ignoredValues)) return@referenceValueVisitor
             val text = value.trim()
-            if (text != reference.trim() || !isSentence(text) || text in ignoredValues) return@referenceValueVisitor
             holder.registerProblem(literal, PluginBundle.message("inspection.untranslated.message"), MarkAsIntendedFix(text))
         }
 
     internal companion object {
 
         const val SHORT_NAME = "I18nUntranslatedValue"
+
+        /**
+         * Whether [value] is its [reference] text taken over untranslated: the same, of more than one word, and not
+         * among the values [ignored] on purpose. What the inspection reports and the table's filter keeps.
+         */
+        fun isCopyOfReference(value: String, reference: String, ignored: Collection<String>): Boolean {
+            val text = value.trim()
+            return text == reference.trim() && isSentence(text) && text !in ignored
+        }
+
+        /** The values ignored on purpose in the inspection profile of [project]. */
+        fun ignoredValuesOf(project: Project): Collection<String> {
+            val profile = ProjectInspectionProfileManager.getInstance(project).currentProfile
+            return (profile.getInspectionTool(SHORT_NAME, project)?.tool as? UntranslatedValueInspection)?.ignoredValues.orEmpty()
+        }
     }
 }
 

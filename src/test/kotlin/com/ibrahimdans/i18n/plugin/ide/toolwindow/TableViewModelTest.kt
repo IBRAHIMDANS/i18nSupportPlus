@@ -863,4 +863,23 @@ class TableViewModelTest {
     fun `hiddenAmong with nothing loaded yet hides nothing`() {
         assertEquals(emptySet<String>(), viewModel.hiddenAmong(emptyList(), setOf("de")))
     }
+
+    @Test
+    fun `same as reference keeps the sentences a shown locale repeats`() {
+        val rows = listOf(
+            TranslationRow("copied", mapOf("en" to "Account settings", "fr" to " Account settings ")),
+            TranslationRow("translated", mapOf("en" to "Account settings", "fr" to "Paramètres du compte")),
+            TranslationRow("word", mapOf("en" to "OK", "fr" to "OK")),
+            TranslationRow("intended", mapOf("en" to "Acme Cloud Suite", "fr" to "Acme Cloud Suite")),
+            TranslationRow("missing", mapOf("en" to "Account settings")),
+        )
+        val same = SameAsReference("en", listOf("Acme Cloud Suite"))
+
+        fun kept(vararg shown: String) =
+            viewModel.filterByStatus(StatusFilter.SAME_AS_REFERENCE, rows, shown.toList(), sameAsReference = same).map { it.key }
+
+        assertEquals(listOf("copied"), kept("en", "fr"))
+        assertEquals(listOf("copied"), kept("fr"), "the reference is read with its column hidden")
+        assertEquals(emptyList<String>(), kept("en"), "the reference is no copy of itself")
+    }
 }

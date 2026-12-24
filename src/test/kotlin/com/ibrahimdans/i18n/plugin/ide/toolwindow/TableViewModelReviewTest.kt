@@ -100,7 +100,10 @@ class TableViewModelReviewTest {
         val off = TableReviews.OFF
 
         assertEquals(
-            listOf(StatusFilter.ALL, StatusFilter.MISSING, StatusFilter.BLANK, StatusFilter.ORPHAN, StatusFilter.DUPLICATE),
+            listOf(
+                StatusFilter.ALL, StatusFilter.MISSING, StatusFilter.BLANK, StatusFilter.ORPHAN, StatusFilter.DUPLICATE,
+                StatusFilter.SAME_AS_REFERENCE,
+            ),
             viewModel.statusFilters(off)
         )
         assertFalse(off.enabled)

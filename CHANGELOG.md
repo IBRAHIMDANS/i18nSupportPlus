@@ -27,6 +27,7 @@
 - [Git] **Know which keys a commit leaves unused**: *Check for translation keys left unused*, in the commit options, names the keys whose last use you are removing.
 - [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`, whose words run from right to left.
 - [Tool window] **Go from a key to the code**: *Show Usages*, on a right-click in the Table or the Tree, lists the calls of the key; a single one opens at once.
+- [Tool window] **Find the texts nobody translated**: the Table's *Same as reference* filter keeps the keys where a language repeats the reference text, as the *Untranslated value* inspection reports them.
 - [Tool window] **Rename, move and delete a key from the Tree**: its context menu has the same actions as the Table, and renames a whole group of keys.
 
 ### Fixes
