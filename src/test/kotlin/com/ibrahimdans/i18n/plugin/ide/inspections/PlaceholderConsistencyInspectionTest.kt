@@ -68,6 +68,19 @@ class PlaceholderConsistencyInspectionTest : PlatformBaseTest() {
     }
 
     @Test
+    fun testLostVariableWithoutBraces() {
+        val warnings = placeholderWarnings(
+            """{"hi": "Hello :name", "user": "Hello %name%", "sum": "Total: %.2f", "kept": "Bye :name", "note": "See below"}""",
+            """{"hi": "Bonjour", "user": "Bonjour", "sum": "Total", "kept": "Au revoir :name", "note": "Voir :ici"}"""
+        )
+        assertEquals(
+            setOf(":name", "%name%", "%.2f").map { "Placeholder '$it' present in reference locale is missing here" }.toSet(),
+            warnings.toSet()
+        )
+        assertEquals(3, warnings.size, warnings.toString())
+    }
+
+    @Test
     fun testExtraPlaceholderInTranslation() {
         val warnings = placeholderWarnings(
             """{"greeting": "Hello {name}!"}""",

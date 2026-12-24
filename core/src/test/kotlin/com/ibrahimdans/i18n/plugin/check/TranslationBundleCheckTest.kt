@@ -80,6 +80,17 @@ class TranslationBundleCheckTest {
     }
 
     @Test
+    fun `a lost variable without braces is reported`() {
+        write("fr_FR.json", """{"hi": "Bonjour", "bye": "Au revoir :name"}""")
+        val project = mapOf("hi" to mapOf("en" to "Hello :name"), "bye" to mapOf("en" to "Bye :name"))
+
+        val problem = TranslationBundleCheck.run(read(), project, "en", usedByCode = { emptySet() }).problems.single()
+
+        assertEquals(BundleProblemKind.VARIABLES to "hi", problem.kind to problem.key)
+        assertTrue(":name" in problem.detail, problem.detail)
+    }
+
+    @Test
     fun `a new key says whether the code uses it yet`() {
         export()
 

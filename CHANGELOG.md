@@ -112,6 +112,7 @@
 - [Translate] **Variables of Laravel, Symfony and printf are kept by a machine translation**: `:name`, `%name%`, `%.2f` or `%(count)d` came back translated. A pseudo-locale keeps them too.
 - [Translate] **A machine translation keeps the spaces around a text**: `"Price: "` lost its last space, and the amount shown after it stuck to the colon.
 - [Translate] **A translation reused from another key follows the spaces of the text it is given to**, instead of those of the key it comes from.
+- [Inspections] **A translation that lost `:name`, `%name%` or `%.2f` is reported** by the placeholder inspection and by *Check Translation Bundle*. `i18n-check` gives the same results as before.
 - [Checks] **A brace quoted in an ICU message is no longer reported as unbalanced**: `Type '{' to open` is a valid value, in the editor and in `i18n-check`.
 - [Translate] **A plural or select message quoting a brace is protected during a machine translation**: its syntax was sent as text to translate.
 - [YAML] **A key other keys share through an anchor is never reported as unused**: *Clean Up Keys with No Reference* could delete `defaults.save` while the code read it as `menu.save`. The inspection, the table, the commit check and the AI agents' tools leave it alone, and merging it into another key is refused.

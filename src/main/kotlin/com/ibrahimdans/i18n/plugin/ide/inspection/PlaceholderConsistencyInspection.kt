@@ -31,7 +31,7 @@ class PlaceholderConsistencyInspection : LocalInspectionTool() {
     /**
      * Checks the [value] written in [literal] against the same key's value in [refTranslations], or,
      * for a plural form the reference lacks (`item_few`), against its `_other` form; `{count}` is not
-     * compared on a plural form, as `i18n-check` does.
+     * compared on a plural form, as `i18n-check` does. A lost `:name`, `%name%` or `%.2f` is reported here only.
      */
     private fun check(
         literal: PsiElement,
@@ -47,7 +47,8 @@ class PlaceholderConsistencyInspection : LocalInspectionTool() {
         val refKey = ValueCheck.referenceKeyOf(key) { refTranslations[it]?.isNotBlank() == true } ?: return
         val refValue = refTranslations.getValue(refKey).takeIf(ValueCheck::balanced) ?: return
         val pluralForm = ValueCheck.isPluralForm(key) { it in refTranslations }
-        for (missing in ValueCheck.comparedPlaceholders(ValueCheck.missingPlaceholders(value, refValue), pluralForm)) {
+        val lost = ValueCheck.missingPlaceholders(value, refValue) + ValueCheck.lostVariables(value, refValue)
+        for (missing in ValueCheck.comparedPlaceholders(lost, pluralForm)) {
             holder.registerProblem(literal, PluginBundle.message("inspection.placeholder.missing", missing))
         }
         for (extra in ValueCheck.comparedPlaceholders(ValueCheck.extraPlaceholders(value, refValue), pluralForm)) {

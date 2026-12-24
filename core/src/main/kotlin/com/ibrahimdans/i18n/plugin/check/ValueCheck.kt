@@ -29,7 +29,7 @@ object ValueCheck {
     private val WORD = Regex("""\w+""")
 
     /** i18next's variable for the plural count: a form may well spell the number or leave it out. */
-    private const val PLURAL_COUNT = "{count}"
+    private val PLURAL_COUNT = setOf("{count}", ":count", "%count%", "%(count)d")
 
     /** The `other` form of an i18next plural group, the one category every language has. */
     private const val OTHER_FORM = "_${PluralCategories.OTHER}"
@@ -107,6 +107,13 @@ object ValueCheck {
     fun extraPlaceholders(value: String, reference: String): Set<String> =
         placeholdersOf(value) - placeholdersOf(reference)
 
+    /**
+     * The variables of [reference] written without braces (`:name`, `%name%`, `%.2f`) that [value] lost, those
+     * [missingPlaceholders] reads left to it. The IDE reports them; `i18n-check` does not.
+     */
+    fun lostVariables(value: String, reference: String): Set<String> =
+        MessagePlaceholders.lostUnbraced(reference, value).filterNotTo(LinkedHashSet()) { PLACEHOLDER.matches(it) }
+
     /** The tags of [text], normalised (`<1>`, `</1>`, `<br/>`), with how many times each appears. */
     private fun tagsOf(text: String): Map<String, Int> =
         TAG.findAll(text)
@@ -155,7 +162,7 @@ object ValueCheck {
     fun isPluralForm(key: String, holds: (String) -> Boolean): Boolean =
         pluralBase(key)?.let { holds(it + OTHER_FORM) } == true
 
-    /** [placeholders] without `{count}` when they belong to a plural form. */
+    /** [placeholders] without the count, `{count}` or `:count`, when they belong to a plural form. */
     fun comparedPlaceholders(placeholders: Set<String>, pluralForm: Boolean): Set<String> =
         if (pluralForm) placeholders - PLURAL_COUNT else placeholders
 
@@ -166,11 +173,13 @@ object ValueCheck {
      *
      * [pluralLocale] is no longer read: a `plural` block only requires `other`, whatever the
      * language. It is kept so that `i18n-check`'s call stays as it is; drop it with the next change there.
+     * [unbraced] also reports the [lostVariables].
      */
     fun run(
         translations: Map<String, Map<String, String>>,
         reference: String,
         @Suppress("UNUSED_PARAMETER") pluralLocale: (String) -> String = { it },
+        unbraced: Boolean = false,
     ): Map<String, List<ValueProblem>> {
         val pluralForms = PluralKey.groupForms(translations.keys)
             .filter { (base, forms) -> forms != listOf(base) }
@@ -185,18 +194,19 @@ object ValueCheck {
                 val referenceKey = if (pluralForm) referenceKeyOf(key, inReference) else key
                 val compared = referenceKey?.let { translations[it]?.get(reference) }
                     ?.takeIf { locale != reference && it.isNotBlank() && balanced(it) }
-                messages(value, compared, pluralForm).map { ValueProblem(key, it) }
+                messages(value, compared, pluralForm, unbraced).map { ValueProblem(key, it) }
             }
         }
     }
 
     /** What is wrong with [value], compared to [reference] when there is one to compare it to. */
-    private fun messages(value: String, reference: String?, pluralForm: Boolean): List<String> {
+    private fun messages(value: String, reference: String?, pluralForm: Boolean, unbraced: Boolean): List<String> {
         if (!balanced(value)) return listOf("Unbalanced braces")
         return buildList {
             icuIssues(value).forEach { add("ICU '${it.block}' block without the required 'other' form") }
             if (reference == null) return@buildList
-            comparedPlaceholders(missingPlaceholders(value, reference), pluralForm)
+            val lost = if (unbraced) lostVariables(value, reference) else emptySet()
+            comparedPlaceholders(missingPlaceholders(value, reference) + lost, pluralForm)
                 .forEach { add("Placeholder '$it' of the reference locale is missing") }
             comparedPlaceholders(extraPlaceholders(value, reference), pluralForm)
                 .forEach { add("Placeholder '$it' is not in the reference locale") }

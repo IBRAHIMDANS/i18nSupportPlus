@@ -67,6 +67,31 @@ class MessagePlaceholdersTest {
     }
 
     @Test
+    fun `a variable without braces is lost when the translation no longer holds it`() {
+        fun lost(source: String, translation: String) = MessagePlaceholders.lostUnbraced(source, translation)
+
+        assertEquals(setOf(":name"), lost("Hello :name", "Bonjour"))
+        assertEquals(setOf(":name"), lost("Hello :name", "Bonjour :names"))
+        assertEquals(setOf("%name%"), lost("Hello %name%", "Bonjour %nom%"))
+        assertEquals(setOf("%.2f"), lost("Total: %.2f €", "Total : 12 €"))
+        assertEquals(setOf("%(count)d"), lost("%(count)d of %(total)d", "sur %(total)d"))
+        assertEquals(setOf("%2\$.2f"), lost("%1\$.2f to %2\$.2f", "%1\$.2f"))
+    }
+
+    @Test
+    fun `a variable written another way, or only in the translation, is not lost`() {
+        listOf(
+            "Hello :name" to "你好:NAME",
+            "Total: %.2f" to "Total : %1\$.1f",
+            "%1\$.2f to %2\$.2f" to "%2\$.2f, %1\$.2f",
+            "Hello" to "Voir :ici",
+            "Hello {{name}} at 10:30" to "Bonjour",
+        ).forEach { (source, translation) ->
+            assertEquals(emptySet<String>(), MessagePlaceholders.lostUnbraced(source, translation), translation)
+        }
+    }
+
+    @Test
     fun `ranges point at the variables in place`() {
         val text = "Hi {name}, {{count}} new"
         assertEquals(listOf(3..8, 11..19), MessagePlaceholders.variableRanges(text))

@@ -46,6 +46,9 @@ object MessagePlaceholders {
     private val PROTECTED_REGEX = Regex("$BRACED|$UNBRACED")
     private val LARAVEL_REGEX = Regex(LARAVEL)
 
+    /** The argument a printf variable names: `(count)` of `%(count)d`. */
+    private val PRINTF_NAME = Regex("""\(\w+\)""")
+
     /**
      * Where each message variable sits inside [text]. Laravel's are left to [protectedRanges]: a word
      * after a stray colon has their shape, and what reads this warns about a variable that is lost.
@@ -79,6 +82,33 @@ object MessagePlaceholders {
      */
     fun keepsLaravelVariables(source: String, translation: String): Boolean =
         LARAVEL_REGEX.findAll(source).groupingBy { it.value.lowercase() }.eachCount().all { (variable, count) ->
-            Regex(Regex.escape(variable) + """(?!\w)""", RegexOption.IGNORE_CASE).findAll(translation).count() == count
+            laravel(variable).findAll(translation).count() == count
         }
+
+    /** [variable], one of Laravel's, wherever it stands and in any case. */
+    private fun laravel(variable: String) = Regex(Regex.escape(variable) + """(?!\w)""", RegexOption.IGNORE_CASE)
+
+    /**
+     * The variables [source] writes without braces — `:name`, `%name%`, `%.2f` — that [translation] no longer holds.
+     * What only [translation] has says nothing: a word after a colon looks like a variable. A printf variable may
+     * change its precision or take a position, so an unnamed one is told by its conversion.
+     */
+    fun lostUnbraced(source: String, translation: String): Set<String> {
+        val variables = unbracedIn(source)
+        if (variables.isEmpty()) return emptySet()
+        val held = unbracedIn(translation)
+        return variables.filterTo(LinkedHashSet()) { variable ->
+            when {
+                isLaravel(variable) -> !laravel(variable).containsMatchIn(translation)
+                variable.endsWith("%") -> variable !in translation
+                else -> variable !in held && variables.count { printfKey(it) == printfKey(variable) } > held.count { printfKey(it) == printfKey(variable) }
+            }
+        }
+    }
+
+    private fun unbracedIn(text: String): Set<String> =
+        protectedRanges(text).map { text.substring(it) }.filterNot { it.startsWith("{") || it.startsWith("%{") }.toSet()
+
+    /** What tells a printf variable from another: the argument it names, else its conversion. */
+    private fun printfKey(variable: String): String = PRINTF_NAME.find(variable)?.value ?: variable.takeLast(1)
 }

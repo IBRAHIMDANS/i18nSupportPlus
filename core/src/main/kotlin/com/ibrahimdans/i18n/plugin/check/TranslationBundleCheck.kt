@@ -147,7 +147,7 @@ object TranslationBundleCheck {
             }
             locale.empty.mapTo(problems) { problem(BundleProblemKind.UNTRANSLATED, locale.locale, it, CoreMessages.message("bundle.detail.empty")) }
         }
-        for ((locale, found) in ValueCheck.run(compared, REFERENCE)) {
+        for ((locale, found) in ValueCheck.run(compared, REFERENCE, unbraced = true)) {
             if (locale == REFERENCE) continue
             found.groupBy({ it.key }, { it.message }).mapTo(problems) { (key, messages) ->
                 problem(BundleProblemKind.VARIABLES, locale, key, messages.joinToString("; "))
