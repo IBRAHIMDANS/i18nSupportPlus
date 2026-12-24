@@ -166,13 +166,15 @@ internal class CodeUsageIndexer(private val project: Project, private val config
     /** Whether the call holding [key] may use every key under its own; with no key separator, no key is under another. */
     private fun readsObject(key: PsiElement): Boolean = config.keySeparator.isNotEmpty() && languages.any { it.mayReadObject(key) }
 
-    /** [text] as [DynamicReach.spellingsOf] spells it under its hook; as written without one, or when nothing in it is computed. */
+    /** [text] as [DynamicReach.spellingsOf] spells it under its hook; as written when no call reads it. */
     private fun dynamicSpellings(text: String, rawKey: RawKey?): List<String> {
-        if (rawKey == null || (rawKey.arguments.isEmpty() && rawKey.keyPrefix.isEmpty())) return listOf(text)
+        if (rawKey == null) return listOf(text)
         // A key of nothing but its variable gets a static head from its hook's prefix.
         if (!Interpolation.isIn(text)) return emptyList()
         val key = parser.parse(rawKey) ?: return listOf(text)
-        return DynamicReach.spellingsOf(text, key, config.nsSeparator, config.keySeparator)
+        // Naming no namespace, it is read from the default one, which its bare text reaches, then from the `fallbackNS`.
+        val read = if (key.allNamespaces().isEmpty()) key.copy(namespaces = key.fallbackNamespaces) else key
+        return DynamicReach.spellingsOf(text, read, config.nsSeparator, config.keySeparator)
     }
 
     private fun rawKeyOf(element: PsiElement): RawKey? = languages.firstNotNullOfOrNull { it.extractRawKey(element) }

@@ -133,6 +133,35 @@ class FallbackNamespaceTest : PlatformBaseTest() {
         assertTrue("common:dead" in orphans, "$orphans")
     }
 
+    /** The keys of the project no code uses. */
+    private fun orphans(): List<String> =
+        KeyUsageCounts.count(project, TableViewModel().loadRows(project)).filter { it.usageCount == 0 }.map { it.key }
+
+    @Test
+    fun aKeyComputedWithoutNamespaceIsReadFromTheFallbackToo() = myFixture.runWithConfig(withFallback) {
+        addTranslations()
+        openComponentWithoutNamespace("t('shared.' + k)")
+        val orphans = orphans()
+        assertFalse("common:shared.ok" in orphans, "$orphans")
+        assertTrue(orphans.containsAll(listOf("common:dead", "admin:dashboard.title")), "$orphans")
+    }
+
+    @Test
+    fun aKeyComputedUnderAHookIsReadFromTheFallbackToo() = myFixture.runWithConfig(withFallback) {
+        addTranslations()
+        openComponent("t(`shared.\${k}`)")
+        val orphans = orphans()
+        assertFalse("common:shared.ok" in orphans, "$orphans")
+        assertTrue("common:dead" in orphans, "$orphans")
+    }
+
+    @Test
+    fun aComputedKeyWritingItsNamespaceIsNotReadFromTheFallback() = myFixture.runWithConfig(withFallback) {
+        addTranslations()
+        openComponentWithoutNamespace("t('admin:shared.' + k), t(`\${k}`)")
+        assertTrue("common:shared.ok" in orphans(), "${orphans()}")
+    }
+
     @Test
     fun theInspectionDoesNotReportAKeyReachedThroughTheFallback() = myFixture.runWithConfig(withFallback) {
         addTranslations()
