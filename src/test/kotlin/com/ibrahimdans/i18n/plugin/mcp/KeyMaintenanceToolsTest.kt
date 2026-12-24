@@ -88,6 +88,19 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `the check tells an agent it lost a variable written without braces`() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.json", """{"bye": "Bye :name", "greet": "Hello :name"}""")
+        myFixture.addFileToProject("locales/fr/common.json", """{"bye": "Au revoir :name", "greet": "Bonjour"}""")
+
+        val check = ReadAction.compute<List<KeyMaintenanceTools.ModuleCheck>, RuntimeException> { tools().check(null) }.single()
+
+        Assertions.assertEquals(
+            listOf(ValueProblem("common:greet", "Placeholder ':name' of the reference locale is missing")),
+            check.values["fr"],
+        )
+    }
+
+    @Test
     fun `the unused keys are those of the reference no code uses, the keep list left out`() =
         myFixture.runWithConfig(config.copy(keptKeys = "common:kept")) {
             seed()

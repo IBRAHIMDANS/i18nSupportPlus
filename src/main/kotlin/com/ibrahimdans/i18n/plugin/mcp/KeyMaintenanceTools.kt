@@ -135,7 +135,8 @@ class KeyMaintenanceTools(private val project: Project) {
     /**
      * The missing, orphan and empty keys of every locale of [moduleName], or of every module when
      * null, compared with each module's reference locale, and what is wrong with each locale's
-     * values, as `i18n-check` reports them; the locales the project does not check are left out.
+     * values, as `i18n-check` reports them, with the lost `:name`, `%name%` or `%.2f` it leaves out: an agent
+     * must learn that it lost one. The locales the project does not check are left out.
      * Needs a read action. The unused keys come from [withUnused].
      */
     fun check(moduleName: String?): List<ModuleCheck> {
@@ -148,7 +149,7 @@ class KeyMaintenanceTools(private val project: Project) {
             val translations = TranslationDataLoader.loadAllTranslations(project, module)
             val problems = LocaleCheck.run(translations, reference, config::aliasedLocale, config::parentLocale)
                 .filter { checked(it.locale) }
-            val values = ValueCheck.run(translations, reference).filter { (locale, found) -> checked(locale) && found.isNotEmpty() }
+            val values = ValueCheck.run(translations, reference, unbraced = true).filter { (locale, found) -> checked(locale) && found.isNotEmpty() }
             ModuleCheck(name, reference, problems.sumOf { it.count } + values.values.sumOf { it.size }, problems, null, values)
         }
     }
