@@ -4,7 +4,9 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.OrphanKeyDeleter
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
+import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.review.ReviewSpot
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
@@ -49,21 +51,40 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
             }
     }
 
+    /** The values of [fullKey] in [sources]; a locale holding a group of keys there has keys of its own, left alone. */
+    internal fun valuesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<PsiElement> =
+        sources.mapNotNull { source ->
+            resolveCompositeKey(fullKey.compositeKey, source)
+                ?.takeIf { it.unresolved.isEmpty() }?.element?.takeUnless { it.isTree() }?.value()
+        }
+
+    /** [valuesOf] for [key] as the table spells it, in those of [sources] that may hold it: what deleting it deletes. */
+    internal fun valuesOf(sources: List<LocalizationSource>, key: String, config: Config): List<PsiElement> =
+        valuesOf(KeysSynchronizer().buildFullKey(key, config), TranslationFileRouting.filesOf(key, sources, config))
+
+    /** What a deletion did: the locale [entries] deleted, and the keys [left] whole, each with its files no key can be deleted from. */
+    internal class Deletion(val entries: Int, val left: Map<String, List<String>>)
+
+    /** [delete], for a caller that needs the number of deleted locale entries only. */
+    internal fun deleteKeys(project: Project, keys: List<String>, module: ModuleConfig? = null): Int = delete(project, keys, module).entries
+
     /**
      * Deletes every locale's property for each of [keys], in one
      * WriteCommandAction — a single undo restores the whole cleanup, the
      * reviews of the deleted keys included ([ReviewMigration]).
-     * Pure of any UI (testable); returns the number of deleted locale entries.
+     * Pure of any UI (testable). A key one of whose files has a format without deletion is left in all of them.
      *
      * Runs on the EDT, where its callers are: the preview's confirmation, the AI agents' tool, tests.
      */
-    internal fun deleteKeys(project: Project, keys: List<String>, module: ModuleConfig? = null): Int {
-        val (properties, reviews) = ReadAction.compute<Pair<List<PsiElement>, List<ReviewSpot>>, RuntimeException> {
+    internal fun delete(project: Project, keys: List<String>, module: ModuleConfig? = null): Deletion {
+        val (properties, reviews, left) = ReadAction.compute<Triple<List<PsiElement>, List<ReviewSpot>, Map<String, List<String>>>, RuntimeException> {
             // One source load for the whole batch, not one per key; [module]'s files only.
             val sources = ModuleSources.sourcesOf(project, module)
             val config = Settings.getInstance(project).config()
-            val found = keys.flatMap { leafProperties(sources, it, config) }
-            found to ReviewMigration.spotsOf(found)
+            val values = keys.associateWith { valuesOf(sources, it, config) }
+            val undeletable = values.mapValues { OrphanKeyDeleter.undeletableFilesOf(it.value) }.filterValues { it.isNotEmpty() }
+            val found = (values - undeletable.keys).values.flatten().mapNotNull { TranslationPsi.propertyOf(it) }
+            Triple(found, ReviewMigration.spotsOf(found), undeletable)
         }
         WriteCommandAction.writeCommandAction(project)
             .withName(PluginBundle.message("action.cleanup.command"))
@@ -73,6 +94,6 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
                 deletePropertiesAndSeparators(properties)
                 ReviewMigration.remove(project, reviews)
             }
-        return properties.size
+        return Deletion(properties.size, left)
     }
 }

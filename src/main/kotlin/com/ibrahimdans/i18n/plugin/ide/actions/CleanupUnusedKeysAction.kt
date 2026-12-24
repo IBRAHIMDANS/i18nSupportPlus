@@ -13,6 +13,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.intellij.notification.NotificationAction
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -134,19 +135,37 @@ class CleanupUnusedKeysAction : AnAction() {
         }
     }
 
-    /** Deletes [selected] in one command around each module's own: a single undo restores them all. */
+    /**
+     * Deletes [selected] in one command around each module's own: a single undo restores them all. The keys
+     * of a format without deletion are left, and told apart.
+     */
     internal fun delete(project: Project, selected: List<Orphan>) {
         var entries = 0
+        val left = mutableListOf<List<String>>()
         CommandProcessor.getInstance().executeCommand(project, {
-            entries = selected.groupBy({ it.first }, { it.second.key })
-                .entries.sumOf { (module, keys) -> TranslationKeyDeletion.deleteKeys(project, keys, module) }
+            selected.groupBy({ it.first }, { it.second.key }).forEach { (module, keys) ->
+                val deletion = TranslationKeyDeletion.delete(project, keys, module)
+                entries += deletion.entries
+                left += deletion.left.values
+            }
         }, PluginBundle.message("action.cleanup.command"), null)
-        LOG.info("Clean Up Keys with No Reference: ${selected.size} keys deleted, $entries locale entries")
-        PluginNotifications.notify(
-            project,
-            PluginBundle.message("action.cleanup.done", selected.size, entries),
-            title = PluginBundle.message("action.cleanup.title")
-        )
+        val deleted = selected.size - left.size
+        LOG.info("Clean Up Keys with No Reference: $deleted keys deleted, $entries locale entries, ${left.size} keys left")
+        if (deleted > 0) {
+            PluginNotifications.notify(
+                project,
+                PluginBundle.message("action.cleanup.done", deleted, entries),
+                title = PluginBundle.message("action.cleanup.title")
+            )
+        }
+        if (left.isNotEmpty()) {
+            PluginNotifications.notify(
+                project,
+                PluginBundle.message("action.cleanup.left", left.size, left.flatten().distinct().sorted().joinToString()),
+                NotificationType.WARNING,
+                PluginBundle.message("action.cleanup.title")
+            )
+        }
     }
 
     private fun notifyNone(project: Project) {

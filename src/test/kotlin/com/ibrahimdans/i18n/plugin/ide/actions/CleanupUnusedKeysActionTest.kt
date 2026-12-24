@@ -3,9 +3,13 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationRow
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.json.psi.JsonFile
 import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonStringLiteral
+import com.intellij.notification.Notification
+import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.psi.PsiManager
@@ -85,6 +89,40 @@ class CleanupUnusedKeysActionTest : PlatformBaseTest() {
 
         Assertions.assertNull(valueAt("locales/en/common.json", "menu", "home"))
         Assertions.assertEquals("Sign-in home", valueAt("locales/en/auth.json", "menu", "home"), "auth's key is not the one deleted")
+    }
+
+    /** Where another locale holds a group under the name of the key, the keys of the group are others: they stay. */
+    @Test
+    fun deleteKeys_keepsAGroupOfTheKeysNameInAnotherLocale() {
+        addFileToProject("locales/en/common.json", """{"user":"User","ok":"OK"}""")
+        addFileToProject("locales/fr/common.json", """{"user":{"name":"Nom"},"ok":"OK"}""")
+
+        Assertions.assertEquals(1, TranslationKeyDeletion.deleteKeys(project, listOf("common:user")))
+
+        Assertions.assertNull(valueAt("locales/en/common.json", "user"))
+        Assertions.assertEquals("Nom", valueAt("locales/fr/common.json", "user", "name"))
+    }
+
+    /** No key can be deleted from a `.properties` file: the clean-up counted it as deleted. */
+    @Test
+    fun delete_tellsTheKeysOfAFormatWithoutDeletion() {
+        addFileToProject("locales/en/common.json", """{"dead":"x","ok":"OK"}""")
+        addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val shown = mutableListOf<String>()
+        project.messageBus.connect(testRootDisposable).subscribe(Notifications.TOPIC, object : Notifications {
+            override fun notify(notification: Notification) {
+                shown += notification.content
+            }
+        })
+
+        val rows = listOf(TranslationRow("common:dead", mapOf("en" to "x")), TranslationRow("home", mapOf("en" to "Home", "fr" to "Accueil")))
+        action.delete(project, rows.map { null to it })
+
+        Assertions.assertNull(valueAt("locales/en/common.json", "dead"))
+        Assertions.assertEquals("home=Home\n", textOf("src/main/resources/messages.properties"))
+        Assertions.assertEquals(PluginBundle.message("action.cleanup.done", 1, 1), shown.first())
+        Assertions.assertTrue("messages.properties" in shown.last() && "messages_fr.properties" in shown.last(), "$shown")
     }
 
     @Test

@@ -1,11 +1,11 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
-import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -27,7 +27,6 @@ internal typealias KeySources = Pair<FullKey, List<LocalizationSource>>
 
 /**
  * Resolves and deletes a translation key from the matching localization sources.
- * Implements [CompositeKeyResolver] to reuse the existing key resolution logic.
  *
  * [moduleConfig] must be the module the rows were loaded with: the namespace-based
  * lookup alone is not enough, since two modules commonly own a file with the same
@@ -41,7 +40,7 @@ internal typealias KeySources = Pair<FullKey, List<LocalizationSource>>
 internal class OrphanKeyDeleter(
     private val project: Project,
     private val moduleConfig: ModuleConfig? = null,
-) : CompositeKeyResolver<PsiElement> {
+) {
 
     /**
      * Looks the sources up in a non-blocking read action, then deletes the key on the EDT and
@@ -74,14 +73,7 @@ internal class OrphanKeyDeleter(
 
     /** The files holding one of [fullKeys] in a format no key can be deleted from. Needs a read action. */
     fun undeletableFiles(fullKeys: List<FullKey>): List<String> =
-        undeletableFilesOf(fullKeys.flatMap { valuesOf(it, findSources(it)) })
-
-    /** The values of [fullKey] in [sources]; a locale holding a group of keys there has keys of its own, left alone. */
-    private fun valuesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<PsiElement> =
-        sources.mapNotNull { source ->
-            resolveCompositeKey(fullKey.compositeKey, source)
-                ?.takeIf { it.unresolved.isEmpty() }?.element?.takeUnless { it.isTree() }?.value()
-        }
+        undeletableFilesOf(fullKeys.flatMap { TranslationKeyDeletion.valuesOf(it, findSources(it)) })
 
     /** The files [fullKey] may be in: its namespace's, or the default namespaces' for a key naming none ([TranslationFileRouting]). */
     private fun findSources(fullKey: FullKey): List<LocalizationSource> {
@@ -111,7 +103,7 @@ internal class OrphanKeyDeleter(
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> {
-                val values = sourcesByKey.flatMap { (fullKey, sources) -> valuesOf(fullKey, sources) }
+                val values = sourcesByKey.flatMap { (fullKey, sources) -> TranslationKeyDeletion.valuesOf(fullKey, sources) }
                 left = undeletableFilesOf(values)
                 val properties = values.mapNotNull { TranslationPsi.propertyOf(it) }
                 val reviews = ReviewMigration.spotsOf(properties)
