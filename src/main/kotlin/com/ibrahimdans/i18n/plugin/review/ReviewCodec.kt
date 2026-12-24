@@ -137,11 +137,13 @@ object ReviewCodec {
         if (!element.isJsonObject) return null
         val json = element.asJsonObject
         return ReviewEvent(
-            json.string("id") ?: return null, ReviewEventKind.of(json.string("kind")),
+            json.string("id") ?: return null, ReviewEventKind.of(json.string(KIND)),
             json.string("by").orEmpty(), json.string("at").orEmpty(), json.string("text").orEmpty(),
             json.string(SUGGESTION), json.string(PARENT),
             json.get(RESOLVED)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: false,
-            json.entrySet().filter { it.key !in KNOWN_EVENT }.associate { (name, value) -> name to value.toString() }
+            // A kind of a later version reads as a comment, and is kept to be written back.
+            json.entrySet().filter { (name, value) -> name !in KNOWN_EVENT || name == KIND && isUnknownKind(value) }
+                .associate { (name, value) -> name to value.toString() }
         )
     }
 
@@ -172,7 +174,7 @@ object ReviewCodec {
 
     private fun writeEvent(event: ReviewEvent): JsonObject = JsonObject().apply {
         addProperty("id", event.id)
-        addProperty("kind", event.kind.id)
+        addProperty(KIND, event.kind.id)
         addProperty("by", event.by)
         addProperty("at", event.at)
         addProperty("text", event.text)
@@ -180,12 +182,17 @@ object ReviewCodec {
         event.suggestion?.let { addProperty(SUGGESTION, it) }
         event.parent?.let { addProperty(PARENT, it) }
         if (event.resolved) addProperty(RESOLVED, true)
-        event.extra.forEach { (name, raw) -> if (name !in KNOWN_EVENT) add(name, JsonParser.parseString(raw)) }
+        // A kept kind takes the place of the one just written.
+        event.extra.forEach { (name, raw) -> if (name !in KNOWN_EVENT || name == KIND) add(name, JsonParser.parseString(raw)) }
     }
+
+    private fun isUnknownKind(value: JsonElement): Boolean =
+        ReviewEventKind.entries.none { value.isJsonPrimitive && it.id == value.asString }
 
     private fun JsonObject.string(name: String): String? =
         get(name)?.takeIf { it.isJsonPrimitive }?.asString
 
+    private const val KIND = "kind"
     private const val SOURCE_LOCALE = "sourceLocale"
     private const val SOURCE_HASH = "sourceHash"
     private const val SUGGESTION = "suggestion"
@@ -196,5 +203,5 @@ object ReviewCodec {
     private val KNOWN = setOf("status", "hash", "by", "at", "origin", "thread", SOURCE_LOCALE, SOURCE_HASH)
 
     /** The properties of a thread entry this version reads; any other one is kept in [ReviewEvent.extra]. */
-    private val KNOWN_EVENT = setOf("id", "kind", "by", "at", "text", SUGGESTION, PARENT, RESOLVED)
+    private val KNOWN_EVENT = setOf("id", KIND, "by", "at", "text", SUGGESTION, PARENT, RESOLVED)
 }

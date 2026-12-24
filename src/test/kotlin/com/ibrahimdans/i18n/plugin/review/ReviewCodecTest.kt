@@ -348,4 +348,14 @@ class ReviewCodecTest {
     fun `reviews that are no object make the file unreadable`() {
         assertFalse(ReviewCodec.decode("""{"version": 1, "reviews": [{"status": "approved"}]}""").readable)
     }
+
+    @Test
+    fun `a kind of a later version is written back as it was read`() {
+        val later = canonical.replace("\"kind\": \"approve\"", "\"kind\": \"escalate\"")
+
+        val reviews = ReviewCodec.read(later)
+
+        assertEquals(ReviewEventKind.COMMENT, reviews.getValue(ReviewKey("common", "cart.title")).thread.last().kind)
+        assertEquals(later, ReviewCodec.write(reviews))
+    }
 }
