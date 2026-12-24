@@ -19,7 +19,8 @@ import java.net.SocketAddress
 
 /**
  * What the running application asks, on the IDE's own server: `POST /i18n-support-plus/open` opens a key,
- * `/values` reads its translations and `/write` writes one ([BrowserKeyEditor]).
+ * `/values` reads its translations and `/write` writes one ([BrowserKeyEditor]), `/missing` lists the keys
+ * the application did not find ([RuntimeMissingKeys]).
  *
  * Any page a browser shows can reach that server. What keeps the others out: the platform refuses a
  * request whose `Host` or `Origin` is not local, before [process]; only `POST` is read, which a link or
@@ -42,7 +43,7 @@ internal class OpenKeyRequestHandler : HttpRequestHandler() {
         ApplicationManager.getApplication().executeOnPooledThread {
             var answer = NOT_FOUND
             try {
-                answer = answerTo(path, body?.let(OpenKeyRequest::parse))
+                answer = answerToBody(path, body)
             } finally {
                 // Whatever happened: the page would otherwise wait for an answer that never comes.
                 context.writeAndFlush(responseOf(answer)).addListener(ChannelFutureListener.CLOSE)
@@ -66,17 +67,29 @@ internal class OpenKeyRequestHandler : HttpRequestHandler() {
         const val PATH = "/i18n-support-plus/open"
         const val VALUES_PATH = "/i18n-support-plus/values"
         const val WRITE_PATH = "/i18n-support-plus/write"
-        private val PATHS = setOf(PATH, VALUES_PATH, WRITE_PATH)
+        const val MISSING_PATH = "/i18n-support-plus/missing"
+        private val PATHS = setOf(PATH, VALUES_PATH, WRITE_PATH, MISSING_PATH)
 
         fun isFromThisComputer(remote: SocketAddress?): Boolean =
             (remote as? InetSocketAddress)?.address?.isLoopbackAddress == true
 
-        /** A key, a path and two versions of a text: far less than this. */
+        /** A key, a path and two versions of a text: far less than this. The missing keys are sent in parts that fit. */
         private const val MAX_BODY = 100_000
 
         private val NOT_FOUND = result(HttpResponseStatus.NOT_FOUND, "not found")
 
         private fun result(status: HttpResponseStatus, result: String) = Response(status, JsonObject().apply { addProperty("result", result) })
+
+        /** What the page is told for the [body] sent to [path]; null when it was too long. */
+        fun answerToBody(path: String, body: String?): Response =
+            if (path == MISSING_PATH) list(body?.let(MissingKeysRequest::parse)) else answerTo(path, body?.let(OpenKeyRequest::parse))
+
+        /** Lists the keys of [request] in the IDE; the page is told nothing of the project. */
+        private fun list(request: MissingKeysRequest?): Response {
+            val project = request?.let { BrowserKeyOpener.projectOf(it.token) } ?: return result(HttpResponseStatus.FORBIDDEN, "refused")
+            RuntimeMissingKeys.getInstance(project).report(request.keys)
+            return result(HttpResponseStatus.OK, "listed")
+        }
 
         /** What the page is told for [request], sent to [path]. */
         fun answerTo(path: String, request: OpenKeyRequest?): Response = when (path) {

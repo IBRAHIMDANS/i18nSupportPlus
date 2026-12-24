@@ -1,6 +1,7 @@
 import { keysAt } from './find.js'
 import { checkLayout, localesOf } from './layout.js'
 import { Marks, withoutMarks } from './marks.js'
+import { MissingKeys, missingKeyOf } from './missing.js'
 import { choose, edit, report, say } from './panel.js'
 
 const PROCESSOR = 'i18nSupportPlusMarks'
@@ -17,12 +18,12 @@ const ANSWERS = {
 }
 
 /** What the IDE answers to `action`, always with a `result`. */
-async function ask(action, entry, locale, more) {
+async function post(action, body) {
   try {
     const response = await fetch(ENDPOINT + action, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ namespace: entry.namespace, key: entry.key, locale, ...more }),
+      body: JSON.stringify(body),
     })
     return await response.json()
   } catch {
@@ -30,6 +31,8 @@ async function ask(action, entry, locale, more) {
     return { result: 'no server' }
   }
 }
+
+const ask = (action, entry, locale, more) => post(action, { namespace: entry.namespace, key: entry.key, locale, ...more })
 
 const problemOf = ({ result }, entry) => ANSWERS[result]?.(entry)
 
@@ -108,6 +111,8 @@ function listen(i18n, marks) {
  */
 export function openKeysInIde() {
   const marks = new Marks()
+  // Nobody asked for it on the page: whatever the answer is, nothing is said there.
+  const missing = new MissingKeys(async keys => (await post('missing', { keys })).result === 'listed')
   return {
     type: '3rdParty',
     init(i18n) {
@@ -116,6 +121,12 @@ export function openKeysInIde() {
         type: 'postProcessor',
         name: PROCESSOR,
         process(value, keys, options, translator) {
+          try {
+            const key = missingKeyOf(i18n, keys, options, translator)
+            if (key) missing.add(key)
+          } catch {
+            // It reads i18next's insides: a version made otherwise must still show its texts.
+          }
           if (typeof value !== 'string' || value === '') return value
           const { exactUsedKey, usedKey, usedNS, usedLng } = options?.i18nResolved ?? {}
           const key = exactUsedKey ?? usedKey ?? [keys].flat().at(-1)

@@ -73,6 +73,14 @@ test('a value to write is relayed with the one it replaces, and nothing else of 
   assert.equal(await (await post({}, '{}', 'delete')).text(), 'the page')
 })
 
+test('the missing keys are relayed', async () => {
+  const keys = [{ namespace: 'common', key: 'gone', locale: 'fr', value: 'Gone' }]
+  await post({}, JSON.stringify({ keys, token: 'mine' }), 'missing')
+  assert.deepEqual(received, { url: '/i18n-support-plus/missing', body: { token: 'secret', keys, directory: app } })
+  assert.equal((await post({ Origin: 'https://example.com' }, '{"keys":[]}', 'missing')).status, 403)
+  assert.equal(received, null)
+})
+
 test('any other request goes to the server', async () => {
   assert.equal(await (await fetch(`http://127.0.0.1:${dev.address().port}/`)).text(), 'the page')
 })

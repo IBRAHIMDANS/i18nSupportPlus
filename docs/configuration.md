@@ -148,10 +148,10 @@ The import is partial by design: a rule names a function, whose calls the plugin
 
 | Setting | Default | Description |
 |---------|---------|-------------|
-| Let the running application open keys | `false` | A script of your development server can ask this IDE to open the translation of a text. For this project, on this machine: it is not shared with your team |
+| Let the running application open keys | `false` | A script of your development server can ask this IDE to open the translation of a text, and list the keys the application misses. For this project, on this machine: it is not shared with your team |
 | Let it change translations too | `false` | The script can also show the translations of a text in every locale and write your corrections to the project's files. Undo works in the IDE as usual. Needs the setting above |
 
-For i18next, [the browser package](../browser/README.md) does it: Alt+click a text to correct its translations or open them here, Alt+Shift+click to find the texts a language cuts off. Install it with `npm install --save-dev @ibrahimdans/i18n-support-plus-browser`. For any other library, this is what a script needs to know.
+For i18next, [the browser package](../browser/README.md) does it: Alt+click a text to correct its translations or open them here, Alt+Shift+click to find the texts a language cuts off, and the keys the page misses are listed in the I18n tool window. Install it with `npm install --save-dev @ibrahimdans/i18n-support-plus-browser`. For any other library, this is what a script needs to know.
 
 While the setting is on, the IDE writes `~/.i18n-support-plus/<name>.json`, readable by you alone, where `<name>` is the first 32 hexadecimal characters of the SHA-256 of the project's absolute path. It holds the `port` of the IDE and a `token`, new each time the project opens. The script then sends:
 
@@ -161,6 +161,15 @@ POST http://127.0.0.1:<port>/i18n-support-plus/open
 ```
 
 Only `token` and `key` are required; `directory` tells the applications of a monorepo apart. The key opens in the locale given, in the reference locale when that one lacks it. Write `127.0.0.1` rather than `localhost`: the IDE does not listen on IPv6, which `localhost` may mean. The answer is `{"result": "opened"}`, `"not found"`, `"refused"` or `"busy"` while the IDE indexes, and nothing else about the project.
+
+The same setting lets the script report the keys the application did not find:
+
+```
+POST http://127.0.0.1:<port>/i18n-support-plus/missing
+{"token": "…", "directory": "/path/to/the/application", "keys": [{"namespace": "common", "key": "menu.help", "locale": "fr", "value": "Help"}]}
+```
+
+They are listed in the *Missing in the Application* tab of the I18n tool window, each once, where **Create…** opens *Create Translation* with `value`, the default text of the call, for the reference locale. A key is not listed, or leaves the list, once a translation file holds it. Nothing is written without you, and the list is forgotten when the project closes. Only `key` is required in each entry. The list keeps the last 500 keys, and a request holds 100 000 bytes at most. The answer is `"listed"` or `"refused"`; a version of the plugin older than this request answers a 404 page.
 
 With *Let it change translations too*, two more requests take the same fields:
 

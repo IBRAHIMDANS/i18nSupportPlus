@@ -23,11 +23,7 @@ internal data class OpenKeyRequest(
     companion object {
         /** The request [body] writes, or null when it is none: no token, no key, not JSON. */
         fun parse(body: String): OpenKeyRequest? {
-            val json = try {
-                JsonParser.parseString(body) as? JsonObject
-            } catch (_: JsonParseException) {
-                null
-            } ?: return null
+            val json = jsonObjectOf(body) ?: return null
             return OpenKeyRequest(
                 json.text("token") ?: return null,
                 json.text("key") ?: return null,
@@ -37,11 +33,18 @@ internal data class OpenKeyRequest(
                 json.string("value")?.let { ValueEdit(it, json.string("expected")) },
             )
         }
-
-        private fun JsonObject.text(name: String): String? = string(name)?.takeIf { it.isNotBlank() }
-
-        /** As [text], a blank one included: a value may be. */
-        private fun JsonObject.string(name: String): String? =
-            this[name]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString
     }
 }
+
+/** The JSON object [body] writes, or null when it writes none. */
+internal fun jsonObjectOf(body: String): JsonObject? = try {
+    JsonParser.parseString(body) as? JsonObject
+} catch (_: JsonParseException) {
+    null
+}
+
+internal fun JsonObject.text(name: String): String? = string(name)?.takeIf { it.isNotBlank() }
+
+/** As [text], a blank one included: a value may be. */
+internal fun JsonObject.string(name: String): String? =
+    this[name]?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString

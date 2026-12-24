@@ -49,9 +49,11 @@ internal object BrowserKeyOpener {
     }
 
     /** The open project whose token [request] carries. */
-    fun projectOf(request: OpenKeyRequest?): Project? = request?.let { asked ->
-        ProjectManager.getInstance().openProjects.firstOrNull { !it.isDisposed && BrowserLink.getInstance(it).accepts(asked.token) }
-    }
+    fun projectOf(request: OpenKeyRequest?): Project? = request?.let { projectOf(it.token) }
+
+    /** The open project whose token is [token]; none once its link is off. */
+    fun projectOf(token: String): Project? =
+        ProjectManager.getInstance().openProjects.firstOrNull { !it.isDisposed && BrowserLink.getInstance(it).accepts(token) }
 
     /** The browser is in front: the window comes up from behind it, or from the task bar. */
     private fun bringToFront(project: Project) {
@@ -68,7 +70,7 @@ internal object BrowserKeyOpener {
         val config = Settings.getInstance(project).config()
         val module = moduleOf(config, project, request.directory)
         val translations = TranslationDataLoader.loadAllTranslations(project, module)
-        val (key, values) = spellingsOf(request, config).firstNotNullOfOrNull { key -> translations[key]?.let { key to it } } ?: return null
+        val (key, values) = spellingsOf(request.namespace, request.key, config).firstNotNullOfOrNull { key -> translations[key]?.let { key to it } } ?: return null
         return Found(module, key, values, ReferenceLocale.of(module, config, values.keys))
     }
 
@@ -85,16 +87,16 @@ internal object BrowserKeyOpener {
     }
 
     /** The module holding the application's code; null, the whole project, when none does. */
-    private fun moduleOf(config: Config, project: Project, directory: String?): ModuleConfig? {
+    fun moduleOf(config: Config, project: Project, directory: String?): ModuleConfig? {
         val inside = ModuleSources.FilePath.of(directory?.replace('\\', '/')?.trimEnd('/')?.plus("/_") ?: return null, project.basePath ?: "")
         return ModuleSources.scopes(config.modules).filterNotNull()
             .firstOrNull { ModuleSources.contains(it, inside) || ModuleSources.holdsCode(it, inside) }
     }
 
     /** The key as the loaded translations spell it: a default namespace is not written there. */
-    private fun spellingsOf(request: OpenKeyRequest, config: Config): List<String> {
-        val namespace = request.namespace ?: return listOf(request.key)
-        val prefixed = namespace + KeySpelling.NAMESPACE_SEPARATOR + request.key
-        return if (namespace in config.defaultNamespaces()) listOf(request.key, prefixed) else listOf(prefixed)
+    fun spellingsOf(namespace: String?, key: String, config: Config): List<String> {
+        if (namespace == null) return listOf(key)
+        val prefixed = namespace + KeySpelling.NAMESPACE_SEPARATOR + key
+        return if (namespace in config.defaultNamespaces()) listOf(key, prefixed) else listOf(prefixed)
     }
 }
