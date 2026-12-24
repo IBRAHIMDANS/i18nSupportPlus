@@ -69,6 +69,32 @@ class TableViewModelSaveValueTest : PlatformBaseTest() {
         Assertions.assertFalse(ok)
     }
 
+    // ── Two files of one locale and namespace, no module configured ───────────
+
+    private fun shown(key: String): String? = TranslationDataLoader.loadAllTranslations(project)[key]?.get("en")
+
+    @Test
+    fun saveValue_writesTheFileWhoseValueIsShown() {
+        addFileToProject("apps/a/locales/en/common.json", """{"title":"A"}""")
+        addFileToProject("apps/b/locales/en/common.json", """{"title":"B"}""")
+
+        Assertions.assertTrue(viewModel.saveValue(project, "common:title", "en", "${shown("common:title")} edited"))
+
+        Assertions.assertEquals("B edited", shown("common:title"))
+        Assertions.assertEquals("A", valueAt("apps/a/locales/en/common.json", "title"), "the file not shown is left alone")
+    }
+
+    @Test
+    fun saveValue_doesNotAddAKeyTheOtherFileHolds() {
+        addFileToProject("apps/a/locales/en/common.json", """{"other":"A"}""")
+        addFileToProject("apps/b/locales/en/common.json", """{"title":"B"}""")
+
+        Assertions.assertTrue(viewModel.saveValue(project, "common:title", "en", "Edited"))
+
+        Assertions.assertEquals("Edited", valueAt("apps/b/locales/en/common.json", "title"))
+        Assertions.assertNull(valueAt("apps/a/locales/en/common.json", "title"), "no duplicate in the first file")
+    }
+
     // ── Module scoping ────────────────────────────────────────────────────────
     // Two modules owning a file with the same namespace and locale is the normal
     // monorepo case. Without a module scope the write resolves to whichever file
