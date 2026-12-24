@@ -219,8 +219,7 @@ internal class CodeUsageIndexer(private val project: Project, private val config
 
     /** The values of the translation file [file] linking to a key, each with the key it reaches. */
     fun linkedSitesOf(file: PsiFile): List<LinkedSite> {
-        val text = file.viewProvider.contents
-        if (!text.contains('@') && !text.contains("\$t(")) return emptyList()
+        if (!LinkedMessages.mayHoldLinks(file.viewProvider.contents)) return emptyList()
         val sites = mutableListOf<LinkedSite>()
         file.accept(object : PsiRecursiveElementWalkingVisitor() {
             override fun visitElement(element: PsiElement) {

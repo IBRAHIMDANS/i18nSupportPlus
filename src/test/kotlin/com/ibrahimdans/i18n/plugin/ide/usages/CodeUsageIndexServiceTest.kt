@@ -16,9 +16,12 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.openapi.fileTypes.PlainTextFileType
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.guessProjectDir
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.PsiTestUtil
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -43,6 +46,22 @@ class CodeUsageIndexServiceTest : PlatformBaseTest() {
         val before = service.filesRead()
         block()
         return service.filesRead() - before
+    }
+
+    /** How many translation files [block] made the index read for their linking values. */
+    private fun translationReadsDuring(block: () -> Unit): Long {
+        val before = service.linkedFilesRead()
+        block()
+        return service.linkedFilesRead() - before
+    }
+
+    private fun translation(locale: String, content: String, name: String = "translation"): PsiFile =
+        myFixture.addFileToProject("locales/$locale/$name.json", content)
+
+    private fun write(file: PsiFile, text: String) = WriteCommandAction.runWriteCommandAction(project) {
+        val document = myFixture.getDocument(file)
+        document.setText(text)
+        PsiDocumentManager.getInstance(project).commitDocument(document)
     }
 
     @AfterEach
@@ -303,6 +322,166 @@ class CodeUsageIndexServiceTest : PlatformBaseTest() {
 
         Assertions.assertEquals(0, whileTyping, "nothing read before the pause")
         Assertions.assertTrue(afterPause >= 2, "every file read again, read $afterPause")
+    }
+
+    @Test
+    fun `a keystroke in a translation file reads only that one`() {
+        val en = translation("en", """{"save": "Save"}""")
+        translation("fr", """{"save": "Enregistrer"}""")
+        translation("de", """{"save": "Speichern"}""")
+        count("save")
+
+        val reads = translationReadsDuring {
+            write(en, """{"save": "Saved"}""")
+            count("save")
+        }
+
+        Assertions.assertEquals(1, reads)
+    }
+
+    /** A link is resolved against every translation file: the files writing one are read again with the edited one. */
+    @Test
+    fun `a keystroke in a translation file reads it and the linking ones, not the others`() {
+        val en = translation("en", """{"save": "Save"}""")
+        translation("fr", """{"save": "Enregistrer", "button": "@:save"}""")
+        translation("de", """{"save": "Speichern"}""")
+        count("save")
+
+        val reads = translationReadsDuring {
+            write(en, """{"save": "Saved"}""")
+            Assertions.assertEquals(1, count("save"))
+        }
+
+        Assertions.assertEquals(2, reads)
+    }
+
+    @Test
+    fun `an image created reads the linking files only`() {
+        translation("en", """{"save": "Save", "button": "@:save"}""")
+        translation("fr", """{"save": "Enregistrer"}""")
+        count("save")
+
+        val reads = translationReadsDuring {
+            myFixture.addFileToProject("src/assets/logo.png", "png")
+            Assertions.assertEquals(1, count("save"))
+        }
+
+        Assertions.assertEquals(1, reads)
+    }
+
+    @Test
+    fun `a link written, then removed, is counted then not`() {
+        val en = translation("en", """{"save": "Save", "button": "Click"}""")
+        Assertions.assertEquals(0, count("save"))
+
+        write(en, """{"save": "Save", "button": "@:save"}""")
+        Assertions.assertEquals(1, count("save"))
+
+        write(en, """{"save": "Save", "button": "Click"}""")
+        Assertions.assertEquals(0, count("save"))
+    }
+
+    /** The link stays as it was: the key it names appears in another file. */
+    @Test
+    fun `a key declared after a link to it counts the link`() {
+        translation("en", """{"button": "@:save"}""")
+        val fr = translation("fr", """{"other": "Autre"}""")
+        Assertions.assertEquals(0, count("save"))
+
+        write(fr, """{"save": "Enregistrer"}""")
+
+        Assertions.assertEquals(1, count("save"))
+    }
+
+    @Test
+    fun `a link changed on disk, with no document open, is counted`() {
+        val en = translation("en", """{"save": "Save", "button": "Click"}""").virtualFile
+        Assertions.assertEquals(0, count("save"))
+
+        WriteAction.runAndWait<Exception> { VfsUtil.saveText(en, """{"save": "Save", "button": "@:save"}""") }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        Assertions.assertEquals(1, count("save"))
+    }
+
+    @Test
+    fun `a linking file created, renamed, moved then deleted is followed`() {
+        translation("en", """{"save": "Save"}""")
+        Assertions.assertEquals(0, count("save"))
+
+        val file = translation("fr", """{"button": "@:save"}""").virtualFile
+        fun paths() = index.usages("save").map { it.path }
+        Assertions.assertEquals(listOf(file.path), paths())
+
+        WriteCommandAction.runWriteCommandAction(project) { file.rename(this, "menu.json") }
+        Assertions.assertEquals(listOf(file.path), paths())
+
+        val target = myFixture.tempDirFixture.findOrCreateDir("locales/es")
+        WriteCommandAction.runWriteCommandAction(project) { file.move(this, target) }
+        Assertions.assertEquals(listOf(file.path), paths())
+
+        WriteCommandAction.runWriteCommandAction(project) { file.delete(this) }
+        Assertions.assertEquals(emptyList<String>(), paths())
+    }
+
+    @Test
+    fun `a linking file renamed to another type leaves the index`() {
+        translation("en", """{"save": "Save"}""")
+        val file = translation("fr", """{"button": "@:save"}""").virtualFile
+        Assertions.assertEquals(1, count("save"))
+
+        WriteCommandAction.runWriteCommandAction(project) { file.rename(this, "translation.png") }
+
+        Assertions.assertEquals(0, count("save"))
+    }
+
+    @Test
+    fun `a folder of linking files renamed then deleted is followed`() {
+        translation("en", """{"save": "Save"}""")
+        val file = translation("fr", """{"button": "@:save"}""").virtualFile
+        val folder = file.parent
+        Assertions.assertEquals(1, count("save"))
+
+        WriteCommandAction.runWriteCommandAction(project) { folder.rename(this, "it") }
+        Assertions.assertEquals(listOf(file.path), index.usages("save").map { it.path })
+
+        WriteCommandAction.runWriteCommandAction(project) { folder.delete(this) }
+        Assertions.assertEquals(0, count("save"))
+    }
+
+    @Test
+    fun `a linking file in a folder excluded since is not counted, and is once included again`() {
+        translation("en", """{"save": "Save"}""")
+        val folder = translation("fr", """{"button": "@:save"}""").virtualFile.parent
+        Assertions.assertEquals(1, count("save"))
+
+        PsiTestUtil.addExcludedRoot(myFixture.module, folder)
+        try {
+            Assertions.assertEquals(0, count("save"))
+        } finally {
+            PsiTestUtil.removeExcludedRoot(myFixture.module, folder)
+        }
+
+        Assertions.assertEquals(1, count("save"))
+    }
+
+    @Test
+    fun `a file whose reading is interrupted is read by the next question`() {
+        translation("en", """{"save": "Save"}""")
+        val fr = translation("fr", """{"button": "Click"}""")
+        val de = translation("de", """{"button": "Klick"}""")
+        Assertions.assertEquals(0, count("save"))
+        write(fr, """{"button": "@:save"}""")
+        write(de, """{"button": "@:save"}""")
+
+        service.onLinkedRead = { throw ProcessCanceledException() }
+        try {
+            Assertions.assertThrows(ProcessCanceledException::class.java) { count("save") }
+        } finally {
+            service.onLinkedRead = null
+        }
+
+        Assertions.assertEquals(2, count("save"))
     }
 
     private fun openConfigFile(): Document {
