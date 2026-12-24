@@ -33,6 +33,18 @@ class ExtractDefaultValueTest : ExtractionTestBase() {
             myFixture.checkResult(patched)
         }
 
+    /** `menu` is a text: no file can hold `menu.save`, and the call would name a key that does not exist. */
+    @Test
+    fun aKeyNoFileTakesLeavesTheTextInTheCode() = myFixture.runWithConfig(config("json")) {
+        myFixture.addFileToProject("locales/en/account.json", """{"menu": "Menu"}""")
+        myFixture.configureByText("save.js", "const a = 'Save <caret>changes';")
+        TestDialogManager.setTestInputDialog(predefinedTextInputDialog("account:menu.save"))
+
+        myFixture.launchActionAndWait(myFixture.findSingleIntention(hint))
+
+        myFixture.checkResult("const a = 'Save changes';")
+    }
+
     @Test
     fun offTheCallIsUnchanged() = extract(module(writeDefaultValue = false), "const a = i18n.t('account:save');")
 
