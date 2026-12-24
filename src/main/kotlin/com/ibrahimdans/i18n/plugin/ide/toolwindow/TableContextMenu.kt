@@ -122,6 +122,7 @@ internal class TableContextMenu(
         menu.add(JMenuItem(PluginBundle.message("toolwindow.table.open.file")).apply {
             addActionListener { openSelectedRowFile() }
         })
+        acceptDraftsMenuItem()?.let(menu::add)
         menu.addSeparator()
         keyMenuItems(keys).forEach(menu::add)
         // Non-orphan rows of the selection are left out, and the label counts only what is deleted.
@@ -148,6 +149,36 @@ internal class TableContextMenu(
             machineItems.forEach(menu::add)
         }
         menu.show(table, x, y)
+    }
+
+    /** *Accept Fuzzy Translation*, the selected PO drafts taken as they are; null when none is selected. */
+    internal fun acceptDraftsMenuItem(): JMenuItem? {
+        val table = host.table
+        val drafts = host.rows.associate { it.key to it.fuzzy }
+        val locales = table.selectedColumns.toList().mapNotNull(host::localeAt)
+        val cells = table.selectedRows.toList().flatMap { row ->
+            val key = table.getValueAt(row, host.keyColumn) as? String ?: return@flatMap emptyList()
+            locales.filter { it in drafts[key].orEmpty() }.map { key to it }
+        }
+        if (cells.isEmpty()) return null
+        val label = if (cells.size > 1) PluginBundle.message("toolwindow.table.accept.drafts", cells.size)
+        else PluginBundle.message("toolwindow.table.accept.draft")
+        return JMenuItem(label).apply {
+            name = "toolwindow.table.accept.draft"
+            addActionListener { acceptDrafts(cells) }
+        }
+    }
+
+    private fun acceptDrafts(cells: List<Pair<String, String>>) {
+        val left = viewModel.acceptDrafts(project, cells, moduleConfig)
+        if (left.isNotEmpty()) {
+            Messages.showErrorDialog(
+                project,
+                PluginBundle.message("toolwindow.table.accept.draft.failed", left.joinToString { "${it.first} (${it.second})" }),
+                PluginBundle.message("toolwindow.table.accept.draft.command"),
+            )
+        }
+        host.refresh()
     }
 
     private val keyActions = TableKeyActions(project, moduleConfig, host::refresh)

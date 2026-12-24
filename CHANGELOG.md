@@ -30,6 +30,7 @@
 
 ### Fixes
 
+- [Tool window] **Accept a fuzzy draft as it is**: right-click the selected cells in the Table and choose *Accept Fuzzy Translation*; the flag is removed, and one Ctrl+Z brings it back.
 - [Translate] ***Fill Missing Translations* offers fuzzy PO drafts**, and the translation you accept replaces the draft.
 - [Extraction] **Internationalize says why a text stays in the code** when its key cannot be written, instead of blaming a missing translation file.
 - [Reviews] **A review or note that cannot be read follows its key** when it is renamed, moved or deleted, its content untouched.

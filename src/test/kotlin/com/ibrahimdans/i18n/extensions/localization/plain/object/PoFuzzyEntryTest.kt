@@ -8,8 +8,10 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.StatusFilter
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationStatsAnalyzer
 import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.extensions.PluginId
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.junit.jupiter.api.Test
@@ -65,5 +67,24 @@ class PoFuzzyEntryTest : PlatformBaseTest() {
         Assertions.assertTrue("msgid \"hello\"\nmsgstr \"Coucou\"" in catalogue(), catalogue())
         Assertions.assertTrue("msgstr \"Salut\"" in catalogue(), catalogue())
         Assertions.assertFalse("fuzzy" in catalogue(), catalogue())
+    }
+
+    @Test
+    fun draftsAcceptedAsTheyAreLoseTheirFlagInOneUndo() = withCatalogue(
+        "#, fuzzy\nmsgid \"hello\"\nmsgstr \"Bonjour\"\n\n#, fuzzy\nmsgid \"bye\"\nmsgstr \"Salut\"\n"
+    ) {
+        val viewModel = TableViewModel()
+        val file = myFixture.findFileInTempDir(CATALOGUE)
+        myFixture.openFileInEditor(file)
+        val before = catalogue()
+
+        val left = viewModel.acceptDrafts(project, listOf("hello" to "fr", "bye" to "fr"))
+
+        Assertions.assertEquals(emptyList<Pair<String, String>>(), left)
+        Assertions.assertFalse("fuzzy" in catalogue(), catalogue())
+        Assertions.assertTrue("msgstr \"Bonjour\"" in catalogue() && "msgstr \"Salut\"" in catalogue(), catalogue())
+
+        UndoManager.getInstance(project).undo(FileEditorManager.getInstance(project).selectedEditor)
+        Assertions.assertEquals(before, catalogue())
     }
 }

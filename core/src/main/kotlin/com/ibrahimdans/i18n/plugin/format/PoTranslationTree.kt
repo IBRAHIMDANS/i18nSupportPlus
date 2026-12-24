@@ -196,18 +196,27 @@ class PoEntry internal constructor(
      */
     fun rewrite(text: String, newValue: String): List<Pair<TextSpan, String>> {
         if (plural) return emptyList()
-        val edits = mutableListOf(msgstr to "\"${escape(newValue)}\"")
-        if (fuzzy) {
-            for (line in flagLines) {
-                val written = text.substring(line.start, line.end).trimEnd('\n', '\r')
-                val kept = written.trim().removePrefix("#,").split(',').map { it.trim() }
-                    .filter { it.isNotEmpty() && it != "fuzzy" }
-                edits += if (kept.isEmpty()) line to ""
-                else TextSpan(line.start, line.start + written.length) to "#, ${kept.joinToString(", ")}"
-            }
-            previousLines.forEach { edits += it to "" }
+        return lastFirst(unflag(text) + (msgstr to "\"${escape(newValue)}\""))
+    }
+
+    /**
+     * The replacements of [text] taking a fuzzy draft as it is, last first: its flag and `#|` lines go as
+     * in [rewrite], its `msgstr` stays. None for an entry that is not fuzzy.
+     */
+    fun accept(text: String): List<Pair<TextSpan, String>> = lastFirst(unflag(text))
+
+    private fun lastFirst(edits: List<Pair<TextSpan, String>>) = edits.sortedByDescending { it.first.start }
+
+    private fun unflag(text: String): List<Pair<TextSpan, String>> {
+        if (!fuzzy) return emptyList()
+        val flags = flagLines.map { line ->
+            val written = text.substring(line.start, line.end).trimEnd('\n', '\r')
+            val kept = written.trim().removePrefix("#,").split(',').map { it.trim() }
+                .filter { it.isNotEmpty() && it != "fuzzy" }
+            if (kept.isEmpty()) line to ""
+            else TextSpan(line.start, line.start + written.length) to "#, ${kept.joinToString(", ")}"
         }
-        return edits.sortedByDescending { it.first.start }
+        return flags + previousLines.map { it to "" }
     }
 
     private fun escape(text: String): String =

@@ -122,6 +122,17 @@ class PoTranslationTreeTest {
     }
 
     @Test
+    fun `accepting a draft drops its flag and previous text, its msgstr untouched`() {
+        val text = "#, fuzzy, php-format\n#| msgid \"Helo\"\nmsgid \"hello\"\nmsgstr \"\"\n\"Bon\"\n\"jour\"\n"
+
+        val accepted = PoTranslationTree.editableEntries(text).single().accept(text)
+            .fold(text) { result, (span, replacement) -> result.replaceRange(span.start, span.end, replacement) }
+
+        assertEquals("#, php-format\nmsgid \"hello\"\nmsgstr \"\"\n\"Bon\"\n\"jour\"\n", accepted)
+        assertEquals(emptyList<Any>(), PoTranslationTree.editableEntries(accepted).single().accept(accepted))
+    }
+
+    @Test
     fun `a plural entry is not rewritten`() {
         val text = "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"un\"\nmsgstr[1] \"des\""
 
