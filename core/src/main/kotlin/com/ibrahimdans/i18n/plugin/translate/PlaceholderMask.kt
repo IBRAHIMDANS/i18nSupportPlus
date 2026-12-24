@@ -3,6 +3,14 @@ package com.ibrahimdans.i18n.plugin.translate
 import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
 
 /**
+ * This translation with the whitespace [source] starts and ends with in place of its own: `"Price: "` is
+ * joined to an amount, and an engine drops the space or adds a line break. A blank one stays as it is.
+ */
+internal fun String.withEdgesOf(source: String): String =
+    if (isBlank()) this
+    else source.takeWhile { it.isWhitespace() } + trim() + source.takeLastWhile { it.isWhitespace() }
+
+/**
  * Hides what a translation engine must not touch — variables, markup tags, ICU syntax — behind
  * neutral `<x id="N"/>` tags, and puts it back afterwards.
  *

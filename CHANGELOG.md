@@ -90,6 +90,7 @@
 - [Translate] **An engine's API key is only sent to the address you entered it for**: when an engine's URL changes, in your settings or in the project's files, nothing is sent until you enter or confirm the key on the *Machine Translation* page. Keys already saved keep working at the address of the engine's preset, and for DeepL Free and Pro; for any other (OpenAI, Mistral, a gateway), confirm them once. Removing an engine also removes its key.
 - [Translate] **An engine is called local only when its URL is on this machine**: an OpenAI-compatible or LibreTranslate engine pointed to a remote address was still shown with *nothing leaves this machine*.
 - [Translate] **Variables of Laravel, Symfony and printf are kept by a machine translation**: `:name`, `%name%`, `%.2f` or `%(count)d` came back translated. A pseudo-locale keeps them too.
+- [Translate] **A machine translation keeps the spaces around a text**: `"Price: "` lost its last space, and the amount shown after it stuck to the colon.
 
 ## 1.24.0 - 2026-12-21
 
