@@ -53,6 +53,7 @@
 - [Review] **A review file whose list of reviews is malformed is no longer overwritten**.
 - [Review] **A thread entry written by a later version of the plugin keeps its kind** when the file is saved again.
 - [Translate] **A key note the plugin cannot read is no longer erased** when another note is written in `.i18n-context.json`.
+- [Folding] **A `<Trans i18nKey>` folds on its own**: inside a `map`, a `render` or a `useMemo`, the whole surrounding call was replaced by the translation.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
 - [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.

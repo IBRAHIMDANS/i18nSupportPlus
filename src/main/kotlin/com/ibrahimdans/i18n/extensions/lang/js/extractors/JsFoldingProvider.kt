@@ -151,7 +151,9 @@ internal class JsFoldingProvider: FoldingProvider {
         // A ternary key folds each branch to its own value: the whole call would show only one.
         // A Paraglide member folds with its own call, `m.hello(…)`, or alone when passed along
         // uncalled: the call around it (`render(m.hello)`) is not its own.
+        // Neither is the one around an attribute: `items.map(i => <Trans i18nKey="x"/>)`.
         val callExpr = when {
+            psiElement is XmlAttributeValue -> null
             PARAGLIDE_MESSAGE.canExtract(psiElement) ->
                 (psiElement.parent as? JSCallExpression)?.takeIf { it.methodExpression === psiElement }
             ternaryArgument(psiElement) != null -> null
