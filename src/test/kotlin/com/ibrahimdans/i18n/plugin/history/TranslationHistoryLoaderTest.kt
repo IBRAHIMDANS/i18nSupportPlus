@@ -193,6 +193,18 @@ class TranslationHistoryLoaderTest {
         assertStale(afterSourceChange("src/locale/messages.xlf" to source("Save"), "src/locale/messages.fr.xlf" to fr, source("Save and close"))[save])
     }
 
+    /** A fuzzy draft counts as untranslated, so it has no freshness: the tool window warns of the draft itself. */
+    @Test
+    fun `a fuzzy PO entry is not called stale`() {
+        val result = afterSourceChange(
+            "po/en.po" to "msgid \"save\"\nmsgstr \"Save\"\n",
+            "po/fr.po" to "#, fuzzy\nmsgid \"save\"\nmsgstr \"Enregistrer\"\n",
+            "msgid \"save\"\nmsgstr \"Save and close\"\n",
+        )
+
+        assertEquals(null, result[save])
+    }
+
     @Test
     fun `a source filled after the translation is no change of the source`() {
         val result = afterSourceChange("po/en.po" to "msgid \"save\"\nmsgstr \"\"\n", "po/fr.po" to "msgid \"save\"\nmsgstr \"Enregistrer\"\n", "msgid \"save\"\nmsgstr \"Save\"\n")
