@@ -225,9 +225,10 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
                         // Key partially resolved — generate missing chain
                         if (generator.isSuitable(element.value())) {
                             val path = element.pathToCreate(ref.unresolved)
-                            if (order == null) generator.generate(element.value(), fullKey, path, value)
-                            else generator.generate(element.value(), fullKey, path, value) { existing -> positionOf(fullKey, path, order, existing) }
-                            written = true
+                            val result =
+                                if (order == null) generator.generate(element.value(), fullKey, path, value)
+                                else generator.generate(element.value(), fullKey, path, value) { existing -> positionOf(fullKey, path, order, existing) }
+                            written = result.written
                         }
                     }
                 }

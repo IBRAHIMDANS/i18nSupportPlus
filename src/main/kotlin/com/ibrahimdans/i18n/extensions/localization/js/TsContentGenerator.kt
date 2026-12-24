@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.js
 
 import com.ibrahimdans.i18n.ContentGenerator
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
@@ -43,18 +44,17 @@ class TsContentGenerator : ContentGenerator {
     override fun isSuitable(element: PsiElement): Boolean = element is JSObjectLiteralExpression
 
     /** Adds `key: 'value'` to [item], an object literal; [value] is the text of the value. */
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) {
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult =
         insert(item as JSObjectLiteralExpression, listOf(key), value)
-    }
 
     /**
      * Writes the [unresolved] segments of [fullKey] into [element], the deepest object of the
      * catalogue the key reaches, unless that object is built in code — then nothing is written, and
      * a warning says which key and file to complete by hand.
      */
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) {
-        val obj = element as? JSObjectLiteralExpression ?: return
-        val first = unresolved.firstOrNull() ?: return
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?): WriteResult {
+        val obj = element as? JSObjectLiteralExpression ?: return WriteResult.UNSUPPORTED
+        val first = unresolved.firstOrNull() ?: return WriteResult.KEPT
         // A property of that name already there holds a value the catalogue builds (`home: homeEn`):
         // writing a second one would hide it.
         if (TsObjectInsertion.isBuilt(obj) || obj.findProperty(first.text) != null) {
@@ -63,12 +63,12 @@ class TsContentGenerator : ContentGenerator {
                 PluginBundle.getMessage("ts.catalog.write.refused", fullKey.source, obj.containingFile.name),
                 NotificationType.WARNING
             )
-            return
+            return WriteResult.BUILT_IN_CODE
         }
-        insert(obj, unresolved.map { it.text }, translationValue ?: fullKey.source)
+        return insert(obj, unresolved.map { it.text }, translationValue ?: fullKey.source)
     }
 
-    private fun insert(obj: JSObjectLiteralExpression, segments: List<String>, value: String) {
+    private fun insert(obj: JSObjectLiteralExpression, segments: List<String>, value: String): WriteResult {
         val project = obj.project
         val config = Settings.getInstance(project).config()
         val key = segments.first()
@@ -77,6 +77,7 @@ class TsContentGenerator : ContentGenerator {
                 if (config.extractSorted) props.takeWhile { config.keyOrder.comparator.compare(it.name ?: "", key) < 0 } else props
             }
         }
+        return WriteResult.WRITTEN
     }
 
     private fun quote(value: String): String =

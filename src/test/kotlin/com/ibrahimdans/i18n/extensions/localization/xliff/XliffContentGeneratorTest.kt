@@ -1,11 +1,13 @@
 package com.ibrahimdans.i18n.extensions.localization.xliff
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
+import com.intellij.openapi.command.WriteCommandAction
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -47,5 +49,17 @@ class XliffContentGeneratorTest : PlatformBaseTest() {
         }
 
         Assertions.assertEquals("en", sourceLanguageOf(generator.generateContent(fullKey, "Hello")))
+    }
+
+    @Test
+    fun `a file with no place for a unit is left, and the caller told`() {
+        val content = "<xliff version=\"1.2\"></xliff>"
+        val file = myFixture.configureByText("messages.xlf", content)
+        var result: WriteResult? = null
+
+        WriteCommandAction.runWriteCommandAction(project) { result = generator.write(file, "greet", "Hello") }
+
+        Assertions.assertEquals(WriteResult.UNSUPPORTED, result)
+        Assertions.assertEquals(content, file.text)
     }
 }

@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.LocalizationConfigImpl
 import com.ibrahimdans.i18n.LocalizationFileType
 import com.ibrahimdans.i18n.TranslationReferenceAssistant
 import com.ibrahimdans.i18n.WorkspaceFile
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
@@ -91,21 +92,22 @@ internal class PropertiesContentGenerator : ContentGenerator {
 
     override fun isSuitable(element: PsiElement): Boolean = element.containingFile is PropertiesFile
 
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) {
-        val file = item.containingFile as? PropertiesFile ?: return
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult {
+        val file = item.containingFile as? PropertiesFile ?: return WriteResult.UNSUPPORTED
         val separator = Settings.getInstance(item.project).config().keySeparator
         val property = PropertiesElementFactory.createProperty(item.project, key, value, '=', PropertyKeyValueFormat.MEMORY)
         val anchor = anchorFor(file.properties.mapNotNull { it.unescapedKey }, key, separator)
             ?.let(file::findPropertyByKey)
         if (anchor != null) file.addPropertyAfter(property, anchor) else file.addProperty(property)
+        return WriteResult.WRITTEN
     }
 
     /** [fullKey] written whole, its levels joined by the key separator, whatever part of it the file already holds. */
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) {
-        if (unresolved.isEmpty()) return
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?): WriteResult {
+        if (unresolved.isEmpty()) return WriteResult.KEPT
         val separator = Settings.getInstance(element.project).config().keySeparator
         val key = fullKey.compositeKey.joinToString(separator) { it.text }
-        generateTranslationEntry(element, key, translationValue ?: fullKey.source)
+        return generateTranslationEntry(element, key, translationValue ?: fullKey.source)
     }
 
     companion object {

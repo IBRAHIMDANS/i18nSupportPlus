@@ -97,24 +97,24 @@ private class YamlContentGenerator: ContentGenerator {
      * YAML code style, the insertion re-indented the mapping's existing lines to two spaces, a diff
      * on lines nobody touched.
      */
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) = addEntry(item, key, value, null)
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult = addEntry(item, key, value, null)
 
     /** See [generateTranslationEntry]; [position] places the key in a file not kept sorted, last without one. */
-    private fun addEntry(item: PsiElement, key: String, value: String, position: ((List<String>) -> Int)?) {
+    private fun addEntry(item: PsiElement, key: String, value: String, position: ((List<String>) -> Int)?): WriteResult {
         val project = item.project
         val generator = YAMLElementGenerator.getInstance(project)
         if (item is YAMLDocument) {
             // Empty when it was read, it may have received a first key since: the next ones join it.
             PsiTreeUtil.getChildOfType(item, YAMLMapping::class.java)?.let { return addEntry(it, key, value, position) }
             item.add(entryAt(project, key, value, 0))
-            return
+            return WriteResult.WRITTEN
         }
         val obj = (item as YAMLMapping)
         val props = obj.keyValues
         if (props.isEmpty()) {
             // An empty flow mapping, `{}`: no key to take the column of, left to the code style.
             obj.addAfter(generator.createYamlKeyValue(spellKey(key), value), obj.addAfter(generator.createEol(), item.node.firstChildNode.psi))
-            return
+            return WriteResult.WRITTEN
         }
         val column = YAMLUtil.getIndentToThisElement(props.first())
         val keyValue = entryAt(project, key, value, column)
@@ -122,7 +122,7 @@ private class YamlContentGenerator: ContentGenerator {
         val empty = obj.getKeyValueByKey(key)
         if (empty != null && empty.value == null) {
             PostprocessReformattingAspect.getInstance(project).disablePostprocessFormattingInside { empty.replace(keyValue) }
-            return
+            return WriteResult.WRITTEN
         }
         val config = Settings.getInstance(project).config()
         val before = when {
@@ -142,6 +142,7 @@ private class YamlContentGenerator: ContentGenerator {
                 obj.addAfter(keyValue, anchor)
             }
         }
+        return WriteResult.WRITTEN
     }
 
     /** `key: value` as it reads at [column], the key spelled as YAML needs: the lines of a nested [value] shifted under the key. */
@@ -158,19 +159,19 @@ private class YamlContentGenerator: ContentGenerator {
         return PsiTreeUtil.findChildOfType(generator.createDummyYamlWithText(text), YAMLKeyValue::class.java)!!
     }
 
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) =
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?): WriteResult =
         addChain(element, fullKey, unresolved, translationValue, null)
 
     override fun generate(
         element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: (List<String>) -> Int,
-    ) = addChain(element, fullKey, unresolved, translationValue, position)
+    ): WriteResult = addChain(element, fullKey, unresolved, translationValue, position)
 
     private fun addChain(
         element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: ((List<String>) -> Int)?,
-    ) {
-        val first = unresolved.firstOrNull() ?: return
+    ): WriteResult {
+        val first = unresolved.firstOrNull() ?: return WriteResult.KEPT
         val indent = LocalizationSettingsPanel.indent(element.project, "yaml")
-        addEntry(element, first.text, generateContent(unresolved.drop(1), translationValue ?: fullKey.source, indent), position)
+        return addEntry(element, first.text, generateContent(unresolved.drop(1), translationValue ?: fullKey.source, indent), position)
     }
 }
 
