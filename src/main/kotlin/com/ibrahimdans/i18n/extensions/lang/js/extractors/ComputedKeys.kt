@@ -42,11 +42,21 @@ internal object ComputedKeys {
         }
     }
 
-    /** The computed key [literal] starts, or is as a template; null when it starts none. */
+    /** The computed key [literal] starts, is as a template, or ends when nothing written starts it ([endsUnknownKey]); null for any other piece. */
     fun startedBy(literal: JSLiteralExpression): JSExpression? {
         val sum = concatenationOf(literal) ?: return (literal as? JSStringTemplateExpression)?.takeIf { it.arguments.isNotEmpty() }
-        return sum.takeIf { operandsOf(it, literal).first() === literal }
+        val operands = operandsOf(sum, literal)
+        return sum.takeIf { operands.first() === literal || endsUnknownKey(operands, literal) }
     }
+
+    /**
+     * Whether [literal] is the last of [operands], after a start only known at runtime: `prefix + '.title'`, which
+     * reaches the keys ending with `.title` as `` `${prefix}.title` `` does. Only from a separator on: the `'s'` of
+     * `name + 's'` would reach every key ending with that letter.
+     */
+    private fun endsUnknownKey(operands: List<JSExpression>, literal: JSLiteralExpression): Boolean =
+        operands.last() === literal && operands.first().let { it !is JSLiteralExpression && it !is JSConditionalExpression } &&
+            literal.isQuotedLiteral && literal.stringValue?.firstOrNull()?.isLetterOrDigit() == false
 
     /** What gives [expression]'s value to its call or attribute: itself, or the parentheses and ternaries it is a branch of. */
     fun placeOf(expression: JSExpression): JSExpression {

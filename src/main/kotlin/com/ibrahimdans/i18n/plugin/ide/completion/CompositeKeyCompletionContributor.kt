@@ -14,6 +14,7 @@ import com.ibrahimdans.i18n.plugin.tree.ContextOption
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.tree.Tree
+import com.ibrahimdans.i18n.plugin.utils.KeyElementType
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
@@ -65,8 +66,8 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
 
     private fun isKey(element: PsiElement): Boolean =
         lang.canExtractKey(element, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }) ||
-            // The start of `t('errors.' + code)`.
-            lang.computedKeyOf(element) != null
+            // The start of `t('errors.' + code)`, not the end of `t(prefix + '.title')`.
+            lang.computedKeyOf(element)?.keyElements?.firstOrNull()?.type == KeyElementType.LITERAL
 
     /**
      * Groups plural forms under their base key, so that a plural is offered once.

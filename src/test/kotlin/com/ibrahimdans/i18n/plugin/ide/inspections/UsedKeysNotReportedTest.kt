@@ -58,6 +58,19 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a concatenation with an unknown start reaches the keys sharing its end`() {
+        assertEquals(
+            listOf("icon", "subtitle"),
+            unused("""{"home": {"title": "a", "icon": "b"}, "subtitle": "c"}""", "export const m = (prefix: string) => i18n.t(prefix + '.title');"),
+        )
+    }
+
+    @Test
+    fun `an unknown start followed by a piece of a name reaches nothing`() {
+        assertEquals(listOf("items"), unused("""{"items": "a"}""", "export const m = (name: string) => i18n.t(name + 's');"))
+    }
+
+    @Test
     fun `a concatenation of literals names its key`() {
         assertEquals(listOf("away"), unused("""{"menu": {"home": "a", "away": "b"}}""", "export const m = () => i18n.t('menu.' + 'home');"))
     }

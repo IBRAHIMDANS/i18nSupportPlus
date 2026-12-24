@@ -102,7 +102,8 @@ interface Lang : CodeLang {
     /**
      * The key a translation call builds at runtime when [element] is the literal it starts with —
      * `'errors.'` of `t('errors.' + code)` — or the template it is, each computed part written as an
-     * empty interpolation; null when [element] starts none, the default. A piece of a concatenation is
+     * empty interpolation; null when [element] starts none, the default. The literal ending such a key counts
+     * when none starts it, `'.title'` of `t(prefix + '.title')`. A piece of a concatenation is
      * no key: [canExtractKey] refuses it.
      */
     fun computedKeyOf(element: PsiElement): RawKey? = null
