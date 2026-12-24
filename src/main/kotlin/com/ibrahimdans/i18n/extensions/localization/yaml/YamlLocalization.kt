@@ -104,6 +104,8 @@ private class YamlContentGenerator: ContentGenerator {
         val project = item.project
         val generator = YAMLElementGenerator.getInstance(project)
         if (item is YAMLDocument) {
+            // Empty when it was read, it may have received a first key since: the next ones join it.
+            PsiTreeUtil.getChildOfType(item, YAMLMapping::class.java)?.let { return addEntry(it, key, value, position) }
             item.add(entryAt(project, key, value, 0))
             return
         }

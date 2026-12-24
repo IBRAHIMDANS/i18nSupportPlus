@@ -194,6 +194,26 @@ class BatchExtractI18nActionTest : ExtractionTestBase() {
         assertEquals("""{"save": "Save"}""", translationsText("assets/test.json"))
     }
 
+    @Test
+    fun severalKeysOfAGroupGoToAnEmptyYamlFile() = extractsToAnEmptyYamlFile("ref.", listOf("ref:", "hello: Hello", "goodbye: Goodbye"))
+
+    @Test
+    fun severalKeysGoToAnEmptyYamlFile() = extractsToAnEmptyYamlFile("", listOf("hello: Hello", "goodbye: Goodbye"))
+
+    private fun extractsToAnEmptyYamlFile(group: String, expected: List<String>) = myFixture.runWithConfig(config("yml")) {
+        myFixture.addFileToProject("assets/test.yml", "")
+        val candidates = candidatesOf(twoTexts)
+        acceptDefaultValues()
+
+        BatchExtractI18nAction().extract(project, myFixture.editor, candidates.zip(listOf("test:${group}hello", "test:${group}goodbye")))
+        waitForAsyncWork()
+
+        val lines = translationsText("assets/test.yml").lines().filter { it.isNotBlank() }
+        assertEquals(expected, lines.map { it.trim() })
+        val (hello, goodbye) = lines.takeLast(2).map { line -> line.takeWhile { it == ' ' } }
+        Assertions.assertEquals(hello, goodbye, "both keys on the same level")
+    }
+
     private fun previewOf(candidates: List<Candidate>): I18nizePreviewModel =
         ReadAction.compute<I18nizePreviewModel, RuntimeException> { BatchExtractI18nAction().preview(candidates, myFixture.file) }
 
