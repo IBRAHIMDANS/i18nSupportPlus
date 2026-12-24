@@ -41,7 +41,7 @@ object KeyResolver {
         // elements of their own: without it, `` t(`a.b`) `` was read as the three segments `` ` ``, `a.b`, `` ` ``.
         if (config.usesFlatKeys()) return KeyParserBuilder.withoutTokenizer().withTemplateNormalizer().build()
             .parse(rawKey, true, config.firstComponentNs)
-            ?.let { flatPrefixed(it, config.keySeparator) }
+            ?.let { withFallbacks(flatPrefixed(it, config.keySeparator), context) }
 
         val syntax = context.callerSyntax
         val templateSeparator = (syntax as? KeySyntax.Namespaced)?.nsSeparator

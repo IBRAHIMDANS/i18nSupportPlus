@@ -53,6 +53,7 @@
 - [Review] **A review file whose list of reviews is malformed is no longer overwritten**.
 - [Review] **A thread entry written by a later version of the plugin keeps its kind** when the file is saved again.
 - [Translate] **A key note the plugin cannot read is no longer erased** when another note is written in `.i18n-context.json`.
+- [i18next] **`fallbackNS` also applies to flat keys**: a key found only in the fallback namespace was reported as unresolved.
 - [i18next] **`fallbackNS` also applies without a namespace in `useTranslation()`**: a key found only in the fallback namespace is no longer reported as unresolved, and resolves, folds and completes.
 - [Folding] **A `<Trans i18nKey>` folds on its own**: inside a `map`, a `render` or a `useMemo`, the whole surrounding call was replaced by the translation.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
