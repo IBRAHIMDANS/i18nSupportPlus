@@ -4,8 +4,13 @@ import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.extensions.lang.js.HardcodedJsxTextInspection
 import com.ibrahimdans.i18n.plugin.factory.CallTemplate
 import com.ibrahimdans.i18n.plugin.factory.TranslationExtractor
+import com.ibrahimdans.i18n.plugin.ide.actions.i18nize.I18nizePlan
+import com.ibrahimdans.i18n.plugin.ide.actions.i18nize.I18nizePreviewDialog
+import com.ibrahimdans.i18n.plugin.ide.actions.i18nize.I18nizePreviewModel
 import com.ibrahimdans.i18n.plugin.ide.actions.i18nize.TranslatableText
+import com.ibrahimdans.i18n.plugin.ide.quickfix.NewKey
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.key.parser.KeyParserBuilder
 import com.ibrahimdans.i18n.plugin.parser.RawKey
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
@@ -21,27 +26,13 @@ import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.editor.RangeMarker
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.DialogWrapper
-import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.psi.xml.XmlAttributeValue
 import com.intellij.psi.xml.XmlTag
 import com.intellij.psi.xml.XmlText
-import com.intellij.ui.DocumentAdapter
-import com.intellij.ui.components.JBCheckBox
-import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBScrollPane
-import com.intellij.ui.components.JBTextField
-import com.intellij.ui.dsl.builder.AlignX
-import com.intellij.ui.dsl.builder.RowLayout
-import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.concurrency.AppExecutorUtil
-import com.intellij.util.ui.JBUI
-import java.awt.Dimension
-import javax.swing.JComponent
-import javax.swing.event.DocumentEvent
 
 private val JS_EXTENSIONS = setOf("js", "jsx", "ts", "tsx")
 
@@ -65,20 +56,50 @@ class BatchExtractI18nAction : AnAction() {
         if (candidates.isEmpty()) return
 
         // [ExistingKeyFinder] walks the file-type index, which the platform forbids on the EDT.
-        ReadAction.nonBlocking<List<Candidate>> { withExistingKeys(candidates, psiFile) }
+        ReadAction.nonBlocking<I18nizePreviewModel> { preview(candidates, psiFile) }
             .inSmartMode(project)
             .expireWith(project)
             .expireWhen { editor.isDisposed || !psiFile.isValid }
-            .finishOnUiThread(ModalityState.defaultModalityState()) { found ->
-                val dialog = BatchExtractDialog(project, found)
-                if (dialog.showAndGet()) extract(project, editor, dialog.getSelectedCandidates())
+            .finishOnUiThread(ModalityState.defaultModalityState()) { model ->
+                val dialog = I18nizePreviewDialog(project, model, title = PluginBundle.message("action.batch.extract.title"))
+                if (!dialog.showAndGet()) return@finishOnUiThread
+                extract(project, editor, dialog.accepted().files.flatMap { it.entries }.map { it.candidate to it.key })
             }
             .submit(AppExecutorUtil.getAppExecutorService())
     }
 
-    /** [ExtractionCandidates.withExistingKeys]. */
-    internal fun withExistingKeys(candidates: List<Candidate>, caller: PsiElement): List<Candidate> =
-        ExtractionCandidates.withExistingKeys(candidates, caller)
+    /** The preview of [candidates], the texts of [psiFile]: what *Internationalize…* shows, with this action's keys. */
+    internal fun preview(candidates: List<Candidate>, psiFile: PsiFile): I18nizePreviewModel {
+        val config = Settings.getInstance(psiFile.project).config()
+        val entries = withExistingKeys(candidates, psiFile).map { candidate ->
+            I18nizePlan.Entry(
+                candidate,
+                namespace = scopeNamespaces(candidate).firstOrNull() ?: config.defaultNamespaces().first(),
+                key = candidate.proposedKey,
+                reused = candidate.existingKeys.isNotEmpty(),
+                uncheckedReason = TranslatableText.uncheckedReason(candidate.originalText),
+                refusal = candidate.refusal
+            )
+        }
+        val plan = I18nizePlan(listOf(I18nizePlan.FilePlan(psiFile, entries)))
+        return I18nizePreviewModel(plan, mapOf(psiFile to ExistingKeyFinder.referenceValues(psiFile)), config)
+    }
+
+    /** [ExtractionCandidates.withExistingKeys], each key spelled as the `t` in scope of its text reads it. */
+    internal fun withExistingKeys(candidates: List<Candidate>, caller: PsiElement): List<Candidate> {
+        val config = Settings.getInstance(caller.project).config()
+        return ExtractionCandidates.withExistingKeys(candidates, caller).map { candidate ->
+            if (candidate.existingKeys.isEmpty()) return@map candidate
+            val scope = scopeNamespaces(candidate)
+            val keys = candidate.existingKeys.map { ExtractKeyModel.reusedKey(it, scope, config) }
+            candidate.copy(existingKeys = keys, proposedKey = keys.first())
+        }
+    }
+
+    /** The namespaces of the `useTranslation` whose `t` replaces [candidate]; empty for the default ones. */
+    private fun scopeNamespaces(candidate: Candidate): List<String> =
+        Extensions.LANG.extensionList.map { it.translationExtractor() }
+            .firstOrNull { it.canExtract(candidate.literal) }?.scopeNamespaces(candidate.literal).orEmpty()
 
     /**
      * [ExtractionCandidates.collect], without the strings that are code by their place — a hook's
@@ -95,6 +116,12 @@ class BatchExtractI18nAction : AnAction() {
      *   replaced and nothing is written to the translation files.
      * - The literals sharing a key — the same text twice in a file gets the same proposed key —
      *   create it once, with the first one's text, and are all replaced when it exists.
+     * - A key writing no namespace goes to the one the `t` in scope reads (`useTranslation('account')`).
+     * - A text whose key could not be written stays in the code.
+     *
+     * The values are asked first, then everything is written in one command: cancelling one leaves
+     * the whole batch as it was, and one Ctrl+Z undoes it. Only a namespace without any file takes
+     * more, [KeyCreator] creating the file first.
      *
      * Each replacement happens later, when its key creation completes, and every earlier one
      * shifts the text after it. The ranges are therefore tracked by [RangeMarker]s taken now,
@@ -112,24 +139,27 @@ class BatchExtractI18nAction : AnAction() {
         }
         val (reused, created) = replacements.partition { it.key in it.candidate.existingKeys }
 
-        if (reused.isNotEmpty()) {
-            WriteCommandAction.runWriteCommandAction(project, PluginBundle.message("action.batch.extract.title"), null, {
-                reused.forEach { it.apply(editor, it.key) }
-            })
-        }
-        for ((key, group) in created.groupBy { it.key }) {
+        val byKey = created.groupBy { replacement ->
             val fullKey = parser.build().parse(
-                RawKey(listOf(KeyElement.literal(key))),
+                RawKey(listOf(KeyElement.literal(replacement.key))),
                 emptyNamespace = config.usesFlatKeys(),
                 firstComponentNamespace = config.firstComponentNs
             )
-            if (fullKey == null) {
-                group.forEach { it.marker.dispose() }
-                continue
+            val scope = scopeNamespaces(replacement.candidate).firstOrNull()
+            if (fullKey != null && fullKey.ns == null && scope != null && ExtractKeyModel.qualifies(config)) fullKey.copy(ns = Literal(scope))
+            else fullKey
+        }
+        val newKeys = byKey.mapNotNull { (fullKey, group) -> fullKey?.let { NewKey(it, group.first().candidate.originalText) } }
+        val title = PluginBundle.message("action.batch.extract.title")
+
+        if (newKeys.isNotEmpty()) {
+            keyCreator.createKeys(project, newKeys, editor, title) { written ->
+                // Applied once: a replacement done has no marker left.
+                reused.forEach { it.apply(editor, it.key) }
+                written.forEach { fullKey -> byKey.getValue(fullKey).forEach { it.apply(editor, fullKey.source) } }
             }
-            keyCreator.createKey(project, fullKey, group.first().candidate.originalText, editor) {
-                group.forEach { it.apply(editor, fullKey.source) }
-            }
+        } else if (reused.isNotEmpty()) {
+            WriteCommandAction.runWriteCommandAction(project, title, null, { reused.forEach { it.apply(editor, it.key) } })
         }
         editor.caretModel.primaryCaret.removeSelection()
     }
@@ -223,109 +253,3 @@ internal data class Candidate(
      */
     val refusal: String? = null
 )
-
-/**
- * Whether *Batch Extract* checks [candidate] at first: only a text reading as a message is — a URL,
- * an identifier, a colour is offered unchecked ([TranslatableText.uncheckedReason]).
- */
-internal fun isCheckedByDefault(candidate: Candidate): Boolean =
-    candidate.refusal == null && TranslatableText.uncheckedReason(candidate.originalText) == null
-
-/** Why [candidate] is offered unchecked, as the dialog shows it; null for a message. */
-internal fun uncheckedReasonText(candidate: Candidate): String? =
-    candidate.refusal ?: TranslatableText.uncheckedReason(candidate.originalText)?.message()
-
-private class BatchExtractDialog(
-    project: Project,
-    private val candidates: List<Candidate>
-) : DialogWrapper(project) {
-
-    private val rows: List<Row> = candidates.map { Row(it) }
-
-    private val selectAll = JBCheckBox().apply {
-        addActionListener {
-            rows.filter { it.checkBox.isEnabled }.forEach { it.checkBox.isSelected = isSelected }
-            refresh()
-        }
-    }
-
-    init {
-        title = PluginBundle.message("action.batch.extract.title")
-        init()
-        rows.forEach { row ->
-            row.checkBox.addItemListener { refresh() }
-            row.keyField.document.addDocumentListener(object : DocumentAdapter() {
-                override fun textChanged(e: DocumentEvent) = refresh()
-            })
-        }
-        refresh()
-    }
-
-    override fun createCenterPanel(): JComponent {
-        val content = panel {
-            row {
-                cell(selectAll)
-                label(PluginBundle.message("action.i18nize.preview.column.key"))
-                label(PluginBundle.message("action.i18nize.preview.column.result"))
-            }.layout(RowLayout.PARENT_GRID)
-            rows.forEach { row ->
-                row {
-                    cell(row.checkBox)
-                    cell(row.keyField).align(AlignX.FILL).resizableColumn()
-                    cell(row.resultLabel)
-                }.layout(RowLayout.PARENT_GRID)
-            }
-        }
-        return JBScrollPane(content).apply {
-            border = JBUI.Borders.empty()
-            preferredSize = Dimension(JBUI.scale(WIDTH), minOf(JBUI.scale(MAX_HEIGHT), content.preferredSize.height + JBUI.scale(20)))
-        }
-    }
-
-    /** The button says how many texts it extracts, and extracts none when none is checked. */
-    private fun refresh() {
-        val selectable = rows.filter { it.checkBox.isEnabled }
-        val selected = getSelectedCandidates().size
-        selectAll.isEnabled = selectable.isNotEmpty()
-        selectAll.isSelected = selectable.isNotEmpty() && selectable.all { it.checkBox.isSelected }
-        selectAll.text = PluginBundle.message("action.i18nize.preview.selected", rows.count { it.checkBox.isSelected }, rows.size)
-        setOKButtonText(PluginBundle.message("action.i18nize.preview.ok", selected))
-        isOKActionEnabled = selected > 0
-    }
-
-    fun getSelectedCandidates(): List<Pair<Candidate, String>> =
-        rows.filter { it.checkBox.isSelected }
-            .map { it.candidate to it.keyField.text.trim() }
-            .filter { (_, key) -> key.isNotEmpty() }
-
-    private inner class Row(val candidate: Candidate) {
-        private val shown = StringUtil.shortenTextWithEllipsis(candidate.originalText, TEXT_WIDTH, 0)
-
-        val checkBox = JBCheckBox(shown, isCheckedByDefault(candidate)).apply {
-            isEnabled = candidate.refusal == null
-            toolTipText = candidate.originalText
-        }
-        val keyField = JBTextField(candidate.proposedKey, KEY_COLUMNS).apply {
-            accessibleContext.accessibleName = PluginBundle.message("action.i18nize.preview.key.name", shown)
-        }
-
-        /** Why the row starts unchecked, as in the *Internationalize…* preview; once checked, what its key is. */
-        val resultLabel = JBLabel().apply {
-            if (candidate.existingKeys.size > 1) toolTipText = candidate.existingKeys.joinToString("<br>", "<html>", "</html>")
-            showResult(this)
-            checkBox.addItemListener { showResult(this) }
-        }
-
-        private fun showResult(label: JBLabel) {
-            label.text = uncheckedReasonText(candidate).takeIf { !checkBox.isSelected }
-                ?: PluginBundle.message(if (candidate.existingKeys.isEmpty()) "action.i18nize.status.new" else "action.i18nize.status.reused")
-        }
-    }
-
-    private companion object {
-        const val WIDTH = 820
-        const val MAX_HEIGHT = 400
-        const val KEY_COLUMNS = 28
-        const val TEXT_WIDTH = 40
-    }
-}

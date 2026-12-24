@@ -276,7 +276,7 @@ class I18nizeAction : AnAction() {
                 .expireWith(project)
                 .finishOnUiThread(ModalityState.nonModal()) { prepared ->
                     val outcome = prepared.write(PluginBundle.message("action.i18nize.title"), reviewOrigins)
-                    val summary = Summary.of(plan, prepared.skipped, outcome)
+                    val summary = Summary.of(plan, prepared.skipped + outcome.blocked, outcome)
                     notify(project, summary.message(), if (summary.skipped > 0) NotificationType.WARNING else NotificationType.INFORMATION)
                 }
                 .submit(AppExecutorUtil.getAppExecutorService())

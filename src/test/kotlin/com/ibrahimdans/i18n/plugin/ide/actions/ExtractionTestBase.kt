@@ -104,8 +104,8 @@ abstract class ExtractionTestBase: PlatformBaseTest() {
             override fun show(message: String, validator: InputValidator?): String? {
                 callCount++
                 // First call: key input dialog (returns the i18n key)
-                // Second call: translation value dialog (returns null → fallback to source text)
-                return if (callCount == 1) newKey else null
+                // Second call: translation value dialog (left empty → fallback to source text)
+                return if (callCount == 1) newKey else ""
             }
         }
     }

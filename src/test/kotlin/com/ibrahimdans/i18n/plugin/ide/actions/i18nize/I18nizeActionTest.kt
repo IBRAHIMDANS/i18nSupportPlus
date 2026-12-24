@@ -131,6 +131,10 @@ class I18nizeActionTest : PlatformBaseTest() {
         open.key = "menu.open"
         Assertions.assertEquals(I18nizePreviewModel.Status.TAKEN, open.status())
         Assertions.assertEquals("Open the menu", open.value())
+        open.key = "actions.save.now"
+        Assertions.assertEquals(I18nizePreviewModel.Status.CONFLICT, open.status())
+        open.key = "menu"
+        Assertions.assertEquals(I18nizePreviewModel.Status.CONFLICT, open.status())
         open.key = "menu..open"
         Assertions.assertEquals(I18nizePreviewModel.Status.INVALID, open.status())
         open.key = " "
