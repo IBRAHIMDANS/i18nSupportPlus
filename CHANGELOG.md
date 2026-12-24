@@ -33,6 +33,7 @@
 - [YAML] **Filling a key written without a value no longer adds it a second time**.
 - [Translate] **A translation that could not be written is no longer marked to review**.
 - [Pseudo-locale] **Your translations are no longer overwritten**: *Generate Pseudo-Locale* refuses a language the project already has, such as `fr` or the reference one. `en-XA` and `ar-XB` are still regenerated.
+- [Pseudo-locale] **The pseudo-locale keeps the whole file**: arrays, numbers, booleans and empty values of the reference files are no longer left out.
 - [Pseudo-locale] **A name that cannot be a file name, such as `en/XA`, is now refused with a message** instead of raising an IDE error.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.

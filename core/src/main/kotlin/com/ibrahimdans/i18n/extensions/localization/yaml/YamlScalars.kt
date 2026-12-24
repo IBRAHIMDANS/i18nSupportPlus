@@ -26,6 +26,9 @@ object YamlScalars {
             """|\d{4}-\d\d?-\d\d?([Tt ].*)?|\d+(:[0-5]?\d)+(\.\d*)?"""
     )
 
+    /** Whether [text], written plain, reads back as something else than a string. */
+    fun isImplicitlyTyped(text: String): Boolean = IMPLICIT.matches(text)
+
     /** [value] spelled in the lightest style that reads back as it. */
     fun spell(value: String): String = spell(value, Style.PLAIN)
 
