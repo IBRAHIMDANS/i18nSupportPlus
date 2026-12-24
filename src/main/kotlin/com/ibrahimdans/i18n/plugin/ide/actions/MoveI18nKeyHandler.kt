@@ -233,7 +233,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * of one of them, one holds a group of keys or a list there, which would be written as a text, or another key
      * refers to its YAML anchor.
      */
-    private fun sourceRefusal(leaves: List<PsiElement>, keyPath: String): String? = ReadAction.compute<String?, RuntimeException> {
+    internal fun sourceRefusal(leaves: List<PsiElement>, keyPath: String): String? = ReadAction.compute<String?, RuntimeException> {
         val undeletable = OrphanKeyDeleter.undeletableFilesOf(leaves)
         val groups = TranslationPsi.fileNames(leaves.filterNot(TranslationPsi::isSingleValue))
         val anchoring = TranslationPsi.fileNames(TranslationPsi.anchoring(leaves.mapNotNull { TranslationPsi.propertyOf(it) }))
@@ -246,7 +246,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     }
 
     /** Why [targetNs] cannot take every one of [leaves], or null when it can: a key is moved in all its locales or in none. */
-    private fun targetRefusal(
+    internal fun targetRefusal(
         project: Project,
         leaves: List<PsiElement>,
         compositeKey: List<Literal>,
@@ -509,7 +509,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * The key [leaf] is written at in the target: [compositeKey], or its own name when that is a plural group or a
      * context's base — `item_one` for `item` —, each form being moved under its own.
      */
-    private fun ownKeyOf(leaf: PsiElement, compositeKey: List<Literal>, config: Config): List<Literal> {
+    internal fun ownKeyOf(leaf: PsiElement, compositeKey: List<Literal>, config: Config): List<Literal> {
         val name = TranslationPsi.propertyOf(leaf)?.let(TranslationPsi::nameOf) ?: return compositeKey
         val base = compositeKey.lastOrNull()?.text ?: return compositeKey
         val form = PluralKey.stripSuffix(name, config.pluralSeparator)
@@ -553,7 +553,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     private fun updatePsiValue(element: PsiElement, newValue: String, project: Project) =
         TranslationPsi.replaceValue(element, newValue, project)
 
-    private fun hasCollision(project: Project, targetNs: String, compositeKey: List<Literal>, caller: PsiElement, config: Config): Boolean =
+    internal fun hasCollision(project: Project, targetNs: String, compositeKey: List<Literal>, caller: PsiElement, config: Config): Boolean =
         ReadAction.compute<Boolean, RuntimeException> {
             DialogViewModel(project).loadTranslations(fullKeyOf(targetNs, compositeKey, config), caller).any { (_, v) -> v != null }
         }
