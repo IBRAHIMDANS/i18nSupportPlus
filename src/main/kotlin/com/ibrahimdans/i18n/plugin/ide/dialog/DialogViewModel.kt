@@ -22,6 +22,7 @@ import com.ibrahimdans.i18n.plugin.utils.hasRecognizedLocale
 import com.ibrahimdans.i18n.plugin.utils.isLocaleNamedFile
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.ownerOf
+import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.intellij.openapi.application.ApplicationManager
@@ -74,6 +75,19 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
                     null
                 }
             }
+        }
+
+    /**
+     * [loadTranslations] for the dialog about to open, read off the EDT with what its first rows ask next:
+     * the namespaces, and the files of the one a CREATE dialog opens on. They are then found in cache.
+     */
+    fun loadForOpening(fullKey: FullKey, mode: Mode, caller: PsiElement? = null, module: ModuleConfig? = null): Map<LocalizationSource, String?> =
+        readTranslationFiles(project) {
+            if (mode == Mode.CREATE) {
+                val namespaces = loadNamespaces()
+                (fullKey.ns?.text ?: namespaces.firstOrNull())?.let { loadSourcesForNamespace(it, caller, module) }
+            }
+            loadTranslations(fullKey, caller, module)
         }
 
     /**

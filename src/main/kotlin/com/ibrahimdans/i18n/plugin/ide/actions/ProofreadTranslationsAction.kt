@@ -30,6 +30,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
@@ -77,7 +78,7 @@ class ProofreadTranslationsAction : AnAction() {
         if (proofreader(project) == null) return
         val module = (chooseModuleScope(project, title) ?: return).config
         if (reviewRoot(project, module) == null) return
-        val locales = TranslationDataLoader.discoverLocales(project, module)
+        val locales = readTranslationFiles(project) { TranslationDataLoader.discoverLocales(project, module) }
         val reference = ReferenceLocale.of(module, Settings.getInstance(project).config(), locales) ?: return
         val targets = locales.filter { it != reference }.toTypedArray()
         if (targets.isEmpty()) {
@@ -102,7 +103,7 @@ class ProofreadTranslationsAction : AnAction() {
         internal fun proofread(project: Project, module: ModuleConfig?, wanted: Map<String, Collection<String>?>): Job? {
             val proofreader = proofreader(project) ?: return null
             val root = reviewRoot(project, module) ?: return null
-            val locales = TranslationDataLoader.discoverLocales(project, module)
+            val locales = readTranslationFiles(project) { TranslationDataLoader.discoverLocales(project, module) }
             val reference = ReferenceLocale.of(module, Settings.getInstance(project).config(), locales) ?: return null
             val targets = (wanted - reference).ifEmpty { return null }
             return Proofreading.run(project, module, root, reference, targets, proofreader)
