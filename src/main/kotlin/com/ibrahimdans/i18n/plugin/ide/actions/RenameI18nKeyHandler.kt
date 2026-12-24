@@ -180,8 +180,13 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         if (config.usesFlatKeys() || config.keySeparator.isEmpty()) return null
         val literal = ref.element
         val project = literal.project
-        val (fullKey, read) = ReadAction.compute<Pair<FullKey, List<String>>?, RuntimeException> {
-            fullKeyOf(literal)?.let { it to readNamespaces(it, literal) }
+        val (fullKey, namespaces) = ReadAction.compute<Pair<FullKey, List<String>>?, RuntimeException> {
+            fullKeyOf(literal)?.let { key ->
+                // None at all when no file is named after a default one (`locales/en.json`): the key is then read from every file.
+                key to readNamespaces(key, literal).ifEmpty {
+                    config.defaultNamespaces().takeIf { project.service<LocalizationSourceService>().findSources(it, literal).isNotEmpty() }.orEmpty()
+                }
+            }
         } ?: return null
         val text = literal.text
         val quoted = text.length > 1 && text.first() in QUOTES && text.last() == text.first()
@@ -197,7 +202,7 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         }
         if (writtenIndex < 0 || writtenIndex == segments.size - 1) return null
         val path = fullKey.keyPrefix.map { it.text } + segments.take(writtenIndex + 1)
-        return KeyLevelRename(project, read.ifEmpty { config.defaultNamespaces() }, path, config, literal)
+        return KeyLevelRename(project, namespaces, path, config, literal)
     }
 
     /**

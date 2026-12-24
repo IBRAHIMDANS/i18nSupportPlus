@@ -105,6 +105,26 @@ class RenameKeyLevelTest : PlatformBaseTest() {
         assertTrue(text("src/Explicit.js").contains("t('common:actions.ok')"), text("src/Explicit.js"))
     }
 
+    /** One file per locale, none named after a namespace. */
+    @Test
+    fun aLevelMovesInFilesNamedAfterTheirLocale() {
+        addFileToProject("locales/en.json", """{"button": {"save": "Save"}}""")
+        addFileToProject("locales/fr.json", """{"button": {"save": "Enregistrer"}}""")
+        addFileToProject(
+            "src/Prefix.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const P = () => { const { t } = useTranslation(undefined, { keyPrefix: 'button' }); return t('save'); };"
+        )
+        myFixture.configureByText("First.js", "export const a = (t) => t('but<caret>ton.save');")
+
+        renameAtCaret("actions")
+
+        assertEquals("export const a = (t) => t('actions.save');", myFixture.editor.document.text)
+        assertTrue(text("locales/en.json").contains("\"actions\": {"), text("locales/en.json"))
+        assertTrue(text("locales/fr.json").contains("\"actions\": {"), text("locales/fr.json"))
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
+    }
+
     @Test
     fun whatResolvesElsewhereIsLeftAlone() {
         addProject()

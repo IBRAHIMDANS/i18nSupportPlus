@@ -40,7 +40,7 @@ object JsKeyRenameSites : KeyRenameSites {
             is JSArrayLiteralExpression -> (first.expressions.firstOrNull() as? JSLiteralExpression)?.stringValue
             else -> null
         }
-        val inNamespace = if (hookNamespace == null) namespaces.any { it in config.defaultNamespaces() } else hookNamespace in namespaces
+        val inNamespace = if (hookNamespace == null) namespaces.isEmpty() || namespaces.any { it in config.defaultNamespaces() } else hookNamespace in namespaces
         if (!inNamespace) return null
         val prefix = string.stringValue ?: return null
         val segments = prefix.split(config.keySeparator).toMutableList()
