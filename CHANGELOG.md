@@ -39,9 +39,6 @@
 
 ### Fixes
 
-- [Resource bundles] A key written twice in a `.properties` file is read as Java reads it: the last line wins.
-- [Resource bundles] A key such as `user` next to `user.name` is no longer hidden: it is shown, edited, moved and deleted like any other.
-- [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
 - [Laravel] **The calls of a key are counted**: `__('messages.title')` was not seen as using `title` of `messages.php`, while the strings of the translation files were, so *Clean Up*, *Delete* and *Merge* could not tell whether a key is used.
 - [Laravel] **Shift+F6 renames a group of keys from the code**: with the caret on `auth` in `__('messages.auth.failed')`, it was not found.
 - [Reviews] **The review of a PO or Symfony XLIFF key follows it when it is renamed**, as in the other formats.
@@ -160,6 +157,9 @@
 - [Tool window] **An edit goes to the file whose value you see** when two files of a project hold the same namespace and language: the table, *Replace in Translation Values…* and the import could change the other one, or add the key there a second time.
 - [Git] **Translation files saved with a UTF-8 byte order mark are read in the git history**: a translation whose source had changed was not reported as stale. `i18n-check` reads them too.
 - [Interface] Eight French texts no longer show a doubled or a missing apostrophe.
+- [Resource bundles] A key written twice in a `.properties` file is read as Java reads it: the last line wins.
+- [Resource bundles] A key such as `user` next to `user.name` is no longer hidden: it is shown, edited, moved and deleted like any other.
+- [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
 
 ## 1.24.0 - 2026-12-21
 
