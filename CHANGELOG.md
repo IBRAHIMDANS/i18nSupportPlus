@@ -55,6 +55,7 @@
 - [i18next] **`fallbackNS` also applies to flat keys**: a key found only in the fallback namespace was reported as unresolved.
 - [i18next] **`fallbackNS` also applies without a namespace in `useTranslation()`**: a key found only in the fallback namespace is no longer reported as unresolved, and resolves, folds and completes.
 - [Folding] **A `<Trans i18nKey>` folds on its own**: inside a `map`, a `render` or a `useMemo`, the whole surrounding call was replaced by the translation.
+- [AI agents] **The translation tools see the code an agent just wrote**: a key whose call had just been added could be counted as unused and deleted. The tools that search the code now reload it from disk first.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
 - [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.
