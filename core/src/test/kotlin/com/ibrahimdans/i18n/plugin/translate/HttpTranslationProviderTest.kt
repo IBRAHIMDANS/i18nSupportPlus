@@ -81,6 +81,22 @@ class HttpTranslationProviderTest {
     }
 
     @Test
+    fun `the line breaks of a text are hidden from an engine that reads HTML, and restored as written`() {
+        val libre = FakeTransport { ok("""{"translatedText":"Un <x id=\"0\"/> Deux"}""") }
+        assertEquals(
+            listOf(Translation.Done("Un\r\nDeux\n")),
+            provider(preset("libretranslate"), "", libre).translate(request.copy(texts = listOf("One\r\nTwo\n")))
+        )
+        assertEquals("One <x id=\"0\"/> Two\n", JsonParser.parseString(libre.calls.single().third).asJsonObject["q"].asString)
+
+        val google = FakeTransport { ok("""{"data":{"translations":[{"translatedText":"Un<x id=\"0\"></x>Deux"},{"translatedText":"Fin"}]}}""") }
+        assertEquals(
+            listOf(Translation.Done("Un\n\nDeux"), Translation.Done("Fin")),
+            provider(preset("google-cloud"), "k", google).translate(request.copy(texts = listOf("One\n\nTwo", "End")))
+        )
+    }
+
+    @Test
     fun `Anthropic gets the native Messages request, low effort, no thinking field and no sampling parameter`() {
         val transport = FakeTransport { ok("""{"content":[{"type":"text","text":"Bonjour <x id=\"0\"/>"}],"stop_reason":"end_turn"}""") }
 

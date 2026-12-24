@@ -223,6 +223,9 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
     fun readsInstruction(): Boolean =
         state.enabled && state.engines.any { INSTRUCTION_SLOT in it.toConfig().body }
 
+    /** Whether the engine asked first gets the line breaks of a text masked, which an estimate counts. */
+    fun masksLineBreaks(): Boolean = state.enabled && state.engines.firstOrNull()?.unescapeHtml == true
+
     companion object {
         fun getInstance(project: Project): MachineTranslationSettings = project.getService(MachineTranslationSettings::class.java)
     }

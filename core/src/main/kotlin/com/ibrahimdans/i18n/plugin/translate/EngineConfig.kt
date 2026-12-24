@@ -12,7 +12,7 @@ import java.time.Duration
  * an LLM prompt too — see [instructionPrompt]), `{formality}` (the form of address as DeepL's `formality`, see
  * [Formality]) and `{apiKey}`. They are replaced by JSON-escaped content *without* quotes, so the template writes the
  * quotes itself and a placeholder can sit inside a sentence — an LLM prompt. [unescapeHtml] decodes
- * the entities an engine asked for HTML output returns (`&#39;`, `&amp;`).
+ * the entities an engine asked for HTML output returns (`&#39;`, `&amp;`), and hides the line breaks of a text from it.
  */
 data class EngineConfig(
     val id: String,

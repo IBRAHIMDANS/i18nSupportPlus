@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.translate.MachineTranslationSettings
 import com.ibrahimdans.i18n.plugin.translate.SendEstimate
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
@@ -132,7 +133,7 @@ class I18nizeAction : AnAction() {
                             .executeSynchronously()
                     }
                 }
-                if (!withContext(Dispatchers.EDT) { MachineFill.maySend(project, title, estimateOf(items)) }) {
+                if (!withContext(Dispatchers.EDT) { MachineFill.maySend(project, title, estimateOf(items, MachineTranslationSettings.getInstance(project).masksLineBreaks())) }) {
                     withContext(Dispatchers.EDT) { apply(project, plan) }
                     return@launch
                 }
@@ -247,11 +248,12 @@ class I18nizeAction : AnAction() {
         }
 
         /** What sending [items] would send, per target locale: the texts [MachineFill.translate] passes to the engine. */
-        fun estimateOf(items: Map<Pair<String, String>, List<MachineFill.Item>>): SendEstimate =
+        fun estimateOf(items: Map<Pair<String, String>, List<MachineFill.Item>>, lineBreaks: Boolean): SendEstimate =
             SendEstimate.of(
                 items.entries
                     .groupBy({ it.key.second }) { (pair, list) -> MachineFill.sentOf(list, emptyMap(), pair.first, pair.second) }
-                    .mapValues { (_, sent) -> sent.flatten().map { it.sent } }
+                    .mapValues { (_, sent) -> sent.flatten().map { it.sent } },
+                lineBreaks,
             )
 
         /** [items] translated by [provider], locale pair after locale pair; null when the user cancelled. */

@@ -150,7 +150,7 @@ class HttpTranslationProvider(
         if (outage.stopped) return texts.map { if (it.isBlank()) Translation.Done(it) else unresponsive() }
         val sent = texts.withIndex().filter { it.value.isNotBlank() }
         if (sent.size < 2) return texts.map { translateOne(it, request, glossary, outage, cancellation) }
-        val masks = sent.map { engine.glossary.protect(PlaceholderMask.mask(it.value)) }
+        val masks = sent.map { masked(it.value) }
         val array = masks.joinToString(",", "[", "]") { "\"${escapeJson(it.text)}\"" }
         val body = fill(batch.body.replace("{texts}", array).replace("{textsJson}", escapeJson(array)), values(request, ""), ::escapeJson)
         val answers = when (val response = send(fill(engine.url, values(request, ""), ::encodeUrl), body, glossary, sent.size, outage, cancellation)) {
@@ -167,6 +167,10 @@ class HttpTranslationProvider(
         sent.forEachIndexed { i, (index, _) -> results[index] = restore(answers[i], masks[i], texts[index]) }
         return results
     }
+
+    /** [text] as the engine receives it. An engine asked for HTML may lose a line break: it gets a tag there too. */
+    private fun masked(text: String): PlaceholderMask.Masked =
+        engine.glossary.protect(PlaceholderMask.mask(text, lineBreaks = engine.unescapeHtml))
 
     private fun values(request: TranslationRequest, text: String) = mapOf(
         "text" to text,
@@ -308,7 +312,7 @@ class HttpTranslationProvider(
     ): Translation {
         if (text.isBlank()) return Translation.Done(text)
         if (outage.stopped) return unresponsive()
-        val masked = engine.glossary.protect(PlaceholderMask.mask(text))
+        val masked = masked(text)
         val values = values(request, masked.text)
         val body = when (val response = send(fill(engine.url, values, ::encodeUrl), fill(engine.body, values, ::escapeJson), glossary, 1, outage, cancellation)) {
             is Posted.Failed -> return response.failure

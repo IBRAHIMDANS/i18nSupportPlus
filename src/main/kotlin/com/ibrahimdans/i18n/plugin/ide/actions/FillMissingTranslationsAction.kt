@@ -231,7 +231,8 @@ internal object MachineFill {
             coroutineToIndicator { plannedFor(project, module, source, targets, itemsFor) }
         }
         val estimate = SendEstimate.of(
-            planned.items.mapValues { (target, items) -> sentOf(items, planned.translations, source, target).map { it.sent } }
+            planned.items.mapValues { (target, items) -> sentOf(items, planned.translations, source, target).map { it.sent } },
+            MachineTranslationSettings.getInstance(project).masksLineBreaks(),
         )
         if (!withContext(Dispatchers.EDT) { maySend(project, title, estimate) }) return@launch
         // Null when the user cancelled: nothing is then proposed, nor written.

@@ -26,13 +26,14 @@ internal fun String.withEdgesOf(source: String): String =
  * - **ICU blocks** (`{count, plural, one {# item} other {# items}}`) keep their branch text
  *   translatable: only the syntax is masked — `{count, plural,`, `one {`, each `}`. Those pieces
  *   must come back in their original order, or the block no longer parses.
+ * - **Line breaks** only when asked: an engine told the text is HTML may read one as a space.
  *
  * Pure: no platform, no network.
  */
 object PlaceholderMask {
 
     /** What a protected piece is, which decides what the translation may do with it. */
-    enum class Kind { VARIABLE, MARKUP, ICU }
+    enum class Kind { VARIABLE, MARKUP, ICU, LINE_BREAK }
 
     data class Token(val kind: Kind, val original: String)
 
@@ -68,11 +69,20 @@ object PlaceholderMask {
     private val TAG = Regex("""<x\s+id\s*=\s*["']?(\d+)["']?\s*/?>(\s*</x>)?""")
     private val MARKUP_NAME = Regex("""^</?([A-Za-z0-9][\w.-]*)""")
 
-    fun mask(text: String): Masked {
+    /** A line break or several, with the whitespace around: put back as one piece, whatever spaces the engine leaves there. */
+    private val LINE_BREAK = Regex("""[\s\p{Z}]*[\r\n][\s\p{Z}]*""")
+
+    /** [text] masked; its [lineBreaks] too for an engine that reads HTML, but for those at its ends, which [withEdgesOf] keeps. */
+    fun mask(text: String, lineBreaks: Boolean = false): Masked {
         val tokens = mutableListOf<Token>()
         val out = StringBuilder()
         scan(text, 0, text.length, inPlural = false, tokens, out)
-        return Masked(out.toString(), tokens)
+        if (!lineBreaks) return Masked(out.toString(), tokens)
+        val masked = LINE_BREAK.replace(out.trim()) { found ->
+            // The spaces keep the words of two lines apart for the engine.
+            " <x id=\"${tokens.size}\"/> ".also { tokens.add(Token(Kind.LINE_BREAK, found.value)) }
+        }
+        return Masked(masked.withEdgesOf(out.toString()), tokens)
     }
 
     /** [text] with [transform] applied to each stretch a person reads, every protected piece left as it is, in place. */
@@ -180,7 +190,26 @@ object PlaceholderMask {
         if (icu != icu.sorted()) return Unmasked.Rejected(Rejection.ICU_REORDERED)
         val markup = ids.filter { masked.tokens[it].kind == Kind.MARKUP }.map { masked.tokens[it].original }
         if (!nests(markup)) return Unmasked.Rejected(Rejection.MARKUP_BROKEN)
-        return Unmasked.Restored(TAG.replace(translated) { masked.tokens[it.groupValues[1].toInt()].original })
+        return Unmasked.Restored(restored(translated, found, masked.tokens))
+    }
+
+    /** [translated] with its [tags] replaced by what [tokens] hid; a line break takes the place of the spaces around its tag. */
+    private fun restored(translated: String, tags: List<MatchResult>, tokens: List<Token>): String {
+        val out = StringBuilder()
+        var from = 0
+        var afterBreak = false
+        for (tag in tags) {
+            val token = tokens[tag.groupValues[1].toInt()]
+            val isBreak = token.kind == Kind.LINE_BREAK
+            var text = translated.substring(from, tag.range.first)
+            if (afterBreak) text = text.trimStart()
+            if (isBreak) text = text.trimEnd()
+            out.append(text).append(token.original)
+            from = tag.range.last + 1
+            afterBreak = isBreak
+        }
+        val rest = translated.substring(from)
+        return out.append(if (afterBreak) rest.trimStart() else rest).toString()
     }
 
     /**

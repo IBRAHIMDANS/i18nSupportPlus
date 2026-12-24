@@ -26,10 +26,13 @@ data class SendEstimate(val byLocale: Map<String, Volume>) {
         /** From this many texts, the pass asks before sending; under it, it sends at once. */
         const val CONFIRM_FROM_TEXTS = 20
 
-        /** The estimate of [sent], `target locale -> texts to translate`, a locale with none left out. */
-        fun of(sent: Map<String, List<String>>): SendEstimate = SendEstimate(
+        /**
+         * The estimate of [sent], `target locale -> texts to translate`, a locale with none left out;
+         * [lineBreaks] says the engine gets them masked ([PlaceholderMask.mask]).
+         */
+        fun of(sent: Map<String, List<String>>, lineBreaks: Boolean = false): SendEstimate = SendEstimate(
             sent.filterValues { it.isNotEmpty() }.mapValues { (_, texts) ->
-                Volume(texts.size, texts.sumOf { text -> PlaceholderMask.mask(text).text.let { it.codePointCount(0, it.length) } })
+                Volume(texts.size, texts.sumOf { text -> PlaceholderMask.mask(text, lineBreaks).text.let { it.codePointCount(0, it.length) } })
             }
         )
     }
