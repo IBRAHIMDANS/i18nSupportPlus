@@ -119,8 +119,12 @@ class ExportTranslationsAction : AnAction() {
             val targets = locales - reference
 
             indicator.text = PluginBundle.message("action.export.progress.writing", translations.size)
-            val files = targets.map { locale ->
-                File(directory, "translations.$locale.xlf") to XliffTranslationCodec.encode(reference, locale, translations)
+            val files = try {
+                targets.map { locale ->
+                    File(directory, "translations.$locale.xlf") to XliffTranslationCodec.encode(reference, locale, translations)
+                }
+            } catch (e: IllegalArgumentException) {
+                return Export(emptyList(), e.message.orEmpty())
             }
             val message = if (files.isEmpty()) PluginBundle.message("action.export.xliff.nothing")
             else PluginBundle.message(

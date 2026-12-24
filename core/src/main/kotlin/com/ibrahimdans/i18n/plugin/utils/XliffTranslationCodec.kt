@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.utils
 
 import org.w3c.dom.Element
+import org.w3c.dom.Text
 import org.xml.sax.ErrorHandler
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
@@ -16,7 +17,8 @@ import javax.xml.parsers.DocumentBuilderFactory
  * One document per reference → target pair: a `<file>` whose `<trans-unit id="key">` holds the
  * reference value as `<source>` and the target value as `<target>`, marked
  * `state="needs-translation"` when empty. A plural form is a key of its own, so it is a unit of its
- * own. Values are text: `<b>` in a value is escaped, never written as XML markup.
+ * own. Values are text: `<b>` in a value is escaped, never written as XML markup. A control
+ * character, which XML 1.0 cannot hold even escaped, travels as an empty `<x/>` a CAT tool keeps.
  *
  * Parsing yields the same records as [CsvTranslationCodec.parse] — a `key` header, one column per
  * target language — so the import plan ([CsvTranslationCodec.computeImportPlan]) is shared. It
@@ -32,11 +34,16 @@ object XliffTranslationCodec {
 
     private const val NEEDS_TRANSLATION = "needs-translation"
 
+    /** The `ctype` of the `<x/>` standing for a character XML cannot hold, followed by its code in hexadecimal. */
+    private const val CODE_POINT = "x-cp-"
+
     // ── Encoding ──────────────────────────────────────────────────────────────
 
     /**
      * Encodes the keys of [translations] (key → locale → value) that have a value in
      * [sourceLocale], with their value in [targetLocale]. Units are sorted by key for stable diffs.
+     *
+     * @throws IllegalArgumentException when a key holds a character XML cannot write.
      */
     fun encode(sourceLocale: String, targetLocale: String, translations: Map<String, Map<String, String>>): String =
         buildString {
@@ -51,9 +58,9 @@ object XliffTranslationCodec {
                 val source = translations[key]?.get(sourceLocale)?.takeIf { it.isNotEmpty() } ?: continue
                 val target = translations[key]?.get(targetLocale).orEmpty()
                 append("""      <trans-unit id="${attribute(key)}">""").append('\n')
-                append("        <source>").append(escape(source)).append("</source>\n")
+                append("        <source>").append(content(source)).append("</source>\n")
                 if (target.isEmpty()) append("""        <target state="$NEEDS_TRANSLATION"></target>""").append('\n')
-                else append("        <target>").append(escape(target)).append("</target>\n")
+                else append("        <target>").append(content(target)).append("</target>\n")
                 append("      </trans-unit>\n")
             }
             append("    </body>\n")
@@ -61,25 +68,47 @@ object XliffTranslationCodec {
             append("</xliff>\n")
         }
 
-    /** [text] as an attribute value: written as is, XML parsing would read a line break or a tab back as a space. */
-    private fun attribute(text: String): String = escape(text).replace("\n", "&#10;").replace("\t", "&#9;")
+    /** [text] as element content, each character XML cannot hold as an `<x/>`. */
+    private fun content(text: String): String {
+        var codes = 0
+        return escape(text) { """<x id="${++codes}" ctype="$CODE_POINT${it.toString(16)}"/>""" }
+    }
 
     /**
-     * Escapes [text] for XML content and attributes. `\r` becomes a character reference: written as
-     * is, XML parsing would read `\r\n` and a lone `\r` back as `\n`, and the import would then see
-     * a changed value.
+     * [text] as an attribute value: written as is, XML parsing would read a line break or a tab
+     * back as a space. An attribute holds no element, so a character XML cannot hold is refused.
      */
-    private fun escape(text: String): String = buildString(text.length) {
-        for (c in text) when (c) {
-            '&' -> append("&amp;")
-            '<' -> append("&lt;")
-            '>' -> append("&gt;")
-            '"' -> append("&quot;")
-            '\'' -> append("&apos;")
-            '\r' -> append("&#13;")
-            else -> append(c)
+    private fun attribute(text: String): String =
+        escape(text) {
+            val shown = text.map { if (it.isISOControl()) '?' else it }.joinToString("")
+            throw IllegalArgumentException(CoreMessages.message("xliff.error.key.unwritable", shown))
+        }.replace("\n", "&#10;").replace("\t", "&#9;")
+
+    /**
+     * Escapes [text] for XML, [unwritable] giving what stands for a character XML 1.0 has no room
+     * for. `\r` becomes a character reference: written as is, XML parsing would read `\r\n` and a
+     * lone `\r` back as `\n`, and the import would then see a changed value.
+     */
+    private fun escape(text: String, unwritable: (Int) -> String): String = buildString(text.length) {
+        var i = 0
+        while (i < text.length) {
+            val c = text.codePointAt(i)
+            i += Character.charCount(c)
+            when {
+                c == '&'.code -> append("&amp;")
+                c == '<'.code -> append("&lt;")
+                c == '>'.code -> append("&gt;")
+                c == '"'.code -> append("&quot;")
+                c == '\''.code -> append("&apos;")
+                c == '\r'.code -> append("&#13;")
+                !isXmlChar(c) -> append(unwritable(c))
+                else -> appendCodePoint(c)
+            }
         }
     }
+
+    private fun isXmlChar(c: Int): Boolean =
+        c == 0x9 || c == 0xA || c == 0xD || c in 0x20..0xD7FF || c in 0xE000..0xFFFD || c >= 0x10000
 
     // ── Parsing ───────────────────────────────────────────────────────────────
 
@@ -109,7 +138,7 @@ object XliffTranslationCodec {
             for (j in 0 until units.length) {
                 val unit = units.item(j) as Element
                 val key = unit.getAttribute("id").takeIf { it.isNotBlank() } ?: continue
-                val target = firstChild(unit, "target")?.textContent.orEmpty()
+                val target = firstChild(unit, "target")?.let(::textOf).orEmpty()
                 values.getOrPut(key) { linkedMapOf() }[locale] = target
             }
         }
@@ -117,6 +146,26 @@ object XliffTranslationCodec {
         val header = listOf(CsvTranslationCodec.KEY_COLUMN) + locales
         return listOf(header) + values.map { (key, byLocale) -> listOf(key) + locales.map { byLocale[it].orEmpty() } }
     }
+
+    /** The text of [element] and of the inline markup inside it, the characters [encode] set apart put back. */
+    private fun textOf(element: Element): String = buildString {
+        var node = element.firstChild
+        while (node != null) {
+            when (val child = node) {
+                is Text -> append(child.data)
+                is Element -> append(inlineText(child))
+            }
+            node = node.nextSibling
+        }
+    }
+
+    private fun inlineText(code: Element): String {
+        val type = code.getAttribute("ctype")
+        return if (type.startsWith(CODE_POINT)) codePoint(type.removePrefix(CODE_POINT)).orEmpty() else textOf(code)
+    }
+
+    private fun codePoint(hex: String): String? =
+        hex.toIntOrNull(16)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
 
     private fun firstChild(parent: Element, localName: String): Element? {
         var node = parent.firstChild

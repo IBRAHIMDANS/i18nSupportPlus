@@ -71,6 +71,24 @@ class XliffTranslationCodecTest {
     }
 
     @Test
+    fun controlCharactersSurviveTheRoundTrip() {
+        val controls = mapOf("common:ansi" to mapOf("en" to "a\u001B[1mb\u0000", "fr" to "\u000Bx\u001B😀\uFFFF"))
+        val xliff = encode("en", "fr", controls)
+
+        assertTrue("""<x id="1" ctype="x-cp-b"/>x""" in xliff, xliff)
+        assertEquals(listOf(listOf("key", "fr"), listOf("common:ansi", "\u000Bx\u001B😀\uFFFF")), parse(xliff))
+    }
+
+    @Test
+    fun aKeyXmlCannotHoldIsRefused() {
+        val error = assertThrows(IllegalArgumentException::class.java) {
+            encode("en", "fr", mapOf("bad\u0001key" to mapOf("en" to "a")))
+        }
+
+        assertTrue("bad?key" in error.message!!, error.message)
+    }
+
+    @Test
     fun anExportWithRawCarriageReturnsStillImports() {
         val older = "<xliff version=\"1.2\"><file target-language=\"fr\"><body>" +
             "<trans-unit id=\"k\"><source>a</source><target>x\r\ny</target></trans-unit></body></file></xliff>"
