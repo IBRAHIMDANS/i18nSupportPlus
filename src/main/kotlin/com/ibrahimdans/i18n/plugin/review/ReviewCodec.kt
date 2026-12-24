@@ -39,7 +39,7 @@ import com.google.gson.JsonParser
  * thread entry ([ReviewEvent]); `resolved` is only written when true, its absence meaning false.
  * The properties of an entry this version does not know
  * are written back after the others, as they were read ([Review.extra]); so are those of an entry of
- * its thread ([ReviewEvent.extra]).
+ * its thread ([ReviewEvent.extra]), and those of the file itself, each where it was ([Decoded.root]).
  *
  * What cannot be read — a hand edit gone wrong — is kept as raw JSON and written back where it was:
  * an entry under its key ([Decoded.unread]), an entry of a thread at its place ([Review.unreadThread]).
@@ -54,9 +54,13 @@ object ReviewCodec {
      * conflict left in it, a format of a later version — reads as no review, and must never be
      * overwritten: [ReviewStore] refuses to write over it rather than lose every review it holds.
      *
-     * [unread] holds, by stored key, the raw JSON of the entries that could not be read.
+     * [unread] holds, by stored key, the raw JSON of the entries that could not be read. [root] holds the
+     * properties of the file as raw JSON by name, in its order, when it has one this version does not know.
      */
-    data class Decoded(val reviews: Map<ReviewKey, Review>, val readable: Boolean, val unread: Map<String, String> = emptyMap()) {
+    data class Decoded(
+        val reviews: Map<ReviewKey, Review>, val readable: Boolean, val unread: Map<String, String> = emptyMap(),
+        val root: Map<String, String> = emptyMap(),
+    ) {
 
         /** How many entries, of the file or of a thread, could not be read. */
         val unreadCount: Int get() = unread.size + reviews.values.sumOf { it.unreadThread.size }
@@ -72,10 +76,12 @@ object ReviewCodec {
         if (text.isNullOrBlank()) return Decoded(emptyMap(), readable = true)
         return try {
             val root = JsonParser.parseString(text).asJsonObject
-            val version = root.get("version")?.takeIf { it.isJsonPrimitive }?.asInt ?: VERSION
+            val version = root.get(VERSION_PROPERTY)?.takeIf { it.isJsonPrimitive }?.asInt ?: VERSION
             if (version > VERSION) return Decoded(emptyMap(), readable = false)
-            val listed = root.get("reviews")?.takeUnless { it.isJsonNull }
-                ?: return Decoded(emptyMap(), readable = true)
+            val properties = if (root.keySet().all { it == VERSION_PROPERTY || it == REVIEWS_PROPERTY }) emptyMap()
+            else root.entrySet().associate { (name, value) -> name to value.toString() }
+            val listed = root.get(REVIEWS_PROPERTY)?.takeUnless { it.isJsonNull }
+                ?: return Decoded(emptyMap(), readable = true, root = properties)
             // Anything but an object throws: the file is unreadable, rather than overwritten.
             val reviews = listed.asJsonObject
             val read = mutableMapOf<ReviewKey, Review>()
@@ -85,7 +91,7 @@ object ReviewCodec {
                 val review = key?.let { readReview(value) }
                 if (key != null && review != null) read[key] = review else unread[stored] = value.toString()
             }
-            Decoded(read, readable = true, unread)
+            Decoded(read, readable = true, unread, properties)
         } catch (_: RuntimeException) {
             // JsonSyntaxException, IllegalStateException (not an object), NumberFormatException…
             Decoded(emptyMap(), readable = false)
@@ -94,18 +100,20 @@ object ReviewCodec {
 
     /**
      * [reviews] as a review file, ready to be written as is, with the [unread] entries of the file
-     * read; a review of the same key replaces its unread entry.
+     * read; a review of the same key replaces its unread entry. [root] is the [Decoded.root] of that file.
      */
-    fun write(reviews: Map<ReviewKey, Review>, unread: Map<String, String> = emptyMap()): String {
+    fun write(reviews: Map<ReviewKey, Review>, unread: Map<String, String> = emptyMap(), root: Map<String, String> = emptyMap()): String {
         val all = unread.mapValues { JsonParser.parseString(it.value) } +
             reviews.entries.associate { (key, review) -> key.stored to writeReview(review) }
         val entries = JsonObject()
         // The order of ReviewKey.ORDER, unread entries included.
         all.toSortedMap().forEach { (stored, entry) -> entries.add(stored, entry) }
-        val root = JsonObject()
-        root.addProperty("version", VERSION)
-        root.add("reviews", entries)
-        return gson.toJson(root) + "\n"
+        val file = JsonObject()
+        // The file's own order, so that a property of a later version stays where it was.
+        root.forEach { (name, raw) -> file.add(name, JsonParser.parseString(raw)) }
+        file.addProperty(VERSION_PROPERTY, VERSION)
+        file.add(REVIEWS_PROPERTY, entries)
+        return gson.toJson(file) + "\n"
     }
 
     /** An entry of the file, or null when it lacks what a review must hold (a hand edit gone wrong). */
@@ -194,6 +202,8 @@ object ReviewCodec {
     private fun JsonObject.string(name: String): String? =
         get(name)?.takeIf { it.isJsonPrimitive }?.asString
 
+    private const val VERSION_PROPERTY = "version"
+    private const val REVIEWS_PROPERTY = "reviews"
     private const val KIND = "kind"
     private const val SOURCE_LOCALE = "sourceLocale"
     private const val SOURCE_HASH = "sourceHash"

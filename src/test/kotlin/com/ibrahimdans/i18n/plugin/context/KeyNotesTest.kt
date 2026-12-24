@@ -127,6 +127,17 @@ class KeyNotesTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `the properties of a later version at the root of the file are written back where they were`() {
+        addFileToProject(KeyNotes.FILE_NAME, """{"owner": "later", "keys": {}, "note": null}""")
+
+        write(save to note)
+
+        val written = fileText()!!
+        Assertions.assertTrue(written.indexOf("\"owner\": \"later\"") in 0 until written.indexOf("\"keys\""), written)
+        Assertions.assertTrue(written.indexOf("\"note\": null") > written.indexOf("\"keys\""), written)
+    }
+
+    @Test
     fun `the file is no translation file`() = myFixture.runWithConfig(Config(translationsRoot = "/")) {
         write(save to note)
         val sources = project.service<LocalizationSourceService>().findAllSources(project)

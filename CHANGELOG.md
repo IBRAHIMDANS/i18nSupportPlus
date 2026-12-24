@@ -30,6 +30,7 @@
 
 ### Fixes
 
+- [Reviews] **What a later version wrote at the top of a review or key notes file is kept** when the file is rewritten.
 - [Editor] **A text can be typed over a JSON `null`**, from the table or the translation dialog. A number or `true`/`false` is still left as it is.
 - [Tool window] **A column you resize in the Table keeps its width** when the translations reload.
 - [Tool window] **A fuzzy PO draft counts as untranslated**: the table shows it with a warning and lists it under *Missing*, and *Stats* counts it as left to translate. Editing its value reviews it: the `fuzzy` flag is removed.

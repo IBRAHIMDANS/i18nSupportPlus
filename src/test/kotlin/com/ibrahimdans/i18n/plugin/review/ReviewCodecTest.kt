@@ -179,6 +179,25 @@ class ReviewCodecTest {
         assertTrue("\"assignee\": \"Carol\"" in ReviewCodec.write(approved))
     }
 
+    @Test
+    fun `the properties of a later version at the root of the file are written back where they were`() {
+        val text = """
+            |{
+            |  "generator": {
+            |    "name": "later"
+            |  },
+            |  "version": 1,
+            |  "note": null,
+            |  "reviews": {},
+            |  "checked": true
+            |}
+            |
+        """.trimMargin()
+        val decoded = ReviewCodec.decode(text)
+
+        assertEquals(text, ReviewCodec.write(decoded.reviews, decoded.unread, decoded.root))
+    }
+
     private val laterEvents = canonical.replace(
         "          \"text\": \"« Panier » plutôt que « Chariot »\"\n",
         """

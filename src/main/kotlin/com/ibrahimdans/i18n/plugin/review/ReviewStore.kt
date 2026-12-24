@@ -117,7 +117,7 @@ class ReviewStore(private val project: Project) : Disposable {
             val file = ReviewLocation.fileOf(directory, locale)
                 ?: directory.createChildData(this, ReviewLocation.fileName(locale))
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return false
-            val text = ReviewCodec.write(updated, current.unread)
+            val text = ReviewCodec.write(updated, current.unread, current.root)
             if (document.text != text) document.setText(text)
             cache.remove(file.path)
         } catch (_: IOException) {

@@ -37,8 +37,8 @@ import java.io.IOException
  *
  * One file for every translation format, committed with the project: a note is about the key, not about
  * one of its translations. Keys are sorted and each property has its line, so that a note is a diff of
- * a few lines. What an entry holds besides is kept, and so is an entry that cannot be read. The file is
- * created by the first note and nothing else: a project without notes never sees it.
+ * a few lines. What an entry or the file holds besides is kept, and so is an entry that cannot be read.
+ * The file is created by the first note and nothing else: a project without notes never sees it.
  *
  * It hangs under the directory reviews do ([ReviewLocation.rootOf]), and is written like them, through
  * its document in the caller's command.
@@ -56,8 +56,11 @@ object KeyNotes {
 
     // ── The file ───────────────────────────────────────────────────────────────
 
-    /** A file as read: its [entries] by key, and [unread], by stored key, what is no entry of a key. */
-    private class Decoded(val entries: Map<ReviewKey, JsonObject>, val unread: Map<String, JsonElement>)
+    /**
+     * A file as read: its [entries] by key, [unread], by stored key, what is no entry of a key, and [root],
+     * the file itself, whose other properties are written back.
+     */
+    private class Decoded(val entries: Map<ReviewKey, JsonObject>, val unread: Map<String, JsonElement>, val root: JsonObject = JsonObject())
 
     /** What a file holds; null when it cannot be read — a merge conflict, a later version — and must not be written over. */
     private fun decode(text: String): Decoded? {
@@ -71,18 +74,20 @@ object KeyNotes {
                 val key = ReviewKey.parse(stored)
                 if (key != null && value is JsonObject) entries[key] = value else unread[stored] = value
             }
-            Decoded(entries, unread)
+            Decoded(entries, unread, root)
         } catch (_: RuntimeException) {
             null
         }
     }
 
     /** An entry replaces the unread one of its key. */
-    private fun encode(entries: Map<ReviewKey, JsonObject>, unread: Map<String, JsonElement>): String {
+    private fun encode(entries: Map<ReviewKey, JsonObject>, unread: Map<String, JsonElement>, root: JsonObject): String {
         val keys = JsonObject()
         // The order of ReviewKey.ORDER, unread entries included.
         (unread + entries.mapKeys { it.key.stored }).toSortedMap().forEach { (stored, entry) -> keys.add(stored, entry) }
-        return gson.toJson(JsonObject().apply { addProperty("version", VERSION); add("keys", keys) }) + "\n"
+        // A property replaced in place keeps its position: those of a later version stay where they were.
+        val file = root.deepCopy().apply { addProperty("version", VERSION); add("keys", keys) }
+        return gson.toJson(file) + "\n"
     }
 
     private fun noteOf(entry: JsonObject): KeyNote {
@@ -154,7 +159,7 @@ object KeyNotes {
         return try {
             val file = root.findChild(FILE_NAME) ?: root.createChildData(this, FILE_NAME)
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return false
-            document.setText(encode(updated, current.unread))
+            document.setText(encode(updated, current.unread, current.root))
             true
         } catch (_: IOException) {
             false
