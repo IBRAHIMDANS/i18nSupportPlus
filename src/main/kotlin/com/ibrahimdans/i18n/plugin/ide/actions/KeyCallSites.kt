@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.editor.Document
@@ -15,6 +16,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.search.searches.ReferencesSearch
 
 /**
  * The calls using a key, rewritten to use another key of the same namespace. All or nothing: a call
@@ -89,6 +91,21 @@ internal object KeyCallSites {
         val file = InjectedLanguageManager.getInstance(element.project).getTopLevelFile(element) ?: return null
         return PsiDocumentManager.getInstance(element.project).getDocument(file)
     }
+
+    /**
+     * Where the code reads one of [properties], keys of `.properties` files, by a call the plugin neither counts
+     * nor rewrites — `getString("key")`, Thymeleaf's `#{key}` —, as `File.java:12`: the platform refers them to
+     * the key. None for the other formats. In a read action, from a background thread.
+     */
+    fun platformCallsOf(properties: Collection<PsiElement>): List<String> =
+        properties.filter(TranslationPsi::isProperties)
+            .flatMap { ReferencesSearch.search(it).findAll() }.map { it.element }.distinct()
+            .filter { call -> Extensions.LANG.extensionList.none { it.extractRawKey(call) != null } }
+            .map { call ->
+                val name = call.containingFile.name
+                hostDocumentOf(call)?.takeIf { call.textRange.startOffset <= it.textLength }
+                    ?.let { "$name:${it.getLineNumber(call.textRange.startOffset) + 1}" } ?: name
+            }.distinct().sorted()
 
     /** Where [usage] is, as `File.js:12`. Needs a read action. */
     fun locationOf(element: PsiElement?, usage: KeyUsage): String {

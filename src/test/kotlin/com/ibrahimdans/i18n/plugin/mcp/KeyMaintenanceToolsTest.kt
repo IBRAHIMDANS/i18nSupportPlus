@@ -347,18 +347,30 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         Assertions.assertTrue("\"unused\": \"Unused\"" in text(en), "one Ctrl+Z: ${text(en)}")
     }
 
-    /** The key left in a `.properties` file was reported as deleted. */
+    /** The key left in a file no key is deleted from was reported as deleted. */
     @Test
     fun `a key of a format without deletion is rejected, not told as deleted`() = myFixture.runWithConfig(Config()) {
-        val file = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\n")
-        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val file = myFixture.addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        val before = text(file)
 
         val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
 
         Assertions.assertEquals(emptyList<String>(), result.deleted)
         Assertions.assertEquals(0, result.entries)
-        Assertions.assertTrue("messages.properties" in result.rejected.getValue("home"), result.rejected.toString())
-        Assertions.assertEquals("home=Home\n", text(file))
+        Assertions.assertTrue("translations.ts" in result.rejected.getValue("home"), result.rejected.toString())
+        Assertions.assertEquals(before, text(file))
+    }
+
+    @Test
+    fun `a key of a resource bundle is deleted from every locale`() = myFixture.runWithConfig(Config()) {
+        val file = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\nmenu=Menu\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\nmenu=Menu\n")
+
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+
+        Assertions.assertEquals(listOf("home"), result.deleted)
+        Assertions.assertEquals(2, result.entries)
+        Assertions.assertEquals("menu=Menu\n", text(file))
     }
 
     @Test

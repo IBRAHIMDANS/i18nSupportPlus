@@ -68,11 +68,7 @@ internal object KeyMerge {
             return refused("action.merge.dynamic", removed)
         }
         val calls = KeyCallSites.rewrite(project, module, removed, kept)
-        if (calls.blocked.isNotEmpty()) {
-            val more = calls.blocked.size - BLOCKED_SHOWN
-            val shown = calls.blocked.sorted().take(BLOCKED_SHOWN).joinToString("\n") { "  $it" }
-            return refused("action.merge.blocked", removed, if (more > 0) "$shown\n  " + PluginBundle.message("action.delete.key.used.more", more) else shown)
-        }
+        if (calls.blocked.isNotEmpty()) return blocked(removed, calls.blocked)
         return ReadAction.compute<Plan, RuntimeException> {
             val sources = ModuleSources.sourcesOf(project, module)
             if (TranslationKeyDeletion.sharedAmong(listOf(removed), sources, config).isNotEmpty()) {
@@ -80,9 +76,17 @@ internal object KeyMerge {
             }
             val values = TranslationKeyDeletion.valuesOf(sources, removed, config)
             val undeletable = OrphanKeyDeleter.undeletableFilesOf(values)
-            if (undeletable.isNotEmpty()) Plan(refusal = OrphanKeyDeleter.unsupportedMessage(undeletable))
-            else Plan(calls.edits, values.mapNotNull { TranslationPsi.propertyOf(it) })
+            if (undeletable.isNotEmpty()) return@compute Plan(refusal = OrphanKeyDeleter.unsupportedMessage(undeletable))
+            val properties = values.mapNotNull { TranslationPsi.deletableOf(it) }
+            val platformCalls = KeyCallSites.platformCallsOf(properties)
+            if (platformCalls.isEmpty()) Plan(calls.edits, properties) else blocked(removed, platformCalls)
         }
+    }
+
+    private fun blocked(key: String, calls: List<String>): Plan {
+        val more = calls.size - BLOCKED_SHOWN
+        val shown = calls.sorted().take(BLOCKED_SHOWN).joinToString("\n") { "  $it" }
+        return refused("action.merge.blocked", key, if (more > 0) "$shown\n  " + PluginBundle.message("action.delete.key.used.more", more) else shown)
     }
 
     private fun refused(message: String, vararg arguments: Any) = Plan(refusal = PluginBundle.message(message, *arguments))

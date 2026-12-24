@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.xliff
 
 import com.ibrahimdans.i18n.ContentGenerator
+import com.ibrahimdans.i18n.FormatWrites
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationConfig
 import com.ibrahimdans.i18n.LocalizationConfigImpl
@@ -36,6 +37,8 @@ class XliffLocalization : Localization<PsiElement> {
     override fun types(): List<LocalizationFileType> = listOf(LocalizationFileType(XliffFileType.INSTANCE, listOf("xliff")))
 
     override fun contentGenerator(): ContentGenerator = XliffContentGenerator()
+
+    override fun writes() = FormatWrites(values = true, deletion = false, renaming = true, emptyFile = null)
 
     override fun referenceAssistant(): TranslationReferenceAssistant<PsiElement> = XliffReferenceAssistant()
 

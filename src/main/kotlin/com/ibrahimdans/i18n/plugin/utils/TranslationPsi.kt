@@ -91,17 +91,47 @@ object TranslationPsi {
 
     /**
      * The key-value holding [element] — itself too unless [strict] — or null. Null for every format but
-     * JSON and YAML: a key of a `.properties`, PHP, PO or XLIFF file cannot be deleted through here.
+     * JSON and YAML, whose keys are nested properties: see [deletableOf] for what a deletion takes.
      */
     fun propertyOf(element: PsiElement, strict: Boolean = true): PsiElement? =
         if (isYaml(element)) YamlTranslationPsi.keyValueOf(element, strict)
         else PsiTreeUtil.getParentOfType(element, JsonProperty::class.java, strict)
 
+    /**
+     * The key-value deleting the key of [value], the value of a translation, takes out of its file; null for a
+     * format without deletion ([com.ibrahimdans.i18n.FormatWrites.deletion]), and for a level of a `.properties`
+     * file, which is no key of it.
+     */
+    fun deletableOf(value: PsiElement): PsiElement? {
+        if (isProperties(value)) return PropertiesTranslationPsi.propertyWithValue(value)
+        valuesOf(value)?.let { return it.entryOf(value) }
+        return propertyOf(value)
+    }
+
+    /**
+     * Deletes [entry], given by [deletableOf], when its format deletes its own keys; false for JSON and YAML,
+     * which [deletePropertyAndSeparator] deletes. Inside a write action.
+     */
+    fun deleteOwn(entry: PsiElement): Boolean {
+        if (isProperties(entry)) PropertiesTranslationPsi.delete(entry) else (valuesOf(entry) ?: return false).delete(entry)
+        return true
+    }
+
+    /** The names of the keys down to the one [element] belongs to, in a format that reads its own values; null in the others. */
+    fun ownPathOf(element: PsiElement): List<String>? = valuesOf(element)?.pathOf(element)
+
     /** Whether [value] is what a key holds as one text, or a number, rather than a group of keys or a list. */
-    fun isSingleValue(value: PsiElement): Boolean = value is JsonLiteral || isText(value)
+    fun isSingleValue(value: PsiElement): Boolean = value is JsonLiteral || isText(value) || isExpression(value)
+
+    /** Whether [value] is code computing a text, which cannot be written elsewhere as one: PHP's `"Hello $name"`. */
+    fun isExpression(value: PsiElement): Boolean = valuesOf(value)?.let { !it.isGroup(value) && !it.isText(value) } ?: false
 
     /** Whether [value] is the text of a key-value, which [replaceValue] can write over. */
-    fun isText(value: PsiElement): Boolean = propertyOf(value)?.let(::entryOf)?.literal != null
+    fun isText(value: PsiElement): Boolean {
+        if (isProperties(value)) return deletableOf(value) != null
+        valuesOf(value)?.let { return it.isText(value) }
+        return propertyOf(value)?.let(::entryOf)?.literal != null
+    }
 
     /** The files of [elements] as a message names them, `fr/common.json`, each once. */
     fun fileNames(elements: Collection<PsiElement>): List<String> =
@@ -118,6 +148,7 @@ object TranslationPsi {
      */
     fun keyElementOf(value: PsiElement): PsiElement? {
         valuesOf(value)?.let { return it.keyOf(value) }
+        if (isProperties(value)) return deletableOf(value)?.let(::entryOf)?.keyElement
         val property = propertyOf(value, strict = false) ?: value.parent ?: return null
         return entryOf(property)?.keyElement
     }

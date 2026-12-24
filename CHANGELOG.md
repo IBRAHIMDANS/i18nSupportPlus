@@ -4,6 +4,7 @@
 
 ### Features
 
+- [Resource bundles, Laravel] **Delete, move or merge a key, and add a language** in `.properties` and PHP files too, comments and layout kept.
 - [Tool window] **The Tree shows your texts**: each key is followed by its value in the reference language, and only what is wrong is written (*missing in de*, *empty in fr*) instead of a mark per language on every line. Groups say *7 of 9 keys complete*.
 - [Extraction] **Extracting and creating a key look the same, and are easier to read**: namespace, group and name line up, the path of the files is written once, long texts are shown whole, and one box copies the reference text to the empty languages. A note for translators can be written while you extract.
 - [Settings] **The settings start with what a project sets first**: reference locale, translations directory and default namespace open the page, rarely changed options and the export close it. *Modules*, *Key Assistance Rules* and *Machine Translation* say what they are for while they are empty, instead of a greyed-out form. A long request no longer widens *Machine Translation* past its window.
@@ -14,6 +15,8 @@
 - [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* (Tools menu) translates only the keys your branch adds or changes that the other languages did not follow, with a preview.
 - [Translate] **Have your translations proofread**: *Proofread Translations…* (Tools menu) asks your LLM engine to read a language again and lists the doubtful translations with a reason and a proposal. The remarks you keep go to their review threads; no translation is changed. In the Table, *Proofread Selection…* on a right-click reads only the selected keys.
 - [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured. JSON and YAML files.
+- [Translate] **Have your translations proofread**: *Proofread Translations…* (Tools menu) asks your LLM engine to read a language again and lists the doubtful translations with a reason and a proposal. The remarks you keep go to their review threads; no translation is changed.
+- [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured.
 - [Translate] **Say what a key is for**: a key has a description and a maximum length, sent to the translation engines and to AI agents. They are kept in `.i18n-context.json`, committed with your project, and follow the key when it is renamed, moved or deleted.
 - [Git] **Translation changes copied for a pull request**: *Copy as Markdown* in *Translation Changes* gives a summary per locale and the old and new values.
 - [Browser] **Your running application can open or correct a translation**: two settings, off by default, let a script of your development server open the translation of a text in the IDE, and write your corrections to the project's files. The [requests to send](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application) are documented; no ready-made script on npm yet.
@@ -35,6 +38,7 @@
 
 ### Fixes
 
+- [Delete, Move, Rename] **An action the plugin cannot do in a file's format says so first**: *Delete* and *Move* are greyed out with the reason, *Add Language* stops before asking for one, and renaming a key of a TypeScript catalogue no longer changes the code only.
 - [Move Key] **A key is never deleted from its files when its new file does not take it**: the move stops, the code is left unchanged and a message names the file and the reason.
 - [Import] **The import summary counts only what was written**, and names the values refused with the reason. Files under a VCS that locks them are checked out first, and one Ctrl+Z undoes the import in every file.
 - [Sync Keys] **A read-only file no longer stops Sync Keys halfway**: files under a VCS that locks them are checked out first, one Ctrl+Z undoes every file, and the keys that could not be added are named.

@@ -24,6 +24,8 @@ import javax.swing.Icon
 class JsonLocalization : Localization<JsonStringLiteral> {
     override fun types(): List<LocalizationFileType> = listOf(JsonFileType.INSTANCE, Json5FileType.INSTANCE).map { LocalizationFileType(it) }
     override fun contentGenerator(): ContentGenerator = JsonContentGenerator()
+    // An ARB catalogue is read through this format too, and written like it.
+    override fun writes() = FormatWrites(values = true, deletion = true, renaming = true, emptyFile = "{}")
     override fun referenceAssistant(): TranslationReferenceAssistant<JsonStringLiteral> = JsonReferenceAssistant()
     override fun elementsTree(file: PsiElement): Tree<PsiElement>? {
         return if (file is JsonFile) JsonElementTree.create(file)

@@ -61,6 +61,7 @@ fun deletePropertyAndSeparator(property: PsiElement) {
 }
 
 private fun deleteWithSeparator(property: PsiElement) {
+    if (TranslationPsi.deleteOwn(property)) return
     if (property is JsonProperty) {
         val prev = generateSequence(property.prevSibling) { it.prevSibling }.firstOrNull { it.text.isNotBlank() }
         val next = generateSequence(property.nextSibling) { it.nextSibling }.firstOrNull { it.text.isNotBlank() }
@@ -110,7 +111,7 @@ fun deletePropertiesAndSeparators(properties: List<PsiElement>) {
     json.groupBy { it.parent }.forEach { (parent, inParent) ->
         if (parent != null && parent.isValid) runsOf(parent, inParent.toSet()).forEach(::deleteRun)
     }
-    others.forEach { if (it.isValid) it.delete() }
+    others.forEach { if (it.isValid && !TranslationPsi.deleteOwn(it)) it.delete() }
 }
 
 /** The runs of [targets] among [parent]'s children, in file order: (first, last) of each. */

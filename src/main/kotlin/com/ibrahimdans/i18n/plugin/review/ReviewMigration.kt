@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
@@ -189,7 +190,7 @@ object ReviewMigration {
         val module = if (config.modules.isEmpty()) null
             else ModuleSources.owner(config.modules, ModuleSources.FilePath.of(virtualFile, project.basePath ?: ""))
         val root = ReviewLocation.rootOf(project, module)?.takeIf { ReviewStore.getInstance(project).isEnabled(it) || KeyNotes.existIn(it) } ?: return null
-        val path = TranslationFileKeys.pathOf(element).takeIf { it.isNotEmpty() } ?: return null
+        val path = (TranslationPsi.ownPathOf(element) ?: TranslationFileKeys.pathOf(element)).takeIf { it.isNotEmpty() } ?: return null
         val source = TranslationFileScope.sourceOf(file) ?: return null
         val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
         return Place(root, TranslationDataLoader.extractLocale(source), namespace, path, config)

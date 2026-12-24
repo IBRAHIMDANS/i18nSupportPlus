@@ -18,9 +18,27 @@ data class LocalizationFileType(val languageFileType: FileType, val auxExtension
     fun extensions(): List<String> = auxExtensions + languageFileType.defaultExtension
 }
 
+/**
+ * What the plugin can do in the files of a format besides adding a key, which [ContentGenerator] does or
+ * refuses: an action on a key asks it first, so that it stops before anything is written.
+ */
+data class FormatWrites(
+    /** An existing value is replaced. */
+    val values: Boolean,
+    /** A key is deleted, which moving or merging it needs too. */
+    val deletion: Boolean,
+    /** A key is renamed. */
+    val renaming: Boolean,
+    /** The text of a new file holding no key, or null when the plugin creates none. */
+    val emptyFile: String?,
+)
+
 interface Localization <T: PsiElement> : TranslationFormat {
     fun types(): List<LocalizationFileType>
     fun contentGenerator(): ContentGenerator
+
+    /** What the plugin can do in this format's files. Without a default: each format says so. */
+    fun writes(): FormatWrites
     fun referenceAssistant(): TranslationReferenceAssistant<T>
     fun elementsTree(file: PsiElement): Tree<PsiElement>?
     /**
@@ -58,6 +76,24 @@ interface TranslationValues {
 
     /** The name element of the key whose value is [value] — what renaming the key rewrites — or null. */
     fun keyOf(value: PsiElement): PsiElement?
+
+    /**
+     * The key-value whose value is [value], which [delete] deletes, or null when [value] is no value of a
+     * translation. Whatever the value is, a group of keys included.
+     */
+    fun entryOf(value: PsiElement): PsiElement?
+
+    /** The names of the keys from the root down to the one [element] is, or belongs to; empty outside a translation. */
+    fun pathOf(element: PsiElement): List<String>
+
+    /** Whether [value] is a text that [readValue] gives whole: written elsewhere, it says the same. */
+    fun isText(value: PsiElement): Boolean
+
+    /** Whether [value] holds other keys. */
+    fun isGroup(value: PsiElement): Boolean
+
+    /** Deletes [entry], given by [entryOf], with its separator, and the key above it when it held nothing else. */
+    fun delete(entry: PsiElement)
 
     /** The text of the value [element], its escapes read, or null for any other element. */
     fun readValue(element: PsiElement): String?

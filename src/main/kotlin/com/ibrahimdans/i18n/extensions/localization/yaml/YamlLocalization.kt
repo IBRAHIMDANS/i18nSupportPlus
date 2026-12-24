@@ -37,6 +37,7 @@ import org.jetbrains.yaml.psi.YAMLMapping
 class YamlLocalization : Localization<YAMLKeyValue> {
     override fun types(): List<LocalizationFileType> = listOf(LocalizationFileType(YAMLFileType.YML, listOf("yaml")))
     override fun contentGenerator(): ContentGenerator = YamlContentGenerator()
+    override fun writes() = FormatWrites(values = true, deletion = true, renaming = true, emptyFile = "")
     override fun referenceAssistant(): TranslationReferenceAssistant<YAMLKeyValue> = YamlReferenceAssistant()
     override fun elementsTree(file: PsiElement): Tree<PsiElement>? = YamlElementTree.create(file)
     override fun matches(localizationFileType: LocalizationFileType, file: WorkspaceFile?, fileNames: List<String>): Boolean =

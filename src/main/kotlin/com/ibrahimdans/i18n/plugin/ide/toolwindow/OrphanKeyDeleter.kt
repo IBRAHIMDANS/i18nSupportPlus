@@ -120,7 +120,7 @@ internal class OrphanKeyDeleter(
                     anchored.takeIf { it.isNotEmpty() }
                         ?.let { TranslationKeyDeletion.anchoredMessage(it.keys.map(FullKey::source), it.values.flatten()) },
                 )
-                val properties = values.mapNotNull { TranslationPsi.propertyOf(it) }
+                val properties = values.mapNotNull { TranslationPsi.deletableOf(it) }
                 val reviews = ReviewMigration.spotsOf(properties)
                 properties.forEach { if (it.isValid) deletePropertyAndSeparator(it) }
                 ReviewMigration.remove(project, reviews)
@@ -144,9 +144,9 @@ internal class OrphanKeyDeleter(
                 .map { it.first }
                 .distinct()
 
-        /** The files of the [values] whose format has no deletion. */
+        /** The files of the [values] whose format has no deletion; a level of a `.properties` file is no such value, but a group. */
         fun undeletableFilesOf(values: List<PsiElement>): List<String> =
-            TranslationPsi.fileNames(values.filter { TranslationPsi.propertyOf(it) == null })
+            TranslationPsi.fileNames(values.filter { TranslationPsi.deletableOf(it) == null && !TranslationPsi.isProperties(it) })
 
         /** Says that no key can be deleted from [files]. */
         fun unsupportedMessage(files: List<String>): String =

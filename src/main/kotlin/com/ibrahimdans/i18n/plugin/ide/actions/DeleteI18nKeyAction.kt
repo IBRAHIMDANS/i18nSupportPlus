@@ -18,6 +18,7 @@ import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
+import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -67,7 +68,12 @@ class DeleteI18nKeyAction : AnAction() {
 
     override fun update(e: AnActionEvent) {
         val element = elementAtCaret(e)
-        e.presentation.isEnabledAndVisible = element != null && (referenceAt(element) != null || translationPathAt(element) != null)
+        val reference = element?.let(::referenceAt)
+        val left = reference?.let { found -> TranslationKeyDeletion.filesWithout(found) { it.deletion } }.orEmpty()
+        e.presentation.isVisible = element != null && (reference != null || translationPathAt(element) != null)
+        e.presentation.isEnabled = e.presentation.isVisible && left.isEmpty()
+        e.presentation.description = if (left.isEmpty()) templatePresentation.description
+            else PluginBundle.message("action.key.format.unsupported", left.joinToString())
     }
 
     override fun actionPerformed(e: AnActionEvent) {
@@ -182,7 +188,9 @@ class DeleteI18nKeyAction : AnAction() {
             if (inheriting.isNotEmpty()) return refusedInherited(shownKey, inheriting)
             val anchoring = deleter.anchoringFiles(fullKeys)
             if (anchoring.isNotEmpty()) return refused(shownKey, TranslationKeyDeletion.anchoredMessage(listOf(shownKey), anchoring))
-            return Plan(shownKey, keys, usagesOf(project, keys.toSet(), config), module)
+            val sources = ModuleSources.sourcesOf(project, module)
+            val properties = keys.flatMap { TranslationKeyDeletion.valuesOf(sources, it, config) }.mapNotNull { TranslationPsi.deletableOf(it) }
+            return Plan(shownKey, keys, usagesOf(project, keys.toSet(), config) + KeyCallSites.platformCallsOf(properties), module)
         }
 
         /**
@@ -244,7 +252,7 @@ class DeleteI18nKeyAction : AnAction() {
         /** The key holding [translation], spelled as the table spells it (`common:menu.home`). */
         fun spelledKey(translation: PsiElement, config: Config): String? {
             val file = translation.containingFile ?: return null
-            val path = TranslationFileKeys.pathOf(translation).takeIf { it.isNotEmpty() } ?: return null
+            val path = (TranslationPsi.ownPathOf(translation) ?: TranslationFileKeys.pathOf(translation)).takeIf { it.isNotEmpty() } ?: return null
             return spelledPath(file, path, config)
         }
 

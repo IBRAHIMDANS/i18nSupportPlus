@@ -79,12 +79,24 @@ class KeyMergeTest : PlatformBaseTest() {
 
     @Test
     fun `keys of a format without deletion are not merged`() = myFixture.runWithConfig(config) {
-        addFileToProject("src/main/resources/messages.properties", "a=Open\nb=Open\n")
-        addFileToProject("src/main/resources/messages_fr.properties", "a=Ouvrir\nb=Ouvrir\n")
+        addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { a: 'Open', b: 'Open' },\n  fr: { a: 'Ouvrir', b: 'Ouvrir' },\n};\n")
 
         val refusal = KeyMerge.plan(project, null, "b", "a").refusal
 
-        Assertions.assertTrue(refusal != null && "messages.properties" in refusal, "$refusal")
+        Assertions.assertTrue(refusal != null && "translations.ts" in refusal, "$refusal")
+    }
+
+    @Test
+    fun `keys of a resource bundle are merged`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("src/main/resources/messages.properties", "a=Open\nb=Open\n# Last\nc=C\n")
+        val fr = addFileToProject("src/main/resources/messages_fr.properties", "a=Ouvrir\nb=Ouvrir\n")
+
+        val plan = KeyMerge.plan(project, null, "b", "a")
+        Assertions.assertNull(plan.refusal)
+        KeyMerge.apply(project, plan)
+
+        Assertions.assertEquals("a=Open\n# Last\nc=C\n", textOf(en))
+        Assertions.assertEquals("a=Ouvrir", textOf(fr).trim())
     }
 
     @Test

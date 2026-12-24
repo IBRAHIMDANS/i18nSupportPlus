@@ -119,6 +119,10 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
             return Messages.showErrorDialog(project, PluginBundle.message("action.key.inherited", currentKey, files.joinToString()), title)
         }
 
+        ReadAction.compute<List<String>, RuntimeException> { TranslationKeyDeletion.filesWithout(ref) { it.renaming } }.takeIf { it.isNotEmpty() }?.let { files ->
+            return Messages.showErrorDialog(project, PluginBundle.message("action.key.format.unsupported", files.joinToString()), title)
+        }
+
         val newSegment = Messages.showInputDialog(
             project,
             PluginBundle.message("action.rename.prompt", currentKey),

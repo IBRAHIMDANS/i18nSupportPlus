@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.properties
 
 import com.ibrahimdans.i18n.ContentGenerator
+import com.ibrahimdans.i18n.FormatWrites
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationConfig
 import com.ibrahimdans.i18n.LocalizationConfigImpl
@@ -41,6 +42,8 @@ class PropertiesLocalization : Localization<PsiElement> {
     override fun types(): List<LocalizationFileType> = listOf(LocalizationFileType(PropertiesFileType.INSTANCE))
 
     override fun contentGenerator(): ContentGenerator = PropertiesContentGenerator()
+
+    override fun writes() = FormatWrites(values = true, deletion = true, renaming = true, emptyFile = "")
 
     // The keys are read by the code through `getString` / `getMessage`, which the plugin does not read yet.
     override fun referenceAssistant(): TranslationReferenceAssistant<PsiElement> = NoReferences

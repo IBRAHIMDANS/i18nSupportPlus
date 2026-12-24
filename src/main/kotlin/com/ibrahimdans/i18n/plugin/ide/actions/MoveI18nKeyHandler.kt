@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.TranslationSource
 import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
+import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
@@ -131,8 +132,12 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     override fun update(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR)
         val psiFile = e.getData(CommonDataKeys.PSI_FILE)
-        e.presentation.isEnabledAndVisible =
-            editor != null && psiFile != null && findI18nReference(editor, psiFile) != null
+        val reference = if (editor != null && psiFile != null) findI18nReference(editor, psiFile) else null
+        val left = reference?.let { found -> TranslationKeyDeletion.filesWithout(found) { it.deletion } }.orEmpty()
+        e.presentation.isVisible = reference != null
+        e.presentation.isEnabled = reference != null && left.isEmpty()
+        e.presentation.description = if (left.isEmpty()) templatePresentation.description
+            else PluginBundle.message("action.key.format.unsupported", left.joinToString())
     }
 
     override fun actionPerformed(e: AnActionEvent) {
@@ -233,16 +238,19 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
 
     /**
      * Why the key of [leaves] cannot leave its files, or null when it can: no key can be deleted from the format
-     * of one of them, one holds a group of keys or a list there, which would be written as a text, or another key
-     * refers to its YAML anchor.
+     * of one of them, one holds a group of keys or a list there, which would be written as a text, or code
+     * computing one, or another key refers to its YAML anchor.
      */
     internal fun sourceRefusal(leaves: List<PsiElement>, keyPath: String): String? = ReadAction.compute<String?, RuntimeException> {
         val undeletable = OrphanKeyDeleter.undeletableFilesOf(leaves)
         val groups = TranslationPsi.fileNames(leaves.filterNot(TranslationPsi::isSingleValue))
+        val expressions = TranslationPsi.fileNames(leaves.filter(TranslationPsi::isExpression))
         val anchoring = TranslationPsi.fileNames(TranslationPsi.anchoring(leaves.mapNotNull { TranslationPsi.propertyOf(it) }))
         when {
             undeletable.isNotEmpty() -> OrphanKeyDeleter.unsupportedMessage(undeletable)
             groups.isNotEmpty() -> PluginBundle.message("action.key.group", keyPath, groups.joinToString())
+            expressions.isNotEmpty() ->
+                PluginBundle.message("write.refused.message", WriteResult.describe(expressions.map { it to WriteResult.NOT_A_TEXT }).joinToString("\n"))
             anchoring.isNotEmpty() -> TranslationKeyDeletion.anchoredMessage(listOf(keyPath), anchoring)
             else -> null
         }
@@ -393,9 +401,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val keys = formsOf(project, key, module, config)
         // Moved in all its locales or in none: one inheriting the key has nothing of its own to move.
         if (TranslationKeyDeletion.inheritingFilesOf(sources, keys, config).isNotEmpty()) return null
-        val leaves = keys.flatMap { TranslationKeyDeletion.leafProperties(sources, it, config) }
-            // A group of keys in one locale is kept, for [move] to refuse it.
-            .mapNotNull { TranslationPsi.entryOf(it)?.literal ?: TranslationPsi.valueOf(it) }
+        // A group of keys in one locale is kept, for [move] to refuse it.
+        val leaves = keys.flatMap { TranslationKeyDeletion.movableValuesOf(sources, it, config) }
         val source = leaves.firstOrNull()?.containingFile?.let(TranslationFileScope::sourceOf) ?: return null
         val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
         return ResolvedKey(leaves.first(), KeySpelling.segmentsOf(group, config).map { Literal(it) }, mapOf(namespace to leaves))
@@ -431,7 +438,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             val movedKeys = movedKeysOf(sourceLeaves, resolved.compositeKey, config)
             val left = found.filter { (_, element) -> element == null || rewriteOf(element, movedKeys, targetNs, config) == null }
             val all = (collectCodeUsages(sourceLeaves, resolved.sourceCodeElement) + found.mapNotNull { it.second }).distinct()
-            all to left.map { (usage, element) -> KeyCallSites.locationOf(element, usage) }.sorted()
+            val platformCalls = KeyCallSites.platformCallsOf(sourceLeaves.mapNotNull { toPropertyElement(it) })
+            all to (left.map { (usage, element) -> KeyCallSites.locationOf(element, usage) } + platformCalls).sorted()
         }
     }
 
@@ -522,7 +530,12 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * context's base — `item_one` for `item` —, each form being moved under its own.
      */
     internal fun ownKeyOf(leaf: PsiElement, compositeKey: List<Literal>, config: Config): List<Literal> {
-        val name = TranslationPsi.propertyOf(leaf)?.let(TranslationPsi::nameOf) ?: return compositeKey
+        val name = TranslationPsi.propertyOf(leaf)?.let(TranslationPsi::nameOf)
+            ?: TranslationPsi.ownPathOf(leaf)?.lastOrNull()
+            // A `.properties` key is written whole: its last level is the form's name.
+            ?: leaf.takeIf(TranslationPsi::isProperties)?.let(TranslationFileKeys::pathOf)?.lastOrNull()
+                ?.let { if (config.keySeparator.isEmpty()) it else it.substringAfterLast(config.keySeparator) }
+            ?: return compositeKey
         val base = compositeKey.lastOrNull()?.text ?: return compositeKey
         val form = PluralKey.stripSuffix(name, config.pluralSeparator)
         val isForm = name != base && (form == base || ContextKey.split(form)?.first == base)
@@ -613,7 +626,7 @@ private fun namespaceSeparatorOf(config: Config): String? = when {
     else -> config.nsSeparator
 }
 
-private fun toPropertyElement(element: PsiElement): PsiElement? = TranslationPsi.propertyOf(element)
+private fun toPropertyElement(element: PsiElement): PsiElement? = TranslationPsi.deletableOf(element)
 
 private fun readPsiValue(element: PsiElement): String? = TranslationPsi.readValue(element)
 

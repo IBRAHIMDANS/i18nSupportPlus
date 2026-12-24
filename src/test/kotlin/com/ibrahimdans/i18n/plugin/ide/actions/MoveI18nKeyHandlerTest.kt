@@ -600,18 +600,36 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertTrue("fr/common.json" in shown.single(), "$shown")
     }
 
-    /** No key can be deleted from a `.properties` file: the move left it in both namespaces. */
+    /** A bundle writes its language in the name of its file: `errors.properties` holds another one's texts than `messages_fr`. */
     @Test
-    fun move_formatWithoutDeletion_isRefused() {
+    fun move_resourceBundle_keepsEachLanguageApart() {
         val source = addFileToProject("src/main/resources/messages.properties", "user=Name\n")
         val target = addFileToProject("src/main/resources/errors.properties", "failed=Failed\n")
         addFileToProject("src/main/resources/messages_fr.properties", "user=Nom\n")
+        addFileToProject("src/main/resources/messages_de.properties", "user=Benutzer\n")
         addFileToProject("src/main/resources/errors_fr.properties", "failed=Echec\n")
 
         val shown = moveAtCaret("const a = t('messages:us<caret>er');")
 
-        Assertions.assertEquals("user=Name\n", psiText(source))
-        Assertions.assertEquals("failed=Failed\n", psiText(target))
+        Assertions.assertEquals(emptyList<String>(), shown)
+        Assertions.assertEquals("", psiText(source).trim())
+        Assertions.assertEquals(listOf("failed=Failed", "user=Name"), psiText(target).lines().filter { it.isNotBlank() })
+        Assertions.assertEquals("user=Benutzer", documentText("src/main/resources/errors_de.properties").trim())
+        Assertions.assertTrue("user=Nom" in documentText("src/main/resources/errors_fr.properties"))
+        Assertions.assertEquals("const a = t('errors:user');", myFixture.editor.document.text)
+    }
+
+    /** `user` is a level there, not a key: its first key was taken for it. */
+    @Test
+    fun move_levelOfAResourceBundle_isRefused() {
+        val source = addFileToProject("src/main/resources/messages.properties", "user.name=\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "user.name=Nom\n")
+        addFileToProject("src/main/resources/errors.properties", "failed=Failed\n")
+        addFileToProject("src/main/resources/errors_fr.properties", "failed=Echec\n")
+
+        val shown = moveAtCaret("const a = t('messages:us<caret>er', { returnObjects: true });")
+
+        Assertions.assertEquals("user.name=\n", psiText(source))
         Assertions.assertTrue("messages.properties" in shown.single(), "$shown")
     }
 

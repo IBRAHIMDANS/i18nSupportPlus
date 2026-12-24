@@ -1,6 +1,9 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.FormatWrites
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.TranslationSource
+import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -86,6 +89,30 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
             resolveCompositeKey(fullKey.compositeKey, source)?.takeIf { it.unresolved.isEmpty() }?.element
         }
 
+    /**
+     * The values of [key] in [sources], those of a file only inheriting it left out, a group of keys in one of
+     * them included, for a move to refuse it; none in a format no key is deleted from.
+     */
+    internal fun movableValuesOf(sources: List<LocalizationSource>, key: String, config: Config): List<PsiElement> =
+        nodesOf(KeysSynchronizer().buildFullKey(key, config), TranslationFileRouting.filesOf(key, sources, config))
+            .filterNot { it.isInherited() }
+            .mapNotNull { node ->
+                val value = node.value()
+                TranslationPsi.propertyOf(value)?.let { TranslationPsi.entryOf(it)?.literal ?: TranslationPsi.valueOf(it) }
+                    ?: value.takeIf { TranslationPsi.deletableOf(it) != null || TranslationPsi.isProperties(it) }
+            }
+
+    /** Every source the plugin resolves a key in is read through a Localization. */
+    @Suppress("UNCHECKED_CAST")
+    private fun localized(source: TranslationSource<PsiElement, *>): LocalizationSource = source as LocalizationSource
+
+    /** The files of the translations [reference] finds whose format declares [can] false, as a message names them. */
+    internal fun filesWithout(reference: I18nReference, can: (FormatWrites) -> Boolean): List<String> =
+        reference.references.map { it.reference }.filter { it.unresolved.isEmpty() }
+            .map { localized(it.localizationSource) }
+            .filterNot { can(it.localization.writes()) }
+            .map { it.displayPath }.distinct().sorted()
+
     /** [valuesOf] for [key] as the table spells it, in those of [sources] that may hold it: what deleting it deletes. */
     internal fun valuesOf(sources: List<LocalizationSource>, key: String, config: Config): List<PsiElement> =
         valuesOf(KeysSynchronizer().buildFullKey(key, config), TranslationFileRouting.filesOf(key, sources, config))
@@ -98,7 +125,7 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun <K> anchoredAmong(values: Map<K, List<PsiElement>>): Map<K, List<String>> {
         val anchored = linkedMapOf<K, List<String>>()
         while (true) {
-            val properties = (values - anchored.keys).mapValues { (_, found) -> found.mapNotNull { TranslationPsi.propertyOf(it) } }
+            val properties = (values - anchored.keys).mapValues { (_, found) -> found.mapNotNull { TranslationPsi.deletableOf(it) } }
             val anchoring = TranslationPsi.anchoring(properties.values.flatten())
             if (anchoring.isEmpty()) return anchored
             properties.forEach { (key, held) ->
@@ -139,7 +166,7 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
             val values = keys.associateWith { valuesOf(sources, it, config) }
             left = values.mapValues { OrphanKeyDeleter.undeletableFilesOf(it.value) }.filterValues { it.isNotEmpty() }
             anchored = anchoredAmong(values - left.keys)
-            val found = (values - left.keys - anchored.keys).values.flatten().mapNotNull { TranslationPsi.propertyOf(it) }
+            val found = (values - left.keys - anchored.keys).values.flatten().mapNotNull { TranslationPsi.deletableOf(it) }
             found to ReviewMigration.spotsOf(found)
         }
         WriteCommandAction.writeCommandAction(project)

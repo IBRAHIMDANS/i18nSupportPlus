@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.ide.inspection.KeepList
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationRow
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
@@ -37,9 +38,11 @@ object KeyUsageCounts {
         // A resource bundle's key is read by `getString`, `getMessage` or `#{key}`, which the text scan
         // does not see: the platform's references to its properties count it.
         val bundleUsages = PropertiesBundleKeys.usageCounts(project)
+        // Laravel reads the files it ships itself, `validation.required` first: no call of the project names them.
+        val frameworkRead = laravelNamespaces(project, rows, moduleConfig)
         val withPrefixed = rows.map { row ->
             val count = maxOf(counts[row.key] ?: 0, bundleUsages[row.key] ?: 0)
-            row.copy(usageCount = if (count == 0 && row.key in arbKeys) NOT_SCANNED else count)
+            row.copy(usageCount = if (count == 0 && (row.key in arbKeys || KeySpelling.namespaceOf(row.key) in frameworkRead)) NOT_SCANNED else count)
         }
 
         // A key the project keeps is used by declaration, whatever the code shows: no search for it.
@@ -62,6 +65,22 @@ object KeyUsageCounts {
             }
         }
     }
+
+    /** Those of [LARAVEL_FILES] the [rows] come from, when a PHP file holds them. */
+    private fun laravelNamespaces(project: Project, rows: List<TranslationRow>, module: ModuleConfig?): Set<String> {
+        val candidates = rows.mapNotNullTo(mutableSetOf<String>()) { KeySpelling.namespaceOf(it.key) }.intersect(LARAVEL_FILES)
+        if (candidates.isEmpty()) return emptySet()
+        return ReadAction.compute<Set<String>, RuntimeException> {
+            ModuleSources.sourcesOf(project, module)
+                .filter { it.localization.config().id() == PHP_FORMAT }
+                .mapTo(mutableSetOf<String>()) { it.name.substringBeforeLast('.') }.intersect(candidates)
+        }
+    }
+
+    private const val PHP_FORMAT = "php"
+
+    /** The translation files of a new Laravel application, read by the framework. */
+    private val LARAVEL_FILES = setOf("auth", "pagination", "passwords", "validation")
 
     private fun sharedAmong(project: Project, keys: List<String>, module: ModuleConfig?, config: Config): Set<String> {
         if (keys.isEmpty()) return emptySet()
