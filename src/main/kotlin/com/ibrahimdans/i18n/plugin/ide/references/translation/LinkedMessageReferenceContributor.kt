@@ -154,6 +154,12 @@ object LinkedMessages : CompositeKeyResolver<PsiElement> {
      */
     private val NESTING = Regex("""\${'$'}t\(\s*([^,()\s][^,()]*?)\s*(?:,[^)]*)?(\)|$)""")
 
+    /** What every link starts with, escaped or not: `@:`, `@.modifier:` or `$t(`. */
+    private val LINK_START = Regex("""@(?:\.[A-Za-z_][A-Za-z0-9_$]*)?:|\${'$'}t\(""")
+
+    /** Whether [text], a whole file's, may hold a link, whatever the presets and the project's files say of it now. */
+    fun mayHoldLinks(text: CharSequence): Boolean = LINK_START.containsMatchIn(text)
+
     /** The keys [text] names, each with its range in [text]; [reads] tells the presets whose syntax applies. */
     fun parse(text: String, reads: (String) -> Boolean = { true }): List<LinkedMessage> {
         val links = if (!reads(VUE_I18N)) emptySequence() else LINK.findAll(text).mapNotNull { match ->

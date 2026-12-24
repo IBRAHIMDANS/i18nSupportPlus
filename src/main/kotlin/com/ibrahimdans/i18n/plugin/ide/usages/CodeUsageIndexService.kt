@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.IdeI18nRegistry
 import com.ibrahimdans.i18n.plugin.KeyUsage
 import com.ibrahimdans.i18n.plugin.ide.inspection.IndirectKeyUsages
+import com.ibrahimdans.i18n.plugin.ide.references.translation.LinkedMessages
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -109,8 +110,17 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
      */
     private val readers = mutableMapOf<VirtualFile, MutableSet<VirtualFile>>()
 
-    /** The translation values linking to a key, read again whole whenever a translation file changes. */
+    /** The translation values linking to a key: those of every file of [linkedFiles]. */
     private var linked: List<LinkedSite> = emptyList()
+
+    /** What each translation file was read to hold. Only touched while [refreshing] is held. */
+    private val linkedFiles = mutableMapOf<VirtualFile, LinkedFile>()
+
+    /**
+     * A translation file read at [path]. One that [mayLink] is read again whenever any translation file changes:
+     * the keys its links reach are declared in the others.
+     */
+    private class LinkedFile(val path: String, val mayLink: Boolean, val sites: List<LinkedSite>)
 
     /** The settings and key scopes the index was built with. */
     @Volatile
@@ -126,6 +136,13 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     @Volatile
     private var linkedReadAt = -1L
 
+    /** The [filesStamp] the translation files were last listed under. */
+    @Volatile
+    private var linkedListedAt = -1L
+
+    /** The translation files to read again, marked as in [dirty] by [linkedGeneration]. */
+    private val linkedDirty = ConcurrentHashMap<VirtualFile, Long>()
+
     /** The files to read again, each with the generation it was marked at: a read started before a later mark is dropped. */
     private val dirty = ConcurrentHashMap<VirtualFile, Long>()
     private val generation = AtomicLong()
@@ -135,6 +152,12 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
 
     @TestOnly
     fun filesRead(): Long = filesRead.get()
+
+    /** How many translation files were read for their linking values so far. */
+    private val linkedFilesRead = AtomicLong()
+
+    @TestOnly
+    fun linkedFilesRead(): Long = linkedFilesRead.get()
 
     /** How many places the index holds: the code's call sites, then those in translation values. */
     @TestOnly
@@ -174,7 +197,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     }
 
     private fun changed(file: VirtualFile) {
-        if (isTranslationValueType(file.fileType)) linkedGeneration.incrementAndGet()
+        if (isTranslationValueType(file.fileType)) linkedDirty[file] = linkedGeneration.incrementAndGet()
         if (isCodeType(file.fileType)) dirty[file] = generation.incrementAndGet()
     }
 
@@ -557,9 +580,12 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
                 linked = emptyList()
             }
             dirty.clear()
+            linkedFiles.clear()
+            linkedDirty.clear()
             builtWith = config to keyScopes
             listedAt = -1
             linkedReadAt = -1
+            linkedListedAt = -1
         }
         val stamp = filesStamp()
         if (stamp != listedAt) {
@@ -573,18 +599,45 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             listedAt = stamp
         }
         indexDirty(config, keyScopes)
-        val linkedNow = linkedGeneration.get()
-        if (linkedNow != linkedReadAt) {
-            val read = readStep {
-                val indexer = CodeUsageIndexer(project, config, keyScopes)
-                translationValueFiles(config).mapNotNull { PsiManager.getInstance(project).findFile(it) }.flatMap(indexer::linkedSitesOf)
-            }
-            onLinkedRead?.invoke()
-            synchronized(this) { linked = read }
-            // Only once read: an interrupted reading, or a change during it, is for the next question.
-            linkedReadAt = linkedNow
-        }
+        refreshLinked(config, keyScopes, stamp)
         return config
+    }
+
+    /**
+     * Brings [linked] up to date: reads the translation files changed or added since, and the ones that may
+     * hold a link, in one non-blocking read action each. Listed under [stamp].
+     */
+    private fun refreshLinked(config: Config, keyScopes: Set<String>, stamp: Long) {
+        val now = linkedGeneration.get()
+        if (now == linkedReadAt && stamp == linkedListedAt && linkedDirty.isEmpty()) return
+        val marks = linkedDirty.toMap()
+        val listed = readStep { translationValueFiles(config).toSet() }
+        val resolveAgain = now != linkedReadAt || marks.isNotEmpty() || linkedFiles.keys != listed
+        // Until all of it is read: interrupted, the next question resolves the links again.
+        if (resolveAgain) linkedReadAt = -1
+        linkedFiles.keys.retainAll(listed)
+        val indexer = CodeUsageIndexer(project, config, keyScopes)
+        for (file in listed) {
+            val known = linkedFiles[file]
+            if (known != null && file !in marks && known.path == file.path && !(resolveAgain && known.mayLink)) continue
+            ProgressManager.checkCanceled()
+            val read = readStep {
+                val psi = if (file.isValid) PsiManager.getInstance(project).findFile(file) else null
+                if (psi == null) LinkedFile(file.path, false, emptyList())
+                else LinkedFile(file.path, LinkedMessages.mayHoldLinks(psi.viewProvider.contents), indexer.linkedSitesOf(psi))
+            }
+            linkedFilesRead.incrementAndGet()
+            onLinkedRead?.invoke()
+            linkedFiles[file] = read
+            marks[file]?.let { linkedDirty.remove(file, it) }
+        }
+        // Changed, but outside the files listed.
+        marks.forEach { (file, mark) -> if (file !in listed) linkedDirty.remove(file, mark) }
+        val all = linkedFiles.values.flatMap { it.sites }
+        synchronized(this) { linked = all }
+        // Where it stood before the reading: a change during it is for the next question.
+        linkedReadAt = now
+        linkedListedAt = stamp
     }
 
     private fun indexDirty(config: Config, keyScopes: Set<String>) {
