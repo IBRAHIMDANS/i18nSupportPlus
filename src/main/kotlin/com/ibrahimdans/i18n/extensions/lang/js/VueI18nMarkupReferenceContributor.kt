@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.extensions.lang.js.extractors.VueTDirectiveExtractor
 import com.ibrahimdans.i18n.plugin.factory.ReferenceAssistant
 import com.ibrahimdans.i18n.plugin.ide.references.code.ReferenceContributorBase
 import com.ibrahimdans.i18n.plugin.key.FullKey
+import com.ibrahimdans.i18n.plugin.parser.KeyExtractor
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.intellij.patterns.ElementPattern
 import com.intellij.patterns.PlatformPatterns
@@ -20,7 +21,7 @@ class VueI18nMarkupReferenceContributor : ReferenceContributorBase(VueI18nMarkup
 
 internal class VueI18nMarkupReferenceAssistant : ReferenceAssistant {
 
-    private val extractors = listOf(VueI18nKeypathExtractor(), VueTDirectiveExtractor())
+    private val extractors: List<KeyExtractor> = listOf(VueI18nKeypathExtractor(), VueTDirectiveExtractor())
 
     override fun pattern(): ElementPattern<out PsiElement> =
         PlatformPatterns.psiElement().with(object : PatternCondition<PsiElement>("vueI18nMarkupKey") {
