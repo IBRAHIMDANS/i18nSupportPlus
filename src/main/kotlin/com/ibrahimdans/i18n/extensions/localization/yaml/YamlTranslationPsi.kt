@@ -66,7 +66,7 @@ internal object YamlTranslationPsi {
     }
 
     /** [scalar]'s text. The PSI's own holds the anchor when there is one: `&title Title` for `title: &title Title`. */
-    private fun textOf(scalar: YAMLScalar): String {
+    fun textOf(scalar: YAMLScalar): String {
         if (anchorOf(scalar) == null) return scalar.textValue
         return YamlTranslationTree.parse("value: ${spellingOf(scalar)}")?.findChild("value")?.value()?.value ?: scalar.textValue
     }
@@ -74,7 +74,7 @@ internal object YamlTranslationPsi {
     private fun anchorOf(value: PsiElement?): YAMLAnchor? = PsiTreeUtil.getChildOfType(value, YAMLAnchor::class.java)
 
     /** [value] as the file writes it, without its anchor. */
-    private fun spellingOf(value: PsiElement): String {
+    fun spellingOf(value: PsiElement): String {
         val anchor = anchorOf(value) ?: return value.text
         return value.text.substring(anchor.startOffsetInParent + anchor.textLength).trimStart()
     }

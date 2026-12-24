@@ -44,6 +44,7 @@
 - [Translate] **A translation that could not be written is no longer marked to review**.
 - [Pseudo-locale] **Your translations are no longer overwritten**: *Generate Pseudo-Locale* refuses a language the project already has, such as `fr` or the reference one. `en-XA` and `ar-XB` are still regenerated.
 - [Pseudo-locale] **The pseudo-locale keeps the whole file**: arrays, numbers, booleans and empty values of the reference files are no longer left out.
+- [Pseudo-locale] **Keys shared with a YAML merge or alias are in the pseudo-locale too** (`<<: *defaults`, `home: *home`), written out as plain values.
 - [Pseudo-locale] **The text after a quoted brace is accented too**: in `Type '{' to open`, everything after the brace was left as it was.
 - [Pseudo-locale] **A name that cannot be a file name, such as `en/XA`, is now refused with a message** instead of raising an IDE error.
 - [Move] **Moving a key no longer loses a translation**: when a language's file cannot take the key, or the key is a group, nothing is moved and a message names the file.
