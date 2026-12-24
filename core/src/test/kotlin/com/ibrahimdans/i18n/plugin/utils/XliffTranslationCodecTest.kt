@@ -121,6 +121,71 @@ class XliffTranslationCodecTest {
         assertEquals(listOf("common:menu.exit", ""), records[2])
     }
 
+    /** What a CAT tool saving XLIFF 2.0 sends back. */
+    private fun version2(units: String) =
+        """<?xml version="1.0" encoding="UTF-8"?><xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" """ +
+            """srcLang="en" trgLang="fr"><file id="f1"><group id="g1">$units</group></file></xliff>"""
+
+    @Test
+    fun anXliff2FileIsRead() {
+        val xliff = version2(
+            """
+            <unit id="common:menu.home">
+              <segment state="translated"><source>Home</source><target>Accueil</target></segment>
+            </unit>
+            <unit id="common:two">
+              <segment><source>One.</source><target>Un.</target></segment>
+              <ignorable><source> </source></ignorable>
+              <segment><source>Two.</source><target>Deux.</target></segment>
+            </unit>
+            <unit id="common:moved">
+              <segment><source>A.</source><target order="3">A2.</target></segment>
+              <ignorable><source> </source></ignorable>
+              <segment><source>B.</source><target order="1">B2.</target></segment>
+            </unit>
+            """,
+        )
+
+        assertEquals(
+            listOf(
+                listOf("key", "fr"),
+                listOf("common:menu.home", "Accueil"),
+                listOf("common:two", "Un. Deux."),
+                listOf("common:moved", "B2. A2."),
+            ),
+            parse(xliff),
+        )
+    }
+
+    @Test
+    fun anXliff2CodeIsPutBack() {
+        val xliff = version2(
+            """
+            <unit id="k">
+              <originalData><data id="d1">{{count}}</data><data id="d2">&lt;b&gt;</data><data id="d3">&lt;/b&gt;</data></originalData>
+              <segment><source><ph id="1" dataRef="d1"/></source><target><pc id="2" dataRefStart="d2" dataRefEnd="d3"><ph id="1" dataRef="d1"/></pc> <mrk id="m">objets</mrk><cp hex="001B"/></target></segment>
+            </unit>
+            """,
+        )
+
+        assertEquals(listOf("k", "<b>{{count}}</b> objets\u001B"), parse(xliff)[1])
+    }
+
+    @Test
+    fun anXliff2UnitThatCannotBeReadWholeStaysEmpty() {
+        val xliff = version2(
+            """
+            <unit id="half">
+              <segment><source>One.</source><target>Un.</target></segment>
+              <segment><source>Two.</source></segment>
+            </unit>
+            <unit id="code"><segment><source>a</source><target>x<ph id="1"/></target></segment></unit>
+            """,
+        )
+
+        assertEquals(listOf(listOf("key", "fr"), listOf("half", ""), listOf("code", "")), parse(xliff))
+    }
+
     @Test
     fun externalEntitiesAreRefused() {
         val xxe = """

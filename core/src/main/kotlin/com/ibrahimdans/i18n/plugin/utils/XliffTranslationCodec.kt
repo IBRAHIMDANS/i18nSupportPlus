@@ -11,7 +11,7 @@ import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
 
 /**
- * Pure XLIFF 1.2 codec for translation export/import — the format CAT tools (Trados, memoQ,
+ * Pure XLIFF codec, writing 1.2 and reading 1.2 and 2.x, for translation export/import — the format CAT tools (Trados, memoQ,
  * Phrase, Crowdin's manual import) read, where [CsvTranslationCodec] is a format of our own.
  *
  * One document per reference → target pair: a `<file>` whose `<trans-unit id="key">` holds the
@@ -24,6 +24,11 @@ import javax.xml.parsers.DocumentBuilderFactory
  * target language — so the import plan ([CsvTranslationCodec.computeImportPlan]) is shared. It
  * reads what another tool wrote back: unknown attributes and elements are ignored, and the text of
  * inline markup inside a `<target>` is kept. External entities and DTDs are refused.
+ *
+ * In a 2.x document a `<unit id="key">` holds its text in `<segment>` and `<ignorable>` parts, and
+ * the codes of the original text apart, in `<originalData>`: both are put back together. A unit
+ * with a segment left to translate, or a code whose text the file does not tell, stays empty, so
+ * that a truncated text is never imported.
  *
  * No IntelliJ dependency on purpose — everything here is unit-testable.
  */
@@ -129,17 +134,25 @@ object XliffTranslationCodec {
         }
         val values = linkedMapOf<String, MutableMap<String, String>>()
         val locales = linkedSetOf<String>()
-        val files = document.getElementsByTagNameNS("*", "file")
-        for (i in 0 until files.length) {
-            val file = files.item(i) as Element
-            val locale = file.getAttribute("target-language").takeIf { it.isNotBlank() } ?: continue
-            locales += locale
-            val units = file.getElementsByTagNameNS("*", "trans-unit")
-            for (j in 0 until units.length) {
-                val unit = units.item(j) as Element
-                val key = unit.getAttribute("id").takeIf { it.isNotBlank() } ?: continue
-                val target = firstChild(unit, "target")?.let(::textOf).orEmpty()
-                values.getOrPut(key) { linkedMapOf() }[locale] = target
+        fun add(locale: String, unit: Element, target: String) {
+            val key = unit.getAttribute("id").takeIf { it.isNotBlank() } ?: return
+            values.getOrPut(key) { linkedMapOf() }[locale] = target
+        }
+
+        val root = document.documentElement
+        if (root.getAttribute("version").startsWith("2")) {
+            val locale = root.getAttribute("trgLang")
+            if (locale.isNotBlank()) for (unit in elements(root, "unit")) {
+                locales += locale
+                add(locale, unit, targetOfParts(unit))
+            }
+        } else {
+            for (file in elements(root, "file")) {
+                val locale = file.getAttribute("target-language").takeIf { it.isNotBlank() } ?: continue
+                locales += locale
+                for (unit in elements(file, "trans-unit")) {
+                    add(locale, unit, firstChild(unit, "target")?.let { textOf(it, data = null) }.orEmpty())
+                }
             }
         }
         require(values.isNotEmpty()) { CoreMessages.message("xliff.error.no.unit") }
@@ -147,34 +160,81 @@ object XliffTranslationCodec {
         return listOf(header) + values.map { (key, byLocale) -> listOf(key) + locales.map { byLocale[it].orEmpty() } }
     }
 
-    /** The text of [element] and of the inline markup inside it, the characters [encode] set apart put back. */
-    private fun textOf(element: Element): String = buildString {
+    /**
+     * The target of a 2.x unit: its parts in order, a part moved by the translation saying where it
+     * goes (`order`). Empty while a segment has no translation; an ignorable part without a target
+     * keeps its source, as the specification says.
+     */
+    private fun targetOfParts(unit: Element): String {
+        val data = firstChild(unit, "originalData")?.let { elements(it, "data") }.orEmpty()
+            .associate { it.getAttribute("id") to textOf(it, data = null).orEmpty() }
+        val parts = childElements(unit).filter { nameOf(it) == "segment" || nameOf(it) == "ignorable" }
+        val texts = parts.mapIndexed { index, part ->
+            val source = firstChild(part, "source")
+            val target = firstChild(part, "target")
+            val written = target ?: source?.takeIf { nameOf(part) == "ignorable" } ?: return ""
+            val text = textOf(written, data) ?: return ""
+            if (text.isEmpty() && !source?.textContent.isNullOrEmpty()) return ""
+            (target?.getAttribute("order")?.toIntOrNull() ?: (index + 1)) to text
+        }
+        return texts.sortedBy { it.first }.joinToString("") { it.second }
+    }
+
+    /**
+     * The text of [element] and of the inline markup inside it, the characters [encode] set apart
+     * put back. [data] holds the original codes of a 2.x unit by id, and is null where the markup
+     * carries its code itself. Null when a code's text is not told.
+     */
+    private fun textOf(element: Element, data: Map<String, String>?): String? {
+        val text = StringBuilder()
         var node = element.firstChild
         while (node != null) {
             when (val child = node) {
-                is Text -> append(child.data)
-                is Element -> append(inlineText(child))
+                is Text -> text.append(child.data)
+                is Element -> text.append(inlineText(child, data) ?: return null)
             }
             node = node.nextSibling
         }
+        return text.toString()
     }
 
-    private fun inlineText(code: Element): String {
+    private fun inlineText(code: Element, data: Map<String, String>?): String? {
+        val name = nameOf(code)
+        if (name == "cp") return codePoint(code.getAttribute("hex"))
         val type = code.getAttribute("ctype")
-        return if (type.startsWith(CODE_POINT)) codePoint(type.removePrefix(CODE_POINT)).orEmpty() else textOf(code)
+        if (type.startsWith(CODE_POINT)) return codePoint(type.removePrefix(CODE_POINT))
+        if (data == null) return textOf(code, data = null)
+
+        fun original(ref: String, equivalent: String): String? =
+            data[code.getAttribute(ref)] ?: code.getAttribute(equivalent).takeIf { it.isNotEmpty() }
+        return when (name) {
+            "ph", "sc", "ec" -> original("dataRef", "equiv")
+            "pc" -> {
+                val start = original("dataRefStart", "equivStart") ?: return null
+                val content = textOf(code, data) ?: return null
+                val end = original("dataRefEnd", "equivEnd") ?: return null
+                start + content + end
+            }
+            else -> textOf(code, data)
+        }
     }
 
     private fun codePoint(hex: String): String? =
         hex.toIntOrNull(16)?.takeIf(Character::isValidCodePoint)?.let { String(Character.toChars(it)) }
 
-    private fun firstChild(parent: Element, localName: String): Element? {
-        var node = parent.firstChild
-        while (node != null) {
-            if (node is Element && (node.localName ?: node.nodeName) == localName) return node
-            node = node.nextSibling
-        }
-        return null
+    private fun nameOf(element: Element): String = element.localName ?: element.nodeName
+
+    /** The elements called [name] anywhere under [parent], whatever their namespace. */
+    private fun elements(parent: Element, name: String): List<Element> {
+        val found = parent.getElementsByTagNameNS("*", name)
+        return List(found.length) { found.item(it) as Element }
     }
+
+    private fun childElements(parent: Element): List<Element> =
+        generateSequence(parent.firstChild) { it.nextSibling }.filterIsInstance<Element>().toList()
+
+    private fun firstChild(parent: Element, localName: String): Element? =
+        childElements(parent).firstOrNull { nameOf(it) == localName }
 
     /** Turns every parse problem into the exception [parse] reports, instead of printing it. */
     private object SilentErrorHandler : ErrorHandler {
