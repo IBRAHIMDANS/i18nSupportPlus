@@ -108,11 +108,31 @@ internal object PropertiesTranslationPsi {
         }
     }
 
+    /** Each value [file] writes with its text, in document order; a key left empty has none. */
+    fun valuesOf(file: PsiFile): List<Pair<PsiElement, String>> =
+        (file as? PropertiesFile)?.let(PropertiesElementTree::propertiesOf).orEmpty()
+            .mapNotNull { property -> PropertiesElementTree.valueOf(property)?.let { it to property.unescapedValue.orEmpty() } }
+
+    /** [value] as a file writes it, in ASCII: read the same by a Java that takes the file as ISO-8859-1. */
+    fun spelledValue(value: String): String = buildString {
+        value.forEachIndexed { index, char ->
+            when {
+                char == '\\' || char == ' ' && index == 0 -> append('\\').append(char)
+                char == '\n' -> append("\\n")
+                char == '\r' -> append("\\r")
+                char == '\t' -> append("\\t")
+                char < ' ' || char.code > LAST_ASCII -> append("\\u%04x".format(char.code))
+                else -> append(char)
+            }
+        }
+    }
+
     /** Every key of [file] with its value, each key whole: one level, as `.`-joined paths spell it. */
     fun collectLeaves(file: PsiFile, result: MutableMap<List<String>, String>) {
         (file as? PropertiesFile)?.let(PropertiesElementTree::propertiesOf)?.forEach { property ->
             val key = property.unescapedKey ?: return@forEach
-            result.putIfAbsent(listOf(key), property.unescapedValue.orEmpty())
+            // Written twice, the last line is the one Java reads.
+            result[listOf(key)] = property.unescapedValue.orEmpty()
         }
     }
 

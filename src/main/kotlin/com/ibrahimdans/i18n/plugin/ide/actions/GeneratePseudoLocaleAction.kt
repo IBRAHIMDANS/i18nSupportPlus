@@ -2,10 +2,12 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.json.JsonElementTree
+import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.yaml.PseudoYaml
 import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.readableFile
@@ -33,6 +35,8 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
 import com.intellij.util.PathUtil
 
 /**
@@ -55,7 +59,8 @@ import com.intellij.util.PathUtil
  * the statistics. A name the plugin does recognise (`qps`, say, is not; `fr-CA` is) would show up
  * there as an ordinary locale — the dialog says so.
  *
- * JSON and YAML files of the reference locale are read; any other format is skipped.
+ * JSON, YAML, `.properties` and PHP array files of the reference locale are read; any other format is
+ * skipped. The last two keep their layout and comments: only their texts are replaced.
  */
 class GeneratePseudoLocaleAction : AnAction() {
 
@@ -128,8 +133,8 @@ class GeneratePseudoLocaleAction : AnAction() {
         const val RIGHT_TO_LEFT_LOCALE = "ar-XB"
 
         /**
-         * The pseudo-locale files [locale] gets: one per JSON or YAML file of each module's
-         * reference locale (the project's when no module is configured). Needs a read action.
+         * The pseudo-locale files [locale] gets: one per file of each module's reference
+         * locale in a format read here (the project's when no module is configured). Needs a read action.
          */
         fun plan(project: Project, locale: String): List<PseudoFile> {
             val config = Settings.getInstance(project).config()
@@ -195,24 +200,26 @@ class GeneratePseudoLocaleAction : AnAction() {
 
         /**
          * Where [source], a file of [reference], is mirrored for [locale], and what it holds; null for a path
-         * in which no part names the locale, and for a format whose files are not read here (other than JSON or
-         * YAML) or, [empty], not created ([com.ibrahimdans.i18n.FormatWrites.emptyFile]).
+         * in which no part names the locale, and for a format whose files are not read here ([inPlace] and
+         * JSON or YAML) or, [empty], not created ([com.ibrahimdans.i18n.FormatWrites.emptyFile]).
          */
         private fun pseudoFileOf(source: LocalizationSource, reference: String, locale: String, empty: Boolean = false): PseudoFile? {
             val readable = ModuleSources.readableFile(source)
-            val psiFile = readable ?: source.tree?.value()?.containingFile?.takeIf { empty } ?: return null
+            val psiFile = readable ?: source.tree?.value()?.containingFile ?: return null
             val file = psiFile.virtualFile ?: return null
             val yaml = file.extension?.lowercase() in YAML_EXTENSIONS
             // An empty mapping, `{}`, is read the same in JSON and in YAML.
             val text = if (empty) { if (readable != null) "{}\n" else source.localization.writes().emptyFile ?: return null } else {
                 val style = PseudoLocalizer.styleOf(locale)
                 val localize = { value: String -> PseudoLocalizer.localize(value, style) }
+                if (readable == null) inPlace(psiFile, source.tree, localize) ?: return null else {
                 val root = when (val element = TranslationPsi.rootOf(psiFile)) {
                     null -> null
                     is JsonObject -> jsonNode(element, localize)
                     else -> PseudoYaml.node(element, localize)
                 } as? Map<String, Any> ?: emptyMap()
                 if (yaml) toYaml(root) else toJson(root)
+                }
             }
             // A resource bundle's language ends its name, spelled as Java does: `messages_pt_BR.properties`.
             if (file.extension == PropertiesBundle.EXTENSION) {
@@ -233,6 +240,26 @@ class GeneratePseudoLocaleAction : AnAction() {
             val anchor = directory?.parent ?: return null
             return PseudoFile(listOf(locale) + below, anchor, file.name, text)
         }
+
+        /** [file], a `.properties` or PHP array file read as [tree], with its texts through [localize]; null for another format. */
+        private fun inPlace(file: PsiFile, tree: Tree<PsiElement>?, localize: (String) -> String): String? {
+            val texts = when {
+                TranslationPsi.isProperties(file) ->
+                    PropertiesTranslationPsi.valuesOf(file).map { (value, text) -> value to PropertiesTranslationPsi.spelledValue(localize(text)) }
+                TranslationPsi.isPhp(file) -> leavesOf(tree ?: return null).filter(TranslationPsi::isText).distinct()
+                    .map { it to phpString(localize(TranslationPsi.readValue(it).orEmpty())) }
+                else -> return null
+            }
+            val text = StringBuilder(file.text)
+            texts.sortedByDescending { (value, _) -> value.textRange.startOffset }
+                .forEach { (value, new) -> text.replace(value.textRange.startOffset, value.textRange.endOffset, new) }
+            return text.toString()
+        }
+
+        private fun leavesOf(tree: Tree<PsiElement>): List<PsiElement> =
+            if (tree.isTree()) tree.entries().orEmpty().flatMap { leavesOf(it.second) } else listOf(tree.value())
+
+        private fun phpString(text: String): String = "'" + text.replace("\\", "\\\\").replace("'", "\\'") + "'"
 
         private val BIDI_MARKS = ('\u200E'..'\u200F') + ('\u202A'..'\u202E')
 

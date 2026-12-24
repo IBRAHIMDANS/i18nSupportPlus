@@ -35,9 +35,12 @@
 - [MCP] **An AI agent can move a key to another namespace**: `i18n_move_key` follows it in every locale and call, never over an existing key, and lists the calls to fix by hand.
 - [MCP] **An AI agent can describe a key**: `i18n_describe_key` writes its description and maximum length in `.i18n-context.json`, for the next translations.
 - [Interface] **The plugin speaks your IDE's language**: next to English and French, its interface now follows the IDE in Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese, once the language pack is installed. These translations are machine-made: report a mistake in a [GitHub issue](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
+- [Pseudo-locale] **Resource bundles and PHP files get a pseudo-locale too**: *Generate Pseudo-Locale* keeps their layout and comments, and replaces only the texts.
 
 ### Fixes
 
+- [Resource bundles] A key written twice in a `.properties` file is read as Java reads it: the last line wins.
+- [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
 - [Laravel] **The calls of a key are counted**: `__('messages.title')` was not seen as using `title` of `messages.php`, while the strings of the translation files were, so *Clean Up*, *Delete* and *Merge* could not tell whether a key is used.
 - [Laravel] **Shift+F6 renames a group of keys from the code**: with the caret on `auth` in `__('messages.auth.failed')`, it was not found.
 - [Reviews] **The review of a PO or Symfony XLIFF key follows it when it is renamed**, as in the other formats.
