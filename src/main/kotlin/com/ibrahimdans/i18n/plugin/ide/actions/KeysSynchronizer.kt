@@ -1,8 +1,8 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.dialog.CheckedRows
-import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
@@ -19,7 +19,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.intellij.openapi.application.EDT
-import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.Project
@@ -85,8 +85,14 @@ class KeysSynchronizer {
             emptyList()
         }
         if (confirmed.isNotEmpty()) {
-            applyMissingKeys(project, confirmed)
-            LOG.info("Sync Keys: ${confirmed.size} missing entries written")
+            val refused = applyMissingKeys(project, confirmed)
+            LOG.info("Sync Keys: ${confirmed.size - refused.size} missing entries written, ${refused.size} refused")
+            if (refused.isNotEmpty()) withContext(Dispatchers.EDT) {
+                PluginNotifications.notify(
+                    project, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString("<br/>")),
+                    NotificationType.WARNING, PluginBundle.message("action.sync.title"),
+                )
+            }
         }
     }
 
@@ -200,34 +206,29 @@ class KeysSynchronizer {
 
     /**
      * Applies all missing entries by inserting empty string values.
-     * All PSI writes are batched into a single WriteCommandAction to avoid
+     * All PSI writes are batched into a single command ([TranslationBatch]) to avoid
      * N EDT round-trips (one per key) and prevent perceptible UI freezes.
+     * Returns the entries left missing, `key (locale)`, with why.
      */
-    private suspend fun applyMissingKeys(project: Project, missing: List<MissingEntry>) {
+    private suspend fun applyMissingKeys(project: Project, missing: List<MissingEntry>): List<Pair<String, WriteResult>> {
         val config = Settings.getInstance(project).config()
-        withBackgroundProgress(project, PluginBundle.message("action.sync.progress.title"), cancellable = false) {
-            // Phase 1 (background): build all (source, fullKey) pairs — no EDT touch
+        return withBackgroundProgress(project, PluginBundle.message("action.sync.progress.title"), cancellable = false) {
+            // Phase 1 (background): build all entries — no EDT touch
             val operations = coroutineToIndicator { indicator ->
                 indicator.text = PluginBundle.message("action.sync.progress.preparing")
                 val built = missing.mapIndexed { index, entry ->
                     indicator.fraction = index.toDouble() / missing.size * 0.5
-                    Triple(entry.source, buildFullKey(entry.key, config), entry)
+                    TranslationBatch.Entry(entry.source, buildFullKey(entry.key, config), "", entry.order)
                 }
                 indicator.text = PluginBundle.message("action.sync.progress.writing", missing.size)
                 indicator.fraction = 0.5
                 built
             }
 
-            // Phase 2 (EDT): apply all writes in a single WriteCommandAction
+            // Phase 2 (EDT): apply all writes in a single command
             withContext(Dispatchers.EDT) {
-                val viewModel = DialogViewModel(project)
-                WriteCommandAction.runWriteCommandAction(
-                    project, PluginBundle.message("action.sync.command"), null,
-                {
-                    for ((source, fullKey, entry) in operations) {
-                        viewModel.saveTranslation(source, fullKey, "", order = entry.order)
-                    }
-                })
+                val results = TranslationBatch.write(project, operations, PluginBundle.message("action.sync.command"))
+                missing.zip(results).filter { (_, result) -> result.refused }.map { (entry, result) -> "${entry.key} (${entry.locale})" to result }
             }
         }
     }

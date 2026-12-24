@@ -26,6 +26,9 @@ enum class WriteResult(private val reasonKey: String?) {
     /** The object that should hold the key is built in code. */
     BUILT_IN_CODE("write.refused.built.in.code"),
 
+    /** The file could not be made writable. */
+    READ_ONLY("write.refused.read.only"),
+
     /** The plugin does not write this value in a file of this format. */
     UNSUPPORTED("write.refused.unsupported");
 
