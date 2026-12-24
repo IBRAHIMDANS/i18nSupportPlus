@@ -10,6 +10,7 @@ import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.editor.ReadOnlyModificationException
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 
@@ -43,7 +44,7 @@ internal class FuzzyDrafts(private val viewModel: TableViewModel) : CompositeKey
         val node = if (ref != null && ref.unresolved.isEmpty()) ref.element else null
         val element = node?.takeUnless { it.isTree() }?.value()
         element != null && PoTranslationPsi.isPo(element) && PoTranslationPsi.acceptDraft(element)
-    } catch (e: RuntimeException) {
+    } catch (_: ReadOnlyModificationException) {
         // A read-only file, as for an edit of the cell.
         false
     }
