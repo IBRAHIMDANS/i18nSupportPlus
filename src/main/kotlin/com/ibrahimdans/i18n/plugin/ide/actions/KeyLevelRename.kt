@@ -90,6 +90,7 @@ internal class KeyLevelRename(
      * key prefixes whose calls read the level from several namespaces: some of them lose their key.
      * [unsupported]: the files holding the level in a format that cannot rename it, for which there are no edits.
      * [platformCalls]: the calls of a resource bundle's keys that are not rewritten ([KeyCallSites.platformCallsOf]).
+     * [fallbacks]: the default files of a resource bundle still holding the old names ([TranslationPsi.fallbacksLeft]).
      */
     data class Plan(
         val edits: List<Edit>,
@@ -101,6 +102,7 @@ internal class KeyLevelRename(
         val splitPrefixes: List<String> = emptyList(),
         val unsupported: List<String> = emptyList(),
         val platformCalls: List<String> = emptyList(),
+        val fallbacks: Map<String, List<String>> = emptyMap(),
     )
 
     val levelName: String get() = path.last()
@@ -155,6 +157,7 @@ internal class KeyLevelRename(
         return Plan(
             (fileEdits + found.edits).distinct(), fileEdits.map { it.document }.distinct().size, found.edits.size, found.dynamic, false,
             reviewMoves(newName), found.splitPrefixes, platformCalls = KeyCallSites.platformCallsOf(renamedProperties),
+            fallbacks = TranslationPsi.fallbacksLeft(renamedProperties),
         )
     }
 

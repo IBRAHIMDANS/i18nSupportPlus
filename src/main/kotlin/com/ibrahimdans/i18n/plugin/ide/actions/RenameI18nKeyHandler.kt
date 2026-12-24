@@ -85,13 +85,15 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
     /**
      * What a rename writes: the text [edits], and the [reviews] following the renamed keys. Nothing
      * when the new name is taken next to the key ([conflict]): two keys are never merged. [platformCalls] are
-     * the calls of a resource bundle's key that are not rewritten.
+     * the calls of a resource bundle's key that are not rewritten, [fallbacks] the default files of the bundle
+     * still holding its old name.
      */
     private data class Collected(
         val edits: List<KeyEdits.Edit>,
         val reviews: List<ReviewMove>,
         val conflict: Boolean = false,
         val platformCalls: List<String> = emptyList(),
+        val fallbacks: Map<String, List<String>> = emptyMap(),
     )
 
     override fun isAvailableOnDataContext(dataContext: DataContext): Boolean {
@@ -153,7 +155,12 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         if (refusedChar(project, newSegment, collected.edits.map { it.document.getText(it.range) }, title)) return
         if (collected.platformCalls.isNotEmpty() && !confirmsPlatformCalls(project, collected.platformCalls, title)) return
 
-        KeyEdits.apply(project, collected.edits, title, collected.reviews)
+        if (KeyEdits.apply(project, collected.edits, title, collected.reviews)) tellFallbacks(project, collected.fallbacks, title)
+    }
+
+    /** Says which default files of a resource bundle still hold the old name, if any. */
+    private fun tellFallbacks(project: Project, fallbacks: Map<String, List<String>>, title: String) {
+        if (fallbacks.isNotEmpty()) Messages.showInfoMessage(project, TranslationKeyDeletion.fallbackMessage(fallbacks), title)
     }
 
     /** Whether to rename a resource bundle's key although [calls] are not rewritten. */
@@ -315,7 +322,8 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
             Messages.getQuestionIcon()
         ) == Messages.YES
         if (!confirmed) return
-        KeyEdits.apply(project, plan.edits.map { KeyEdits.Edit(it.document, it.range, it.text) }, title, plan.reviews)
+        val edits = plan.edits.map { KeyEdits.Edit(it.document, it.range, it.text) }
+        if (KeyEdits.apply(project, edits, title, plan.reviews)) tellFallbacks(project, plan.fallbacks, title)
     }
 
     // --- Collection (read action) ---
@@ -342,7 +350,10 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
             }
         }
         val properties = translations.filter(TranslationPsi::isProperties).mapNotNull(TranslationPsi::deletableOf)
-        return Collected((codeEdits + translationEdits).distinct(), reviews.distinct(), platformCalls = KeyCallSites.platformCallsOf(properties))
+        return Collected(
+            (codeEdits + translationEdits).distinct(), reviews.distinct(),
+            platformCalls = KeyCallSites.platformCallsOf(properties), fallbacks = TranslationPsi.fallbacksLeft(properties),
+        )
     }
 
     /**

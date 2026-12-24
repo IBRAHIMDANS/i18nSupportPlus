@@ -84,6 +84,7 @@ class KeyMaintenanceTools(private val project: Project) {
      * [dynamicUsages]: the keys built at runtime that may still spell the old key, not rewritten.
      * [splitPrefixes]: the hooks' key prefixes some calls of which no longer find their key ([KeyLevelRename.Plan.splitPrefixes]).
      * [notRewritten]: the calls of a resource bundle's key left as they were ([KeyLevelRename.Plan.platformCalls]).
+     * [leftInFallback]: the default files of a resource bundle still holding the old key ([KeyLevelRename.Plan.fallbacks]).
      */
     data class RenameResult(
         val key: String,
@@ -93,6 +94,7 @@ class KeyMaintenanceTools(private val project: Project) {
         val dynamicUsages: List<String>,
         val splitPrefixes: List<String>,
         val notRewritten: List<String> = emptyList(),
+        val leftInFallback: List<String> = emptyList(),
     )
 
     /**
@@ -318,7 +320,11 @@ class KeyMaintenanceTools(private val project: Project) {
             )
         }
         val stamps = DocumentStamps.of(plan.edits.map { it.document })
-        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes, plan.platformCalls), plan, stamps)
+        val result = RenameResult(
+            key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes, plan.platformCalls,
+            TranslationKeyDeletion.fallbackLines(plan.fallbacks),
+        )
+        return RenamePlan(result, plan, stamps)
     }
 
     /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned or is read-only. Runs on the EDT. */

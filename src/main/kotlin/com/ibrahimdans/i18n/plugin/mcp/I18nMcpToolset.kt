@@ -148,7 +148,8 @@ class I18nMcpToolset : McpToolset {
             "the new key exists. 'dynamicUsages' lists keys built at runtime that may spell the old key: they are not " +
             "rewritten, fix them by hand. 'splitPrefixes' lists hooks' key prefixes whose calls read the old key from " +
             "several namespaces: check those calls, some no longer find their key. 'notRewritten' lists the calls of a " +
-            "resource bundle's key left as they were: fix them by hand."
+            "resource bundle's key left as they were: fix them by hand. 'leftInFallback' lists the default files of a " +
+            "resource bundle (messages.properties) still holding the old key."
     )
     suspend fun i18n_rename_key(
         @McpDescription(description = "Key to rename, e.g. 'common:button.save'") key: String,

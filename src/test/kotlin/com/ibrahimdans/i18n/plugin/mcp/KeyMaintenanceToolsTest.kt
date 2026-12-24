@@ -358,6 +358,19 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a rename tells the default file of the bundle still holding the old key`() = myFixture.runWithConfig(Config()) {
+        val default = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        val en = myFixture.addFileToProject("src/main/resources/messages_en.properties", "home=Home\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+
+        val result = tools().applyRename(readOffEdt { tools().planRename(null, "home", "start") })
+
+        Assertions.assertEquals(listOf("resources/messages.properties: home"), result.leftInFallback)
+        Assertions.assertEquals("home=Home\n", text(default))
+        Assertions.assertEquals("start=Home\n", text(en))
+    }
+
+    @Test
     fun `a rename is refused in a format whose keys are not renamed`() = myFixture.runWithConfig(Config()) {
         myFixture.addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
         val key = readOffEdt { TranslationDataLoader.loadAllTranslations(project, null) }.keys.single()

@@ -87,6 +87,20 @@ class TableKeyActionsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a rename tells the default file of the bundle still holding the old key`() = myFixture.runWithConfig(Config()) {
+        addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        addFileToProject("src/main/resources/messages_en.properties", "home=Home\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val shown = mutableListOf<String>()
+
+        answer("start")
+        TestDialogManager.setTestDialog { shown += it; Messages.YES }
+        actions().rename("home")
+
+        Assertions.assertTrue("resources/messages.properties: home" in shown.last(), "$shown")
+    }
+
+    @Test
     fun `a group of a resource bundle is renamed in each of its keys`() = myFixture.runWithConfig(Config()) {
         val default = addFileToProject("src/main/resources/messages.properties", "user.name=Name\nusername=Login\nuser.city=City\n")
         val fr = addFileToProject("src/main/resources/messages_fr.properties", "user.city=Ville\n")
