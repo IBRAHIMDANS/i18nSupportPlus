@@ -12,7 +12,7 @@ It works with **i18next** (react-i18next included) and the
 
 ## Set it up
 
-The package is not on npm yet. Until then, run `npm pack` in this folder and install the archive it writes in place of step 2.
+It needs version 1.25.0 or later of the plugin.
 
 1. In the IDE, turn on **Settings | Tools | i18n Support Plus | Let the running application open keys**, and
    **Let it change translations too** to correct them from the page. With the first alone, Alt+click opens the
