@@ -31,9 +31,10 @@ class TableViewModel {
      */
     fun loadRows(project: Project, moduleConfig: ModuleConfig? = null): List<TranslationRow> {
         val data = TranslationDataLoader.loadAllTranslations(project, moduleConfig)
+        val fuzzy = TranslationDataLoader.fuzzyTranslations(project, moduleConfig)
         return data.entries
             .sortedBy { it.key }
-            .map { (key, localeValues) -> TranslationRow(key, localeValues) }
+            .map { (key, localeValues) -> TranslationRow(key, localeValues, fuzzy = fuzzy[key].orEmpty()) }
     }
 
     /**
@@ -109,7 +110,9 @@ class TableViewModel {
         return when (filter) {
             StatusFilter.ALL -> rows
             StatusFilter.MISSING -> rows.filter { row ->
-                shownLocales.any { valueStatus(row.values[it] ?: "") == ValueStatus.MISSING && inheritedFrom(row, it, parentLocale) == null }
+                shownLocales.any {
+                    it in row.fuzzy || valueStatus(row.values[it] ?: "") == ValueStatus.MISSING && inheritedFrom(row, it, parentLocale) == null
+                }
             }
             StatusFilter.BLANK -> rows.filter(anyShown(ValueStatus.BLANK))
             StatusFilter.ORPHAN -> rows.filter { usageStatus(it.usageCount) == UsageStatus.ORPHAN }

@@ -191,6 +191,7 @@ internal class TranslationCellRenderer(
     private val review: (row: Int, column: Int, raw: String) -> CellReview = { _, _, _ -> CellReview.NONE },
     private val inherited: (row: Int, column: Int) -> String? = { _, _ -> null },
     private val namespaceNamed: Boolean = false,
+    private val fuzzy: (row: Int, column: Int) -> Boolean = { _, _ -> false },
 ) : DefaultTableCellRenderer() {
     override fun getTableCellRendererComponent(
         table: JTable,
@@ -246,6 +247,11 @@ internal class TranslationCellRenderer(
             ValueStatus.TRANSLATED -> {
                 text = displayValue(raw)
                 toolTipText = raw
+                if (fuzzy(row, column)) {
+                    icon = AllIcons.General.Warning
+                    toolTipText = PluginBundle.message("toolwindow.table.value.fuzzy.tooltip", raw)
+                    if (!isSelected) background = BLANK_BACKGROUND
+                }
             }
         }
         val cellReview = review(row, column, raw)
@@ -353,8 +359,9 @@ internal fun layOutColumns(
     review: (row: Int, column: Int, raw: String) -> CellReview,
     inherited: (row: Int, column: Int) -> String? = { _, _ -> null },
     namespaceNamed: Boolean = false,
+    fuzzy: (row: Int, column: Int) -> Boolean = { _, _ -> false },
 ) {
-    val translationRenderer = TranslationCellRenderer(leading, localeCount, viewModel, review, inherited, namespaceNamed)
+    val translationRenderer = TranslationCellRenderer(leading, localeCount, viewModel, review, inherited, namespaceNamed, fuzzy)
     val usageRenderer = if (scanned) UsageCellRenderer(viewModel) else BLANK_RENDERER
     val usageColIdx = leading + localeCount
     val widths = viewModel.columnWidths(localeCount, withNamespace)

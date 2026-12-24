@@ -78,7 +78,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         onSaved = { key, locale, value ->
             // Keep the row cache in sync so filtering/rebuilds show the new value.
             allRows = allRows.map {
-                if (it.key == key) it.copy(values = it.values + (locale to value)) else it
+                if (it.key == key) it.copy(values = it.values + (locale to value), fuzzy = it.fuzzy - locale) else it
             }
         },
         onFailed = { key, locale ->
@@ -438,7 +438,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         tableModel.setDataVector(data, columnNames)
 
         layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited,
-            namespaceNamed = filters.namespace is NamespaceFilter.Named)
+            namespaceNamed = filters.namespace is NamespaceFilter.Named, fuzzy = ::cellFuzzy)
         stretchLocales()
 
         val sorter = TableRowSorter(tableModel)
@@ -473,6 +473,13 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val locale = localeAt(column) ?: return null
         val key = table.getValueAt(row, keyColumn) as? String ?: return null
         return rowsByKey[key]?.let { viewModel.inheritedFrom(it, locale, config::parentLocale) }
+    }
+
+    /** Whether the cell at the view [row] and [column] holds a fuzzy draft. */
+    private fun cellFuzzy(row: Int, column: Int): Boolean {
+        val locale = localeAt(column) ?: return false
+        val key = table.getValueAt(row, keyColumn) as? String ?: return false
+        return locale in rowsByKey[key]?.fuzzy.orEmpty()
     }
 
     // ── Reviews ───────────────────────────────────────────────────────────────

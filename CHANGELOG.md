@@ -28,6 +28,8 @@
 
 ### Fixes
 
+- [Tool window] **A fuzzy PO draft counts as untranslated**: the table shows it with a warning and lists it under *Missing*, and *Stats* counts it as left to translate. Editing its value reviews it: the `fuzzy` flag is removed.
+- [Editor] **Editing an existing PO translation is now written to the file**, from the table or the translation dialog, without quotes around the value.
 - [Import] **An XLIFF file that is not in UTF-8 keeps its accented letters** on import.
 - [Import] **XLIFF 2.0 files are imported**, as translation tools save them.
 - [Export] **A control character in a translation no longer makes the XLIFF export unreadable**: it comes back as it was on import.

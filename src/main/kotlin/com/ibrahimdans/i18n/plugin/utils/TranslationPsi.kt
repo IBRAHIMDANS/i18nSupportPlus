@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.utils
 
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.TranslationValues
+import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PoTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
@@ -179,6 +180,8 @@ object TranslationPsi {
         valuesOf(element)?.let { return it.readValue(element) ?: element.text }
         // A key's value, its `\uXXXX` escapes and line continuations read.
         if (isProperties(element)) return PropertiesTranslationPsi.readValue(element) ?: element.text
+        // A PO entry's translation, its escapes and continuation lines read.
+        if (PoTranslationPsi.isPo(element)) return PoTranslationPsi.readValue(element) ?: element.text
         // An XLIFF unit's text, its entities decoded.
         return XliffTranslationPsi.readValue(element) ?: element.text
     }
@@ -193,6 +196,8 @@ object TranslationPsi {
         // A Laravel translation file's value: edited from the tool window like any other.
         valuesOf(element)?.let { return it.replaceValue(element, newValue, project) }
         if (isProperties(element)) return PropertiesTranslationPsi.replaceValue(element, newValue)
+        // A PO value written from the plugin is reviewed: its `fuzzy` flag goes.
+        if (PoTranslationPsi.isPo(element)) return PoTranslationPsi.replaceValue(element, newValue)
         XliffTranslationPsi.replaceValue(element, newValue)
     }
 }

@@ -15,9 +15,9 @@ object TranslationStatsAnalyzer {
      * Returns a list of [LocaleStats] sorted by locale name.
      */
     fun analyze(project: Project, moduleConfig: ModuleConfig? = null): List<LocaleStats> =
-        TranslationCoverage.analyze(TranslationDataLoader.loadAllTranslations(project, moduleConfig), Settings.getInstance(project).config()::parentLocale)
+        TranslationCoverage.analyze(TranslationDataLoader.loadTranslatedValues(project, moduleConfig), Settings.getInstance(project).config()::parentLocale)
 
     /** The coverage report of the project (or of a specific module), see [CoverageReport]. */
     fun report(project: Project, moduleConfig: ModuleConfig? = null): CoverageReport =
-        TranslationCoverage.report(TranslationDataLoader.loadAllTranslations(project, moduleConfig), Settings.getInstance(project).config()::parentLocale)
+        TranslationCoverage.report(TranslationDataLoader.loadTranslatedValues(project, moduleConfig), Settings.getInstance(project).config()::parentLocale)
 }

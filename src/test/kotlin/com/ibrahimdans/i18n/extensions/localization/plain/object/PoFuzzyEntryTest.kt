@@ -1,0 +1,57 @@
+package com.ibrahimdans.i18n.extensions.localization.plain.`object`
+
+import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.runWithConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.StatusFilter
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationStatsAnalyzer
+import com.intellij.ide.plugins.PluginManagerCore
+import com.intellij.openapi.extensions.PluginId
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import org.junit.jupiter.api.Assertions
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.junit.jupiter.api.Test
+
+/** A `#, fuzzy` entry in the IDE: its draft is shown, counted as untranslated, and reviewed by writing it. */
+class PoFuzzyEntryTest : PlatformBaseTest() {
+
+    private companion object {
+        const val CATALOGUE = "src/locales/fr/messages.po"
+        const val HEADER = "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n"
+    }
+
+    private fun withCatalogue(entries: String, block: () -> Unit) {
+        val getText = PluginManagerCore.getPlugin(PluginId.getId("org.jetbrains.plugins.localization"))
+        assumeTrue(getText != null && getText.isEnabled, "the GNU GetText plugin is not loaded in this sandbox")
+        myFixture.runWithConfig(Config(gettext = true, defaultNs = "messages")) {
+            addFileToProject(CATALOGUE, "$HEADER\n$entries")
+            block()
+        }
+    }
+
+    private fun catalogue(): String = FileDocumentManager.getInstance().getDocument(myFixture.findFileInTempDir(CATALOGUE))!!.text
+
+    @Test
+    fun aDraftIsShownCountedAsUntranslatedAndReviewedByWritingIt() = withCatalogue(
+        "#, fuzzy, php-format\n#| msgid \"Helo\"\nmsgid \"hello\"\nmsgstr \"Bonjour\"\n\nmsgid \"bye\"\nmsgstr \"Salut\"\n"
+    ) {
+        val viewModel = TableViewModel()
+        val rows = viewModel.loadRows(project)
+        val hello = rows.single { it.key == "hello" }
+
+        Assertions.assertEquals("Bonjour", hello.values["fr"])
+        Assertions.assertEquals(setOf("fr"), hello.fuzzy)
+        Assertions.assertEquals(listOf("hello"), viewModel.filterByStatus(StatusFilter.MISSING, rows, listOf("fr")).map { it.key })
+        Assertions.assertEquals(listOf("hello"), TranslationStatsAnalyzer.analyze(project).single().emptyKeys)
+
+        Assertions.assertTrue(viewModel.saveValue(project, "hello", "fr", "Bonjour \"toi\""))
+
+        Assertions.assertTrue(
+            "#, php-format\nmsgid \"hello\"\nmsgstr \"Bonjour \\\"toi\\\"\"\n" in catalogue(), catalogue()
+        )
+        val written = viewModel.loadRows(project).single { it.key == "hello" }
+        Assertions.assertEquals("Bonjour \"toi\"", written.values["fr"])
+        Assertions.assertTrue(written.fuzzy.isEmpty())
+    }
+}
