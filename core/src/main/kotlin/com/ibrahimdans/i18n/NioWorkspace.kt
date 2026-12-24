@@ -44,8 +44,11 @@ class ParsedFormat(
     /**
      * [text] read as a translation tree, or null when it does not parse into one; [extension], the
      * file's without the dot, picks the dialect (`json5` is read leniently, `json` strictly).
+     *
+     * A leading byte order mark is dropped, as the IDE does when it opens the file: the JSON parser
+     * refuses it, and `.properties` would read it as part of the first key. Spans count from after it.
      */
-    fun parse(text: String, extension: String? = null): Tree<ParsedNode>? = parser(text, extension?.lowercase())
+    fun parse(text: String, extension: String? = null): Tree<ParsedNode>? = parser(text.removePrefix("\uFEFF"), extension?.lowercase())
 
     override fun toString(): String = name
 

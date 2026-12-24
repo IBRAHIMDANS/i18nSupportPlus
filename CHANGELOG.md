@@ -106,6 +106,7 @@
 - [Translate] **A translation reused from another key follows the spaces of the text it is given to**, instead of those of the key it comes from.
 - [Checks] **A brace quoted in an ICU message is no longer reported as unbalanced**: `Type '{' to open` is a valid value, in the editor and in `i18n-check`.
 - [Translate] **A plural or select message quoting a brace is protected during a machine translation**: its syntax was sent as text to translate.
+- [Git] **Translation files saved with a UTF-8 byte order mark are read in the git history**: a translation whose source had changed was not reported as stale. `i18n-check` reads them too.
 
 ## 1.24.0 - 2026-12-21
 
