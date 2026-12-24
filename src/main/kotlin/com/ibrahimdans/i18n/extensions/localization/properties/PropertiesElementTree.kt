@@ -28,7 +28,7 @@ class PropertiesElementTree private constructor(
     private val ownValue: Boolean = false,
 ) : Tree<PsiElement> {
 
-    private fun keys(): Map<String, IProperty> = keysOf(file)
+    private fun keys(): Map<String, List<IProperty>> = keysOf(file)
 
     private fun below(path: String): Sequence<String> = keys().keys.asSequence().filter { it.startsWith(path + separator) }
 
@@ -41,10 +41,10 @@ class PropertiesElementTree private constructor(
 
     override fun value(): PsiElement {
         if (path == null) return file
-        if (isTree()) return keys().getValue(below(path).first()).psiElement.let { first ->
+        if (isTree()) return keys().getValue(below(path).first()).last().psiElement.let { first ->
             first.node.findChildByType(PropertiesTokenTypes.KEY_CHARACTERS)?.psi ?: first
         }
-        val property = keys().getValue(path)
+        val property = keys().getValue(path).last()
         return valueOf(property) ?: property.psiElement
     }
 
@@ -99,17 +99,20 @@ class PropertiesElementTree private constructor(
         }
 
         /** The property [file] is read to hold [key] in, or null. */
-        fun propertyOf(file: PropertiesFile, key: String): IProperty? = keysOf(file.containingFile)[key]
+        fun propertyOf(file: PropertiesFile, key: String): IProperty? = propertiesNamed(file, key).lastOrNull()
+
+        /** Every line of [file] writing [key], in document order. */
+        fun propertiesNamed(file: PropertiesFile, key: String): List<IProperty> = keysOf(file.containingFile)[key].orEmpty()
 
         /**
-         * Each key of [file], unescaped, with its property, the last one winning on a duplicate as in
-         * Java, read once per version of the file: resolving a key asks for every level, and completion for every key.
+         * Each key of [file], unescaped, with its properties — Java reads the last one of a duplicate —, read once per
+         * version of the file: resolving a key asks for every level, and completion for every key.
          */
-        private fun keysOf(file: PsiFile): Map<String, IProperty> =
+        private fun keysOf(file: PsiFile): Map<String, List<IProperty>> =
             CachedValuesManager.getCachedValue(file) {
-                val keys = LinkedHashMap<String, IProperty>()
+                val keys = LinkedHashMap<String, MutableList<IProperty>>()
                 propertiesOf(file as PropertiesFile).forEach { property ->
-                    property.unescapedKey?.let { keys[it] = property }
+                    property.unescapedKey?.let { keys.getOrPut(it) { mutableListOf() } += property }
                 }
                 CachedValueProvider.Result.create(keys, file)
             }

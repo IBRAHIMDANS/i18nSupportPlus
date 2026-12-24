@@ -114,7 +114,7 @@ object TranslationPsi {
      * which [deletePropertyAndSeparator] deletes. Inside a write action.
      */
     fun deleteOwn(entry: PsiElement): Boolean {
-        if (isProperties(entry)) PropertiesTranslationPsi.delete(entry) else (valuesOf(entry) ?: return false).delete(entry)
+        if (isProperties(entry)) PropertiesTranslationPsi.delete(listOf(entry)) else (valuesOf(entry) ?: return false).delete(entry)
         return true
     }
 

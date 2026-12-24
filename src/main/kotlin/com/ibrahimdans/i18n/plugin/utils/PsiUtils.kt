@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.utils
 
 import com.ibrahimdans.i18n.extensions.localization.arb.ArbMetadata
+import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
 import com.intellij.json.psi.JsonProperty
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.openapi.vfs.VirtualFile
@@ -111,7 +112,9 @@ fun deletePropertiesAndSeparators(properties: List<PsiElement>) {
     json.groupBy { it.parent }.forEach { (parent, inParent) ->
         if (parent != null && parent.isValid) runsOf(parent, inParent.toSet()).forEach(::deleteRun)
     }
-    others.forEach { if (it.isValid && !TranslationPsi.deleteOwn(it)) it.delete() }
+    val (bundled, own) = others.filter { it.isValid }.partition(TranslationPsi::isProperties)
+    if (bundled.isNotEmpty()) PropertiesTranslationPsi.delete(bundled)
+    own.forEach { if (it.isValid && !TranslationPsi.deleteOwn(it)) it.delete() }
 }
 
 /** The runs of [targets] among [parent]'s children, in file order: (first, last) of each. */

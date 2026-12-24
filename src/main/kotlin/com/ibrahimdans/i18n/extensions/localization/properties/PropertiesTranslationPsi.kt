@@ -44,13 +44,17 @@ internal object PropertiesTranslationPsi {
         else -> null
     }
 
-    /** Deletes [property], and every other line of its file writing the same key: one left would still be read. */
-    fun delete(property: PsiElement) {
-        val key = (property as? Property)?.unescapedKey
-        val file = property.containingFile as? PropertiesFile
-        val written = if (key == null || file == null) emptyList()
-            else PropertiesElementTree.propertiesOf(file).filter { it.unescapedKey == key }.map { it.psiElement }
-        written.ifEmpty { listOf(property) }.forEach(::deleteLine)
+    /**
+     * Deletes [properties], and every other line of their files writing the same keys: one left would still be
+     * read. All the lines are found before the first is deleted: each deletion makes the file be read again.
+     */
+    fun delete(properties: List<PsiElement>) {
+        properties.flatMap { property ->
+            val key = (property as? Property)?.unescapedKey
+            val file = property.containingFile as? PropertiesFile
+            if (key == null || file == null) listOf(property)
+            else PropertiesElementTree.propertiesNamed(file, key).map { it.psiElement }.ifEmpty { listOf(property) }
+        }.distinct().forEach(::deleteLine)
     }
 
     /**
