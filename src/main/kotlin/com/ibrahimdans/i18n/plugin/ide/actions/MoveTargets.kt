@@ -8,8 +8,11 @@ import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleTemplateResolver
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.key.lexer.Literal
+import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -22,7 +25,7 @@ import com.intellij.psi.PsiFileFactory
 import com.intellij.psi.PsiManager
 
 /** Where a key moved to another namespace is written: the file of that namespace in the same locale, found or named, then created. */
-internal object MoveTargets {
+internal object MoveTargets : CompositeKeyResolver<PsiElement> {
 
     /**
      * The source the moved value goes to: [targetNs] in the locale of [sourceFile], which is
@@ -55,6 +58,33 @@ internal object MoveTargets {
         val directory = virtualFile.parent ?: return null
         return MoveTarget.File(directory, "", "$targetNs.$extension", localization)
     }
+
+    /**
+     * Whether [key] can be written in [target]: over a text, or as a new key of an existing group. It cannot
+     * when a segment of its path is a text there, or when the key itself is a group. Read-only, like [targetSourceFor].
+     */
+    fun accepts(project: Project, target: MoveTarget, key: List<Literal>): Boolean {
+        val source = when (target) {
+            is MoveTarget.Existing -> target.source
+            is MoveTarget.File -> {
+                val existing = target.anchor.findFileByRelativePath(pathOf(target))
+                val file = if (existing != null) PsiManager.getInstance(project).findFile(existing)
+                    else emptyFile(project, target.name, target.localization)
+                file?.let { sourceFrom(it, target.name, "", target.localization) }
+            }
+        } ?: return false
+        val found = resolveCompositeKey(key, source) ?: return false
+        val value = found.element?.value() ?: return false
+        return if (found.unresolved.isEmpty()) TranslationPsi.isText(value) else source.localization.contentGenerator().isSuitable(value)
+    }
+
+    /** The file of [target] as a message names it, `fr/profile.json`. */
+    fun fileName(target: MoveTarget): String = when (target) {
+        is MoveTarget.Existing -> TranslationPsi.fileNames(listOfNotNull(target.source.tree?.value())).firstOrNull() ?: target.source.displayPath
+        is MoveTarget.File -> "${target.anchor.name}/${pathOf(target)}"
+    }
+
+    private fun pathOf(target: MoveTarget.File): String = if (target.folder.isEmpty()) target.name else "${target.folder}/${target.name}"
 
     /** The source [target] names, its file — and folder — created when missing. Inside the write action. */
     fun sourceOf(project: Project, target: MoveTarget): LocalizationSource? = when (target) {
@@ -108,13 +138,18 @@ internal object MoveTargets {
 
     /** The source read from [name] in [directory], the file created empty when missing. */
     private fun sourceIn(project: Project, directory: PsiDirectory, name: String, localization: Localization<PsiElement>): LocalizationSource? {
-        val file: PsiFile = directory.findFile(name) ?: run {
-            val created = PsiFileFactory.getInstance(project)
-                .createFileFromText(name, localization.contentGenerator().getLanguage(), emptyRootContent(name.substringAfterLast('.')))
-            directory.add(created) as PsiFile
-        }
+        val file = directory.findFile(name) ?: directory.add(emptyFile(project, name, localization)) as PsiFile
+        return sourceFrom(file, name, directory.name, localization)
+    }
+
+    /** A file [name] holding no key, in memory. */
+    private fun emptyFile(project: Project, name: String, localization: Localization<PsiElement>): PsiFile =
+        PsiFileFactory.getInstance(project)
+            .createFileFromText(name, localization.contentGenerator().getLanguage(), emptyRootContent(name.substringAfterLast('.')))
+
+    private fun sourceFrom(file: PsiFile, name: String, parent: String, localization: Localization<PsiElement>): LocalizationSource? {
         val tree = localization.elementsTree(file) ?: return null
-        return LocalizationSource(tree, name, directory.name, file.virtualFile?.path ?: name, localization)
+        return LocalizationSource(tree, name, parent, file.virtualFile?.path ?: name, localization)
     }
 
     private fun fileOf(source: LocalizationSource): VirtualFile? =

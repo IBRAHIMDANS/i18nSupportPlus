@@ -11,7 +11,11 @@ import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.TestDialog
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.psi.PsiElement
+import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -493,6 +497,129 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertNotNull(resolved, "the inline resources must resolve the key")
         Assertions.assertEquals(setOf("translation"), resolved!!.leavesByNamespace.keys)
         Assertions.assertEquals(2, resolved.leavesByNamespace.getValue("translation").size, "both locales under one namespace")
+    }
+
+    /** The messages shown while the key under the caret of [code] is moved to the only other namespace, every question answered yes. */
+    private fun moveAtCaret(code: String): List<String> {
+        myFixture.configureByText("Comp.tsx", code)
+        val resolved = ReadAction.compute<MoveI18nKeyHandler.ResolvedKey?, RuntimeException> {
+            handler.resolveKey(myFixture.editor, myFixture.file)
+        }!!
+        return move(resolved)
+    }
+
+    /** The keys the choice of the namespace names. */
+    private var movedKeys = emptyList<String>()
+
+    private fun move(resolved: MoveI18nKeyHandler.ResolvedKey): List<String> {
+        val shown = mutableListOf<String>()
+        TestDialogManager.setTestDialog { shown += it; Messages.YES }
+        try {
+            handler.move(project, resolved) { _, namespaces, keys ->
+                movedKeys = keys
+                namespaces.single()
+            }
+        } finally {
+            TestDialogManager.setTestDialog(TestDialog.DEFAULT)
+        }
+        return shown
+    }
+
+    private fun psiText(file: PsiFile): String = ReadAction.compute<String, RuntimeException> { file.text }
+
+    /** One locale whose target cannot take the key stops the move of all: nothing is written, nothing deleted. */
+    @Test
+    fun move_targetSegmentIsAText_changesNothing() {
+        addFileToProject("locales/en/common.json", """{"user":{"name":"John"}}""")
+        addFileToProject("locales/fr/common.json", """{"user":{"name":"Jean"}}""")
+        addFileToProject("locales/en/profile.json", """{}""")
+        addFileToProject("locales/fr/profile.json", """{"user":"Utilisateur"}""")
+
+        val shown = moveAtCaret("const a = t('common:user.na<caret>me');")
+
+        Assertions.assertEquals("John", valueAt("locales/en/common.json", "user", "name"))
+        Assertions.assertEquals("Jean", valueAt("locales/fr/common.json", "user", "name"))
+        Assertions.assertEquals("{}", textOf("locales/en/profile.json"))
+        Assertions.assertEquals("const a = t('common:user.name');", myFixture.editor.document.text)
+        Assertions.assertTrue("fr/profile.json" in shown.single(), "$shown")
+    }
+
+    @Test
+    fun move_targetHoldsAGroupAtTheKey_changesNothing() {
+        addFileToProject("locales/en/common.json", """{"user":"User"}""")
+        addFileToProject("locales/en/profile.json", """{"user":{"name":"Name"}}""")
+
+        val shown = moveAtCaret("const a = t('common:us<caret>er');")
+
+        Assertions.assertEquals("User", valueAt("locales/en/common.json", "user"))
+        Assertions.assertEquals("const a = t('common:user');", myFixture.editor.document.text)
+        Assertions.assertTrue("en/profile.json" in shown.single(), "$shown")
+    }
+
+    @Test
+    fun move_groupOfKeys_isRefused() {
+        addFileToProject("locales/en/common.json", """{"user":{"name":"John"}}""")
+        addFileToProject("locales/en/profile.json", """{}""")
+
+        val shown = moveAtCaret("const a = t('common:us<caret>er', { returnObjects: true });")
+
+        Assertions.assertEquals("John", valueAt("locales/en/common.json", "user", "name"))
+        Assertions.assertEquals("{}", textOf("locales/en/profile.json"))
+        Assertions.assertTrue("en/common.json" in shown.single(), "$shown")
+    }
+
+    /** From the table, the locale where the key is a group used to be left out of the move without a word. */
+    @Test
+    fun move_groupInOneLocaleOnly_isRefusedFromTheTable() {
+        addFileToProject("locales/en/common.json", """{"user":"User"}""")
+        addFileToProject("locales/fr/common.json", """{"user":{"name":"Jean"}}""")
+        addFileToProject("locales/en/profile.json", """{}""")
+
+        val shown = move(ReadAction.compute<MoveI18nKeyHandler.ResolvedKey?, RuntimeException> { handler.resolveKey(project, "common:user", null) }!!)
+
+        Assertions.assertEquals("User", valueAt("locales/en/common.json", "user"))
+        Assertions.assertTrue("fr/common.json" in shown.single(), "$shown")
+    }
+
+    /** No key can be deleted from a `.properties` file: the move left it in both namespaces. */
+    @Test
+    fun move_formatWithoutDeletion_isRefused() {
+        val source = addFileToProject("src/main/resources/messages.properties", "user=Name\n")
+        val target = addFileToProject("src/main/resources/errors.properties", "failed=Failed\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "user=Nom\n")
+        addFileToProject("src/main/resources/errors_fr.properties", "failed=Echec\n")
+
+        val shown = moveAtCaret("const a = t('messages:us<caret>er');")
+
+        Assertions.assertEquals("user=Name\n", psiText(source))
+        Assertions.assertEquals("failed=Failed\n", psiText(target))
+        Assertions.assertTrue("messages.properties" in shown.single(), "$shown")
+    }
+
+    /** The row of `step_one` takes `step_two` along, read as another form of one plural: the dialog names both. */
+    @Test
+    fun move_keysReadAsOnePlural_areNamed() {
+        addFileToProject("locales/en/common.json", """{"step_one":"Sign in","step_two":"Pay","ok":"OK"}""")
+        addFileToProject("locales/en/profile.json", """{}""")
+
+        move(ReadAction.compute<MoveI18nKeyHandler.ResolvedKey?, RuntimeException> { handler.resolveKey(project, "common:step_one", null) }!!)
+
+        Assertions.assertEquals(listOf("step_one", "step_two"), movedKeys)
+        Assertions.assertEquals("Pay", valueAt("locales/en/profile.json", "step_two"))
+    }
+
+    /** The check of the target reads a file still to create as the empty one the move writes. */
+    @Test
+    fun move_yamlTargetMissing_isCreated() {
+        val source = addFileToProject("locales/en/common.yaml", "greeting: Hello\nok: OK\n")
+        addFileToProject("locales/fr/profile.yaml", "title: Profil\n")
+
+        val shown = moveAtCaret("const a = t('common:gree<caret>ting');")
+
+        Assertions.assertEquals(emptyList<String>(), shown)
+        Assertions.assertEquals("ok: OK", psiText(source).trim())
+        val target = myFixture.findFileInTempDir("locales/en/profile.yaml")
+        Assertions.assertEquals("greeting: Hello", ReadAction.compute<String, RuntimeException> { PsiManager.getInstance(project).findFile(target)!!.text.trim() })
     }
 
     /**

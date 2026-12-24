@@ -12,6 +12,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.OrphanKeyDeleter
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.key.FullKey
@@ -43,6 +44,7 @@ import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.util.text.HtmlBuilder
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -59,7 +61,8 @@ import javax.swing.JPanel
  * For a key like `t('common:user.name')` — or `t('user.name')` with `useTranslation('common')` —
  * the action:
  *  1. Resolves the key's value leaves in every locale file of the source namespace
- *  2. Shows a combo to pick the target namespace (e.g. "profile")
+ *  2. Shows a combo to pick the target namespace (e.g. "profile"), and stops there, nothing written,
+ *     when a locale's file cannot give the key up or take it ([sourceRefusal], [targetRefusal])
  *  3. Copies each value to the target namespace's file of the same locale, creating it if missing
  *     (see [MoveTargets.targetSourceFor] for where that file is)
  *  4. Deletes the entry from the source files
@@ -150,9 +153,16 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
 
     /**
      * Moves [resolved] once the user chose where to, from the caret or from a row of the table; [onMoved] runs
-     * on the EDT after it.
+     * on the EDT after it. [chooseTarget] asks for the namespace: its question, the namespaces, the keys moved.
      */
-    internal fun move(project: Project, resolved: ResolvedKey, onMoved: () -> Unit = {}) {
+    internal fun move(
+        project: Project,
+        resolved: ResolvedKey,
+        onMoved: () -> Unit = {},
+        chooseTarget: (String, List<String>, List<String>) -> String? = { question, namespaces, keys ->
+            showNamespaceCombo(project, question, namespaces, PluginBundle.message("action.move.ok"), keys)
+        },
+    ) {
         val config = Settings.getInstance(project).config()
         val keyPath = spellPath(resolved.compositeKey, config)
 
@@ -180,14 +190,15 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             return
         }
 
-        val targetNs = showNamespaceCombo(
-            project, PluginBundle.message("action.move.target.prompt", sourceNs, keyPath), namespaces,
-            okText = PluginBundle.message("action.move.ok")
-        ) ?: return
-
         val targetKeys = ReadAction.compute<List<List<Literal>>, RuntimeException> {
             sourceLeaves.map { ownKeyOf(it, resolved.compositeKey, config) }.distinctBy { key -> key.map { it.text } }
         }
+        sourceRefusal(sourceLeaves, keyPath)?.let { return refuse(project, it) }
+        val targetNs = chooseTarget(
+            PluginBundle.message("action.move.target.prompt", sourceNs, keyPath), namespaces, targetKeys.map { spellPath(it, config) }.sorted()
+        ) ?: return
+        val targets = ReadAction.compute<Map<PsiElement, MoveTarget>, RuntimeException> { planTargets(project, sourceLeaves, targetNs) }
+        targetRefusal(project, sourceLeaves, resolved.compositeKey, targetNs, targets, config)?.let { return refuse(project, it) }
         if (targetKeys.any { hasCollision(project, targetNs, it, resolved.sourceCodeElement, config) }) {
             val choice = Messages.showYesNoDialog(
                 project,
@@ -204,7 +215,6 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             { usagesOf(project, sourceLeaves, resolved, targetNs) }, title, true, project
         )
         if (left.isNotEmpty() && !confirmsLeft(project, keyPath, left, title)) return
-        val targets = ReadAction.compute<Map<PsiElement, MoveTarget>, RuntimeException> { planTargets(project, sourceLeaves, targetNs) }
 
         // Global and without confirmation: the review file it may rewrite has no editor.
         WriteCommandAction.writeCommandAction(project)
@@ -213,6 +223,44 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> { execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
         onMoved()
+    }
+
+    private fun refuse(project: Project, reason: String) =
+        Messages.showErrorDialog(project, reason, PluginBundle.message("action.move.title"))
+
+    /**
+     * Why the key of [leaves] cannot leave its files, or null when it can: no key can be deleted from the format
+     * of one of them, or one holds a group of keys or a list there, which would be written as a text.
+     */
+    private fun sourceRefusal(leaves: List<PsiElement>, keyPath: String): String? = ReadAction.compute<String?, RuntimeException> {
+        val undeletable = OrphanKeyDeleter.undeletableFilesOf(leaves)
+        val groups = TranslationPsi.fileNames(leaves.filterNot(TranslationPsi::isSingleValue))
+        when {
+            undeletable.isNotEmpty() -> OrphanKeyDeleter.unsupportedMessage(undeletable)
+            groups.isNotEmpty() -> PluginBundle.message("action.key.group", keyPath, groups.joinToString())
+            else -> null
+        }
+    }
+
+    /** Why [targetNs] cannot take every one of [leaves], or null when it can: a key is moved in all its locales or in none. */
+    private fun targetRefusal(
+        project: Project,
+        leaves: List<PsiElement>,
+        compositeKey: List<Literal>,
+        targetNs: String,
+        targets: Map<PsiElement, MoveTarget>,
+        config: Config,
+    ): String? = ReadAction.compute<String?, RuntimeException> {
+        val refusing = leaves.flatMap { leaf ->
+            val target = targets[leaf]
+            when {
+                target == null -> TranslationPsi.fileNames(listOf(leaf))
+                MoveTargets.accepts(project, target, ownKeyOf(leaf, compositeKey, config)) -> emptyList()
+                else -> listOf(MoveTargets.fileName(target))
+            }
+        }.distinct().sorted()
+        if (refusing.isEmpty()) null
+        else PluginBundle.message("action.move.error.target", spellPath(compositeKey, config), targetNs, refusing.joinToString("\n") { "  $it" })
     }
 
     /** Whether to move the key although the calls at [left] cannot be given its new namespace. */
@@ -327,7 +375,9 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val group = PluralKey.stripSuffix(key, config.pluralSeparator)
         val keys = if (group == key) listOf(key)
             else TranslationDataLoader.loadAllTranslations(project, module).keys.filter { it != group && PluralKey.stripSuffix(it, config.pluralSeparator) == group }
-        val leaves = keys.flatMap { TranslationKeyDeletion.leafProperties(sources, it, config) }.mapNotNull { TranslationPsi.entryOf(it)?.literal }
+        val leaves = keys.flatMap { TranslationKeyDeletion.leafProperties(sources, it, config) }
+            // A group of keys in one locale is kept, for [move] to refuse it.
+            .mapNotNull { TranslationPsi.entryOf(it)?.literal ?: TranslationPsi.valueOf(it) }
         val source = leaves.firstOrNull()?.containingFile?.let(TranslationFileScope::sourceOf) ?: return null
         val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
         return ResolvedKey(leaves.first(), KeySpelling.segmentsOf(group, config).map { Literal(it) }, mapOf(namespace to leaves))
@@ -502,11 +552,13 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         }
 
 
-    private fun showNamespaceCombo(project: Project, label: String, namespaces: List<String>, okText: String? = null): String? {
+    /** [movedKeys] are named under the combo when there are several: `step_one` takes `step_two` along, form or not. */
+    private fun showNamespaceCombo(project: Project, label: String, namespaces: List<String>, okText: String? = null, movedKeys: List<String> = emptyList()): String? {
         val combo = ComboBox(namespaces.toTypedArray())
         val panel = JPanel(BorderLayout(0, JBUI.scale(8))).apply {
             add(JLabel(label).apply { labelFor = combo }, BorderLayout.NORTH)
             add(combo, BorderLayout.CENTER)
+            if (movedKeys.size > 1) add(JLabel(movedKeysText(movedKeys)), BorderLayout.SOUTH)
         }
         val dialog = object : DialogWrapper(project, true) {
             init {
@@ -521,6 +573,12 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         }
         return if (dialog.showAndGet()) combo.selectedItem as? String else null
     }
+
+    /** The keys moved together, one per line. */
+    private fun movedKeysText(keys: List<String>): String = HtmlBuilder()
+        .append(PluginBundle.message("action.move.keys"))
+        .apply { keys.forEach { br().append(it) } }
+        .wrapWithHtmlBody().toString()
 
     private companion object {
         /** How many of the calls left as they are the confirmation names. */

@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
 import com.intellij.json.psi.JsonElementGenerator
 import com.intellij.json.psi.JsonFile
+import com.intellij.json.psi.JsonLiteral
 import com.intellij.json.psi.JsonArray
 import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonProperty
@@ -91,6 +92,12 @@ object TranslationPsi {
     fun propertyOf(element: PsiElement, strict: Boolean = true): PsiElement? =
         if (isYaml(element)) YamlTranslationPsi.keyValueOf(element, strict)
         else PsiTreeUtil.getParentOfType(element, JsonProperty::class.java, strict)
+
+    /** Whether [value] is what a key holds as one text, or a number, rather than a group of keys or a list. */
+    fun isSingleValue(value: PsiElement): Boolean = value is JsonLiteral || isText(value)
+
+    /** Whether [value] is the text of a key-value, which [replaceValue] can write over. */
+    fun isText(value: PsiElement): Boolean = propertyOf(value)?.let(::entryOf)?.literal != null
 
     /** The files of [elements] as a message names them, `fr/common.json`, each once. */
     fun fileNames(elements: Collection<PsiElement>): List<String> =
