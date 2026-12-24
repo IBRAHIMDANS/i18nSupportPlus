@@ -3,6 +3,8 @@ package com.ibrahimdans.i18n.extensions.localization.php
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.psi.util.CachedValueProvider
+import com.intellij.psi.util.CachedValuesManager
 import com.intellij.psi.util.PsiTreeUtil
 import com.jetbrains.php.lang.parser.PhpElementTypes
 import com.jetbrains.php.lang.psi.elements.ArrayCreationExpression
@@ -23,8 +25,8 @@ class PhpArrayTree(val element: PsiElement) : Tree<PsiElement> {
     override fun isTree(): Boolean = element is ArrayCreationExpression
 
     override fun findChild(name: String): Tree<PsiElement>? =
-        namedEntries().firstOrNull { (key, _) -> key.contents == name }
-            ?.second?.let { PhpArrays.valueOf(it) }?.let(::PhpArrayTree)
+        (element as? ArrayCreationExpression)?.let(PhpArrays::entriesByName)?.get(name)
+            ?.let { PhpArrays.valueOf(it) }?.let(::PhpArrayTree)
 
     // Key-literal wrappers, as the other formats return them: callers read `value().text.unQuote()`.
     override fun findChildren(prefix: String): List<Tree<PsiElement>> =
@@ -53,10 +55,25 @@ internal object PhpArrays {
      */
     fun rootArray(file: PsiElement): ArrayCreationExpression? {
         val psiFile = file as? PsiFile ?: return null
-        return PsiTreeUtil.findChildrenOfType(psiFile, PhpReturn::class.java)
+        // Asked for every key of the file on each highlighting pass: found once per version of it.
+        return CachedValuesManager.getCachedValue(psiFile) { CachedValueProvider.Result.create(findRootArray(psiFile), psiFile) }
+    }
+
+    private fun findRootArray(file: PsiFile): ArrayCreationExpression? =
+        PsiTreeUtil.findChildrenOfType(file, PhpReturn::class.java)
             .firstOrNull { PsiTreeUtil.getParentOfType(it, Function::class.java) == null }
             ?.argument as? ArrayCreationExpression
-    }
+
+    /**
+     * The entries of [array] by their string key, the first one winning on a duplicate, read once per version
+     * of the file: a Laravel phrase is looked for in every file, under each of its plural forms.
+     */
+    fun entriesByName(array: ArrayCreationExpression): Map<String, ArrayHashElement> =
+        CachedValuesManager.getCachedValue(array) {
+            val entries = HashMap<String, ArrayHashElement>()
+            array.hashElements.forEach { entry -> keyOf(entry)?.let { entries.putIfAbsent(it.contents, entry) } }
+            CachedValueProvider.Result.create(entries, array.containingFile)
+        }
 
     /** The string key of [entry], or null for an integer or computed key. */
     fun keyOf(entry: ArrayHashElement): StringLiteralExpression? = unwrap(entry.key) as? StringLiteralExpression
