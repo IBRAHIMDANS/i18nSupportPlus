@@ -10,6 +10,7 @@ import org.jetbrains.yaml.psi.YAMLFile
 import org.jetbrains.yaml.psi.YAMLKeyValue
 import org.jetbrains.yaml.psi.YAMLMapping
 import org.jetbrains.yaml.psi.YAMLScalar
+import org.jetbrains.yaml.psi.YAMLSequence
 
 /**
  * Every YAML PSI access of the code that `plugin.xml` loads, behind
@@ -62,14 +63,21 @@ internal object YamlTranslationPsi {
 
     /**
      * Replaces the value of a scalar or of a key-value with [newValue], in the quotes the value had
-     * when they can carry it ([YamlScalars.spell]).
+     * when they can carry it ([YamlScalars.spell]). A mapping or a sequence is left: see [holdsEntries].
      */
     fun replaceValue(element: PsiElement, newValue: String, project: Project) {
+        if (holdsEntries(element)) return
         val keyValue = element as? YAMLKeyValue ?: PsiTreeUtil.getParentOfType(element, YAMLKeyValue::class.java) ?: return
         val current = if (element is YAMLScalar) element else keyValue.value
         val spelling = YamlScalars.spell(newValue, YamlScalars.styleOf(current?.text.orEmpty()))
         val replacement = YAMLElementGenerator.getInstance(project).createYamlKeyValue(keyValue.keyText, spelling).value ?: return
         current?.replace(replacement)
+    }
+
+    /** Whether a text written on [element] would replace the keys of a mapping or the items of a sequence. */
+    fun holdsEntries(element: PsiElement): Boolean {
+        val value = if (element is YAMLKeyValue) element.value else element
+        return value is YAMLMapping || value is YAMLSequence
     }
 
     /** Every string leaf of [file]'s first document into [result], keyed by its path of key names. */

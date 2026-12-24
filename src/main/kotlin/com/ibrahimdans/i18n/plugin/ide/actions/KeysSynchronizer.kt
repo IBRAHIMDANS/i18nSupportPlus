@@ -109,6 +109,7 @@ class KeysSynchronizer {
                 parentLocale = config::parentLocale,
                 ignoresLocale = config::ignoresLocale,
                 referenceLocale = ReferenceLocale.of(module, config, locales),
+                levelSeparator = config.keySeparator.takeUnless { config.usesFlatKeys() || it.isEmpty() },
             )
             if (missing.isEmpty()) return@flatMap missing
             val order = orderOf(MachineFill.referenceKeys(project, module, config, sources), config)
@@ -130,6 +131,10 @@ class KeysSynchronizer {
      * A locale [ignoresLocale] names — not checked for missing keys — is left out on both sides: it
      * receives nothing, and a key only it holds is proposed to no other locale.
      *
+     * A key another locale uses as a group (`menu`, next to `menu.home`) is no key to add, and a
+     * locale holding a text at `menu` cannot receive `menu.home`: neither write would succeed.
+     * Levels are told apart by [levelSeparator], null when keys are flat.
+     *
      * A regional locale inherits the keys its language holds ([parentLocale]: `en` for `en-GB`): a
      * key `en` holds is not proposed to `en-GB`, where an empty value would hide the inherited one.
      */
@@ -140,10 +145,14 @@ class KeysSynchronizer {
         defaultNamespaces: List<String> = Config().defaultNamespaces(),
         parentLocale: (String) -> String? = { null },
         referenceLocale: String? = null,
+        levelSeparator: String? = Config().keySeparator,
         ignoresLocale: (String) -> Boolean = { false },
     ): List<MissingEntry> {
         val missing = mutableListOf<MissingEntry>()
         val checkedLocales = allLocales.filterNot(ignoresLocale)
+
+        val groups = allTranslations.filterValues { values -> !values.keys.all(ignoresLocale) }.keys
+            .flatMapTo(mutableSetOf()) { parentsOf(it, levelSeparator) }
 
         for ((key, forms) in PluralKey.groupForms(allTranslations.keys)) {
             val presentLocales = forms.flatMapTo(mutableSetOf()) { allTranslations[it].orEmpty().keys }
@@ -151,15 +160,30 @@ class KeysSynchronizer {
             val absentLocales = (checkedLocales - presentLocales).filterNot { parentLocale(it)?.let(presentLocales::contains) == true }
             val keyToCreate = if (forms.size == 1 && forms.single() == key) key else PluralKey.defaultForm(key)
 
+            if (keyToCreate in groups) continue
+            val parents = parentsOf(keyToCreate, levelSeparator)
+
             val reference = (listOf(keyToCreate) + forms).firstNotNullOfOrNull { allTranslations[it]?.get(referenceLocale) }.orEmpty()
 
             for (targetLocale in absentLocales) {
                 val source = findSourceForKeyAndLocale(keyToCreate, targetLocale, allSources, defaultNamespaces) ?: continue
+                // A `.properties` key is written whole: `a.b` stands next to a text at `a`.
+                val nests = !source.name.endsWith(".properties")
+                if (nests && parents.any { allTranslations[it]?.containsKey(targetLocale) == true }) continue
                 missing.add(MissingEntry(keyToCreate, targetLocale, source, reference))
             }
         }
 
         return missing.sortedWith(compareBy({ it.locale }, { it.key }))
+    }
+
+    /** The groups holding [key], outermost first, spelled as it is: `ns:a` and `ns:a.b` for `ns:a.b.c`. */
+    private fun parentsOf(key: String, separator: String?): List<String> {
+        if (separator == null) return emptyList()
+        val path = KeySpelling.pathOf(key)
+        val prefix = key.removeSuffix(path)
+        val levels = path.split(separator)
+        return (1 until levels.size).map { prefix + levels.take(it).joinToString(separator) }
     }
 
     /**

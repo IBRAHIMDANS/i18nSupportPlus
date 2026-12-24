@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.dialog
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -23,6 +24,8 @@ import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
+import com.intellij.json.psi.JsonStringLiteral
+import com.intellij.json.psi.JsonValue
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.CommandProcessor
@@ -203,11 +206,15 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
      * tree cannot change between the two.
      *
      * Unless [overwrite], a key the source already holds keeps its value.
+     *
+     * Returns whether [value] was written: it is not on a key holding other keys or a list, nor
+     * below a key holding a text.
      */
     fun saveTranslation(
         source: LocalizationSource, fullKey: FullKey, value: String, overwrite: Boolean = true, order: ReferenceKeyOrder? = null,
-    ) {
+    ): Boolean {
         val generator = source.localization.contentGenerator()
+        var written = false
         CommandProcessor.getInstance().executeCommand(
             project,
             {
@@ -216,13 +223,14 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
                     val element = ref.element
                     if (ref.unresolved.isEmpty() && element != null) {
                         // Key exists — update value in place
-                        if (overwrite) updatePsiValue(element.value(), value)
+                        if (overwrite && !element.isTree()) written = updatePsiValue(element.value(), value)
                     } else if (element != null) {
                         // Key partially resolved — generate missing chain
                         if (generator.isSuitable(element.value())) {
                             val path = element.pathToCreate(ref.unresolved)
                             if (order == null) generator.generate(element.value(), fullKey, path, value)
                             else generator.generate(element.value(), fullKey, path, value) { existing -> positionOf(fullKey, path, order, existing) }
+                            written = true
                         }
                     }
                 }
@@ -233,6 +241,7 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
             null,
             UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION
         )
+        return written
     }
 
     /** Where [order] puts the first name of [path], the end of [fullKey] a file lacks, among the [existing] ones. */
@@ -253,9 +262,15 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
     /**
      * Updates the text value of a PSI element in place.
      * Falls back to no-op if the element type is not handled.
+     * Returns false for a list, or a JSON value that is no string: YAML's would be lost, JSON's ignored.
      */
-    private fun updatePsiValue(element: PsiElement, newValue: String) {
+    private fun updatePsiValue(element: PsiElement, newValue: String): Boolean {
+        val holdsNoText =
+            if (TranslationPsi.isYaml(element)) YamlTranslationPsi.holdsEntries(element)
+            else element is JsonValue && element !is JsonStringLiteral
+        if (holdsNoText) return false
         TranslationPsi.replaceValue(element, newValue, project)
+        return true
     }
 
     // ------------------------------------------------------------------------

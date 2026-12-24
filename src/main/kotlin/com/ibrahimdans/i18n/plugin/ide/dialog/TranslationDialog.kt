@@ -16,8 +16,10 @@ import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.translate.TranslationContext
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.CommandProcessor
 import com.intellij.openapi.command.UndoConfirmationPolicy
@@ -374,17 +376,21 @@ class TranslationDialog(
         // dialog as a whole. No confirmation: a review file is a by-product of the values.
         CommandProcessor.getInstance().executeCommand(project, {
             val written = LinkedHashMap<LocalizationSource, String>()
+            val refused = mutableListOf<String>()
             textAreas.forEach { (source, textArea) ->
                 val currentValue = sources[source]
                 val newValue = textArea.text
                 // Save only if there is a non-blank value different from the original
                 if (newValue.isNotBlank() && newValue != currentValue) {
-                    viewModel.saveTranslation(source, effectiveKey, newValue)
-                    written[source] = newValue
+                    if (viewModel.saveTranslation(source, effectiveKey, newValue)) written[source] = newValue
+                    else refused += source.displayPath
                 }
             }
             reviews.markMachineValues(effectiveKey, written, machine.proposals)
             notes.save(effectiveKey, textAreas.keys)
+            if (refused.isNotEmpty()) PluginNotifications.notify(
+                project, PluginBundle.message("dialog.translation.refused", refused.joinToString()), NotificationType.WARNING,
+            )
         }, PluginBundle.message("dialog.translation.command.update"), null, UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
         super.doOKAction()
     }

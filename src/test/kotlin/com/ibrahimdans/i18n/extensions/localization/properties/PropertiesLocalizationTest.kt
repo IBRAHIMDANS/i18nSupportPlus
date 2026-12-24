@@ -146,6 +146,17 @@ class PropertiesLocalizationTest : PlatformBaseTest() {
         Assertions.assertEquals(listOf("user.name=Nom", "user.greeting=Bonjour {1}", "user.title=Titre\\nsur deux lignes", "other=Autre"), lines.filter { it.isNotBlank() })
     }
 
+    /** A `.properties` key is written whole: a text at `error` does not keep `error.title` from being proposed. */
+    @Test
+    fun syncKeysProposesAKeyWhosePrefixHoldsAText() {
+        addFileToProject("$DIR/messages_en.properties", "error.title=Oops\n")
+        addFileToProject("$DIR/messages_fr.properties", "error=Erreur\n")
+
+        val missing = KeysSynchronizer().missingEntries(project, Config()).map { it.locale to it.key }
+
+        Assertions.assertTrue("fr" to "error.title" in missing, missing.toString())
+    }
+
     @Test
     fun anEditedValueIsEscapedBack() {
         addBundle()

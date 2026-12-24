@@ -342,8 +342,8 @@ class TableViewModel {
      * a monorepo) would resolve to whichever comes first project-wide, and an edit made
      * in one module's table would land in the other module's file.
      *
-     * Returns false when no matching translation file exists or the write fails
-     * (e.g. read-only file) — the caller must then restore the previous cell value.
+     * Returns false when no matching translation file exists, the key conflicts with the keys
+     * there, or the write fails (e.g. read-only file) — the caller must then restore the previous cell value.
      * Must be called on the EDT.
      */
     fun saveValue(
@@ -358,7 +358,6 @@ class TableViewModel {
             DialogViewModel(project).saveTranslation(
                 source, KeysSynchronizer().buildFullKey(key, Settings.getInstance(project).config()), value
             )
-            true
         } catch (e: RuntimeException) {
             false
         }

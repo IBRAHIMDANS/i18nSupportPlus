@@ -29,6 +29,7 @@
 ### Fixes
 
 - [Plurals] **Each language is asked for its own plural forms**: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English, so forms went missing and correct ICU messages were reported. The table now follows CLDR 49.
+- [Translations] **Writing a value no longer erases a group of keys or a list**: creating or syncing a key that holds other keys leaves them as they are, *Create Translation* and the Table say when nothing was written, and *Sync Keys* no longer offers such keys.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
 - [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.
