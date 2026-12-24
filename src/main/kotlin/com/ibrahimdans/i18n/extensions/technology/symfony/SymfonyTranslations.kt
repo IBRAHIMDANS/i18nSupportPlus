@@ -11,6 +11,7 @@ import com.ibrahimdans.i18n.extensions.localization.xliff.XliffRole
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTree
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.tree.Tree
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.ibrahimdans.i18n.plugin.utils.project
 import com.intellij.openapi.application.runReadAction
@@ -21,8 +22,6 @@ import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.FilenameIndex
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 
@@ -109,8 +108,8 @@ class SymfonyTranslations : Technology {
          */
         private fun catalogueFiles(project: Project): List<VirtualFile> =
             CachedValuesManager.getManager(project).getCachedValue(project) {
-                val folders = FilenameIndex.getVirtualFilesByName(FOLDER, GlobalSearchScope.projectScope(project))
-                    .filter { it.isDirectory && "/vendor/" !in it.path && "/node_modules/" !in it.path }
+                val folders = ProjectFileLookup.named(project, FOLDER)
+                    .filter { it.isDirectory && "/vendor/" !in it.path }
                 val files = folders.sortedBy { it.path }.flatMap { folder ->
                     folder.children.filter { !it.isDirectory && SymfonyCatalogue.parse(it.name) != null && localizationOf(it) != null }
                 }

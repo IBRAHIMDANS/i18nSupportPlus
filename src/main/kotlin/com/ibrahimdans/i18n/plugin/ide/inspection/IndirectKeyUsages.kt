@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.tree.Separators
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.intellij.json.JsonFileType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
@@ -26,7 +27,6 @@ import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiTreeChangeAdapter
 import com.intellij.psi.PsiTreeChangeEvent
 import com.intellij.psi.impl.cache.CacheManager
-import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.PsiSearchHelper
 import com.intellij.psi.search.UsageSearchContext
@@ -86,7 +86,7 @@ internal object IndirectKeyUsages {
             val scope = GlobalSearchScope.projectScope(project)
             val found = ParaglideTechnology.projects(project).isNotEmpty() ||
                 TypesafeI18nOutput.folders(project).isNotEmpty() ||
-                FilenameIndex.getVirtualFilesByName("runtime.js", scope).any { "/node_modules/" !in it.path && ParaglideOutdir.contains(it) } ||
+                ProjectFileLookup.named(project, "runtime.js").any(ParaglideOutdir::contains) ||
                 importsIdentifierKeyLibrary(project, scope)
             CachedValueProvider.Result.create(
                 found,

@@ -1,11 +1,8 @@
 package com.ibrahimdans.i18n.extensions.technology.universe
 
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.VfsUtilCore
-import com.intellij.openapi.vfs.VirtualFileManager
-import com.intellij.psi.search.FilenameIndex
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 
@@ -27,10 +24,10 @@ object UniverseI18n {
         if (DumbService.isDumb(project)) return false
         // Asked for every key literal: kept until a file moves or a packages file changes.
         return CachedValuesManager.getManager(project).getCachedValue(project) {
-            val files = FilenameIndex.getVirtualFilesByName("packages", GlobalSearchScope.projectScope(project))
+            val files = ProjectFileLookup.named(project, "packages")
                 .filter { it.parent?.name == ".meteor" }
-            val used = files.any { file -> runCatching { VfsUtilCore.loadText(file) }.getOrNull()?.let(::declaresPackage) == true }
-            CachedValueProvider.Result.create(used, *files.toTypedArray(), VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS)
+            val used = files.any { file -> ProjectFileLookup.textOf(file)?.let(::declaresPackage) == true }
+            CachedValueProvider.Result.create(used, *files.toTypedArray(), ProjectFileLookup.getInstance(project))
         }
     }
 

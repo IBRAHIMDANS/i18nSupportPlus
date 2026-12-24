@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.utils
 
+import com.ibrahimdans.i18n.extensions.technology.paraglide.ParaglideTechnology
 import com.ibrahimdans.i18n.extensions.technology.transloco.TranslocoScopes
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.intellij.openapi.application.ApplicationManager
@@ -135,6 +136,16 @@ class ProjectFileLookupTest : PlatformBaseTest() {
         addFileToProject("package.json", other)
         addFileToProject("node_modules/@jsverse/transloco/package.json", transloco)
         assertFalse(TranslocoScopes.isTransloco(project))
+    }
+
+    @Test
+    fun anInlangProjectIsReadFromTheProjectNotFromItsPackages() {
+        val settings = """{"baseLocale": "en", "locales": ["en", "fr"], "plugin.inlang.messageFormat": {"pathPattern": "./messages/{locale}.json"}}"""
+        addFileToProject("node_modules/acme/project.inlang/settings.json", settings)
+        assertEquals(emptyList<String>(), ParaglideTechnology.projects(project).map { it.first.relative() })
+
+        addFileToProject("apps/web/project.inlang/settings.json", settings)
+        assertEquals(listOf("apps/web"), ParaglideTechnology.projects(project).map { it.first.relative() })
     }
 
     @Test

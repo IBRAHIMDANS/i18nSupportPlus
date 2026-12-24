@@ -26,8 +26,8 @@ import com.intellij.psi.util.CachedValuesManager
 import java.io.IOException
 
 /**
- * The files that tell what a project uses (a `package.json`), found by walking its content without
- * going into the installed packages.
+ * The files that tell what a project uses (`package.json`, `composer.json`), found by walking its
+ * content without going into the installed packages.
  *
  * `FilenameIndex` cannot do it: it turns the id of every file of that name into a file before it asks
  * the search scope, so each `package.json` of `node_modules` was loaded, thousands of them, and the
@@ -85,7 +85,16 @@ internal class ProjectFileLookup(private val project: Project) : ModificationTra
 
     companion object {
 
-        private val NAMES = setOf("package.json")
+        private val NAMES = setOf(
+            "package.json", "composer.json", "angular.json",
+            // Paraglide: `project.inlang/settings.json`, and the `runtime.js` it compiles.
+            "settings.json", "runtime.js",
+            // Meteor: `.meteor/packages`.
+            "packages",
+            // Symfony's folder of catalogues.
+            "translations",
+            ".typesafe-i18n.json", "i18n-types.ts", "i18n-util.ts", "i18n-util.js",
+        )
 
         fun getInstance(project: Project): ProjectFileLookup = project.service()
 

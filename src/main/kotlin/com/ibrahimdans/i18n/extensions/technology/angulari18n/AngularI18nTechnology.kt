@@ -9,17 +9,14 @@ import com.ibrahimdans.i18n.extensions.localization.xliff.XliffLocalization
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffRole
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTree
 import com.ibrahimdans.i18n.plugin.ide.settings.FrameworkDetector
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.ibrahimdans.i18n.plugin.utils.project
 import com.intellij.openapi.application.runReadAction
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.FilenameIndex
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 
@@ -104,15 +101,14 @@ class AngularI18nTechnology : Technology {
         internal fun workspaces(project: Project): List<Pair<VirtualFile, List<AngularI18nProject>>> =
             // Asked on every lookup of sources: kept until a file moves or an `angular.json` changes.
             CachedValuesManager.getManager(project).getCachedValue(project) {
-                val files = FilenameIndex.getVirtualFilesByName("angular.json", GlobalSearchScope.projectScope(project))
-                    .filter { "/node_modules/" !in it.path }
+                val files = ProjectFileLookup.named(project, "angular.json")
                     .sortedBy { it.path }
                 val found = files.mapNotNull { file ->
                     val folder = file.parent ?: return@mapNotNull null
-                    val text = runCatching { VfsUtilCore.loadText(file) }.getOrNull() ?: return@mapNotNull null
+                    val text = ProjectFileLookup.textOf(file) ?: return@mapNotNull null
                     AngularI18nConfig.parse(text).takeIf { it.isNotEmpty() }?.let { folder to it }
                 }
-                CachedValueProvider.Result.create(found, *files.toTypedArray(), VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS)
+                CachedValueProvider.Result.create(found, *files.toTypedArray(), ProjectFileLookup.getInstance(project))
             }
     }
 }

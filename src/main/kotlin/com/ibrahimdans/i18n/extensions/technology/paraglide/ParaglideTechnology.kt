@@ -4,17 +4,14 @@ import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.Technology
 import com.ibrahimdans.i18n.Workspace
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.ibrahimdans.i18n.plugin.utils.project
 import com.intellij.openapi.application.runReadAction
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.FilenameIndex
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 
@@ -72,15 +69,15 @@ class ParaglideTechnology : Technology {
         internal fun projects(project: Project): List<Pair<VirtualFile, InlangProjectSettings>> =
             // Asked for every file an inspection looks at: kept until a file moves or a settings file changes.
             CachedValuesManager.getManager(project).getCachedValue(project) {
-                val files = FilenameIndex.getVirtualFilesByName("settings.json", GlobalSearchScope.projectScope(project))
-                    .filter { it.parent?.name == "project.inlang" && "/node_modules/" !in it.path }
+                val files = ProjectFileLookup.named(project, "settings.json")
+                    .filter { it.parent?.name == "project.inlang" }
                     .sortedBy { it.path }
                 val found = files.mapNotNull { file ->
                     val folder = file.parent?.parent ?: return@mapNotNull null
-                    val text = runCatching { VfsUtilCore.loadText(file) }.getOrNull() ?: return@mapNotNull null
+                    val text = ProjectFileLookup.textOf(file) ?: return@mapNotNull null
                     InlangProjectSettings.parse(text)?.let { folder to it }
                 }
-                CachedValueProvider.Result.create(found, *files.toTypedArray(), VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS)
+                CachedValueProvider.Result.create(found, *files.toTypedArray(), ProjectFileLookup.getInstance(project))
             }
 
         /** The base locale of [project]'s first inlang project, the default for a preview locale; null without one. */
