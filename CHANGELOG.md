@@ -2,177 +2,82 @@
 
 ## Unreleased
 
+### Before you update
+
+- **Confirm the address of some translation engines once.** An API key is now sent only to the address it was entered for. For OpenAI, Mistral, a gateway, or a self-hosted server on another computer, open *Settings | Tools | i18n Support Plus | Machine Translation*, confirm the address or the key, then click *Apply*.
+- **`i18n-check` counts `#, fuzzy` PO entries as empty values**, as gettext leaves them out of the application: a check that passed may now report them.
+- **Usage counts are no longer shown above the keys of a JSON file with more than 1,000 keys**: opening such a file froze the IDE. The *Usage* column of the Table still gives them.
+
 ### Features
 
-- [Resource bundles, Laravel] **Delete, move or merge a key, and add a language** in `.properties` and PHP files too, comments and layout kept.
-- [Tool window] **The Tree shows your texts**: each key is followed by its value in the reference language, and only what is wrong is written (*missing in de*, *empty in fr*) instead of a mark per language on every line. Groups say *7 of 9 keys complete*.
-- [Extraction] **Extracting and creating a key look the same, and are easier to read**: namespace, group and name line up, the path of the files is written once, long texts are shown whole, and one box copies the reference text to the empty languages. A note for translators can be written while you extract.
-- [Settings] **The settings start with what a project sets first**: reference locale, translations directory and default namespace open the page, rarely changed options and the export close it. *Modules*, *Key Assistance Rules* and *Machine Translation* say what they are for while they are empty, instead of a greyed-out form. A long request no longer widens *Machine Translation* past its window.
-- [Tool window] **The toolbar's icons say what they do**: *Add Translation*, *Add Namespace*, *Sync Keys*, *Count Key Usages* and *Check Translation Bundle* each have a coloured icon of their own, in light and dark themes.
-- [Tool window] **Stats says what is left to translate**: a sentence gives the answer (*fr is 94% translated, 3 of 50 keys left*) next to *Fill Missing Translations…*, a *To do* column counts the missing keys of each namespace, and the tab now works with the keyboard (*Enter* lists the missing keys).
-- [Previews] **You choose what is written, and the button says how much**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* show aligned columns with a check box per line, and buttons such as *Add 2 Empty Keys* or *Extract 7 Texts*, disabled when nothing is checked. *Sync Keys* now shows each key's reference value.
-- [Tool window] **The Table uses the whole width**: the translation columns share the room left, and still scroll when there are many locales. *No reference* is no longer cut. Filtered on one namespace, the keys no longer repeat it. The Menu key opens the menu of the selected cell.
-- [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* (Tools menu) translates only the keys your branch adds or changes that the other languages did not follow, with a preview.
-- [Translate] **Have your translations proofread**: *Proofread Translations…* (Tools menu) asks your LLM engine to read a language again and lists the doubtful translations with a reason and a proposal. The remarks you keep go to their review threads; no translation is changed. In the Table, *Proofread Selection…* on a right-click reads only the selected keys.
-- [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured.
-- [Translate] **Say what a key is for**: a key has a description and a maximum length, sent to the translation engines and to AI agents. They are kept in `.i18n-context.json`, committed with your project, and follow the key when it is renamed, moved or deleted.
-- [Git] **Translation changes copied for a pull request**: *Copy as Markdown* in *Translation Changes* gives a summary per locale and the old and new values.
-- [Browser] **Your running application can open or correct a translation**: two settings, off by default, let a script of your development server open the translation of a text in the IDE, and write your corrections to the project's files. The [requests to send](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application) are documented, and for i18next [`@ibrahimdans/i18n-support-plus-browser`](https://www.npmjs.com/package/@ibrahimdans/i18n-support-plus-browser) does it: Alt+click a text of the page.
-- [Browser] **The keys your running application misses are listed in the IDE**: a tab of the I18n tool window shows each one, and *Create…* opens the dialog with the default text of the call filled in. Under the setting that lets the application open keys, with version 0.2.0 of the i18next package.
-- [Checks] **`npx i18n-support-plus` checks your translations without Java**: the same checks as `i18n-check`, from a terminal, a pre-commit hook or CI, on Linux, macOS and Windows.
-- [CI] **A comment on each pull request says which translations are left behind**: with `comment: true`, the GitHub action lists the keys added or changed and the languages that did not follow, in one comment kept up to date.
-- [Checks] **A translation longer than its key allows is reported**: the *Maximum length* set in *Edit Translation* is now checked in every locale.
-- [Translate] **Translate one value again with Alt+Enter**: on a translation reported as stale, too long or off the glossary, with a preview next to the current text.
-- [Tool window] **More on a right-click in the Table**: copy a key, rename it, move it to another namespace or delete it, the calls following; and translate the selected cells only.
-- [Translations] **Replace a text in your translations**: *Replace in Translation Values…* (Tools menu) works on one locale or all of them, with a preview, and never touches keys or variables.
-- [Checks] **Merge two keys that say the same thing**: a quick fix on *Duplicate translation value* keeps one key, rewrites the calls of the other and deletes it from every locale.
-- [Git] **Know which keys a commit leaves unused**: *Check for translation keys left unused*, in the commit options, names the keys whose last use you are removing.
-- [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`, whose words run from right to left.
-- [Tool window] **Go from a key to the code**: *Show Usages*, on a right-click in the Table or the Tree, lists the calls of the key; a single one opens at once.
-- [Tool window] **Find the texts nobody translated**: the Table's *Same as reference* filter keeps the keys where a language repeats the reference text, as the *Untranslated value* inspection reports them.
-- [Tool window] **Rename, move and delete a key from the Tree**: its context menu has the same actions as the Table, and renames a whole group of keys.
-- [MCP] **An AI agent can internationalize your application**: `i18n_hardcoded_texts` lists the hard-coded texts of a file, a folder or the project, with the key *Internationalize…* would give each.
-- [MCP] **An AI agent can move a key to another namespace**: `i18n_move_key` follows it in every locale and call, never over an existing key, and lists the calls to fix by hand.
-- [MCP] **An AI agent can describe a key**: `i18n_describe_key` writes its description and maximum length in `.i18n-context.json`, for the next translations.
-- [Interface] **The plugin speaks your IDE's language**: next to English and French, its interface now follows the IDE in Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese, once the language pack is installed. These translations are machine-made: report a mistake in a [GitHub issue](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
-- [Pseudo-locale] **Resource bundles and PHP files get a pseudo-locale too**: *Generate Pseudo-Locale* keeps their layout and comments, and replaces only the texts.
+- [Tool window] **A clearer tool window**: the Tree shows the text of each key and says what is wrong (*missing in de*), the Table uses the whole width, and Stats says how much is left to translate.
+- [Tool window] **More on a right-click**: rename, move or delete a key from the Table and the Tree, list its calls with *Show Usages*, translate the selected cells, accept a fuzzy PO draft. The *Same as reference* filter finds the texts nobody translated.
+- [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* translates only the keys your branch adds or changes.
+- [Translate] **Add a language in one step**: *Add Language…* creates its files, then offers to translate them.
+- [Translate] **Have your translations proofread**: *Proofread Translations…* asks your LLM engine for doubtful translations, each with a reason and a proposal. Nothing is changed for you.
+- [Translate] **Say what a key is for**: a description and a maximum length, sent to the translation engines and AI agents. A translation that is too long is reported in every language.
+- [Translate] **Translate one value again with Alt+Enter** when it is out of date, too long or off the glossary.
+- [Translations] **Replace a text in your translations** with *Replace in Translation Values…*, in one language or all of them, with a preview.
+- [Checks] **Merge two keys that say the same thing**: a quick fix keeps one key, rewrites the calls of the other and deletes it.
+- [Checks] **`npx i18n-support-plus` checks your translations without Java**, in a terminal, a pre-commit hook or CI.
+- [CI] **A comment on each pull request says which translations are left behind**: set `comment: true` in the GitHub action.
+- [Git] **Know which keys a commit leaves unused**, with a new box in the commit options, and copy translation changes as Markdown for a pull request.
+- [Browser] **Go from your running application to the IDE**: Alt+click a text to open or correct its translation, and see the keys the application misses. For i18next, with [`@ibrahimdans/i18n-support-plus-browser`](https://www.npmjs.com/package/@ibrahimdans/i18n-support-plus-browser); off by default ([setup](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application)).
+- [AI agents] **Three new tools**: list the hard-coded texts of your code, move a key to another namespace, describe a key.
+- [Resource bundles, Laravel] **Delete, move or merge a key, add a language and generate a pseudo-locale** in `.properties` and PHP files too, comments and layout kept.
+- [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`.
+- [Previews] **You choose what is written**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* have a check box per line.
+- [Settings] **Simpler settings and dialogs**: what a project sets first comes first, and extracting and creating a key look the same.
+- [Interface] **The plugin speaks your IDE's language**: Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese join English and French. These translations are machine-made: [report a mistake](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
 
-### Fixes
+### Faster
 
-- [Laravel] **The calls of a key are counted**: `__('messages.title')` was not seen as using `title` of `messages.php`, while the strings of the translation files were, so *Clean Up*, *Delete* and *Merge* could not tell whether a key is used. The keys of a group read whole, `__('messages.auth')`, now count as used too, in `i18n-check` as well.
-- [Laravel] **Shift+F6 renames a group of keys from the code**: with the caret on `auth` in `__('messages.auth.failed')`, it was not found.
-- [Reviews] **The review of a PO or Symfony XLIFF key follows it when it is renamed**, as in the other formats.
-- [Rename] **Renaming a key of a resource bundle tells you when its default file still holds the old name**, as deleting and moving do.
-- [Rename] **Keys of resource bundles, PHP arrays, PO and XLIFF files are renamed from the Translations table and by AI agents too**, groups of keys included, and `__('messages.title')` follows. A file that cannot be renamed is named, and nothing changes.
-- [Properties] **Deleting or moving a key of a resource bundle takes out every line that writes it**, a duplicate included, and says when the default file (`messages.properties` next to `messages_en.properties`) still holds it.
-- [Quick fixes] **A quick fix that could not write a translation says why**: adding a missing key or plural form, adding an orphan key to the reference locale, aligning a value with it.
-- [MCP] **An agent is told when a value or a move was refused, and why**, instead of being told that it was written.
-- [Delete, Move, Rename] **An action the plugin cannot do in a file's format says so first**: *Delete* and *Move* are greyed out with the reason, *Add Language* stops before asking for one, and renaming a key of a TypeScript catalogue no longer changes the code only.
-- [Move Key] **A key is never deleted from its files when its new file does not take it**: the move stops, the code is left unchanged and a message names the file and the reason.
-- [Import] **The import summary counts only what was written**, and names the values refused with the reason. Files under a VCS that locks them are checked out first, and one Ctrl+Z undoes the import in every file.
-- [Sync Keys] **A read-only file no longer stops Sync Keys halfway**: files under a VCS that locks them are checked out first, one Ctrl+Z undoes every file, and the keys that could not be added are named.
-- [Extraction] **A text stays in the code when no translation file takes its key**, and a message says why: it was replaced by a key that did not exist, for example with a TypeScript catalogue built from other objects.
-- [Translations] **A translation that could not be written tells why**, with the file or the key it concerns, when you save it from the dialog or fill several at once.
-- [Translations] **A value the plugin cannot write is no longer reported as saved**: a gettext entry with plural forms, a value of a TypeScript catalogue, or an expression in a PHP array.
-- [Create key] **A key is no longer created in the wrong namespace**: when the namespace of the key has no file yet, *Create Translation* says so and creates it with *+*, instead of silently selecting another one.
-- [MCP] An AI agent filling a locale is offered its fuzzy PO drafts, with the text of each, as *Fill Missing Translations* does.
-- A `null` value in a JSON or YAML file now reads as not translated: empty in the table, hover, folding, hints and exports, never the word "null".
-- [Tool window] **Accept a fuzzy draft as it is**: right-click the selected cells in the Table and choose *Accept Fuzzy Translation*; the flag is removed, and one Ctrl+Z brings it back.
-- [Translate] ***Fill Missing Translations* offers fuzzy PO drafts**, and the translation you accept replaces the draft.
-- [Extraction] **Internationalize says why a text stays in the code** when its key cannot be written, instead of blaming a missing translation file.
-- [Reviews] **A review or note that cannot be read follows its key** when it is renamed, moved or deleted, its content untouched.
-- [Reviews] **What a later version wrote at the top of a review or key notes file is kept** when the file is rewritten.
-- [Editor] **A text can be typed over a JSON `null`**, from the table or the translation dialog. A number or `true`/`false` is still left as it is.
-- [Tool window] **A column you resize in the Table keeps its width** when the translations reload.
-- [Tool window] **A fuzzy PO draft counts as untranslated**: the table shows it with a warning and lists it under *Missing*, and *Stats* counts it as left to translate. Editing its value reviews it: the `fuzzy` flag is removed.
-- [Editor] **Editing an existing PO translation is now written to the file**, from the table or the translation dialog, without quotes around the value.
-- [Import] **An XLIFF file that is not in UTF-8 keeps its accented letters** on import.
-- [Import] **XLIFF 2.0 files are imported**, as translation tools save them.
-- [Export] **A control character in a translation no longer makes the XLIFF export unreadable**: it comes back as it was on import.
-- [Export] **An XLIFF export keeps the spacing of your texts**: translation tools are told to preserve it, and a key written on several lines is imported back under the same name.
-- [Checks] **A `#, fuzzy` PO entry no longer counts as translated**, as gettext leaves it out of the application: an `i18n-check` run may now report fuzzy entries as empty values.
-- [Export] **A CSV saved by a spreadsheet with `;` or tabs is imported**, and a file that is not UTF-8 is refused instead of importing broken accented letters.
-- [Export] **A translation starting with `=`, `+`, `-` or `@` is no longer run as a formula** by the spreadsheet that opens the export; importing the file gives the text back as it was.
-- [Plurals] **Each language is asked for its own plural forms**: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English, so forms went missing and correct ICU messages were reported. The table now follows CLDR 49.
-- [Translations] **Writing a value no longer erases a group of keys or a list**: creating or syncing a key that holds other keys leaves them as they are, *Create Translation* and the Table say when nothing was written, and *Sync Keys* no longer offers such keys.
-- [YAML] **Filling a key written without a value no longer adds it a second time**.
-- [Translate] **A translation that could not be written is no longer marked to review**.
-- [Pseudo-locale] **Your translations are no longer overwritten**: *Generate Pseudo-Locale* refuses a language the project already has, such as `fr` or the reference one. `en-XA` and `ar-XB` are still regenerated.
-- [Pseudo-locale] **The pseudo-locale keeps the whole file**: arrays, numbers, booleans and empty values of the reference files are no longer left out.
-- [Pseudo-locale] **Keys shared with a YAML merge or alias are in the pseudo-locale too** (`<<: *defaults`, `home: *home`), written out as plain values.
-- [Pseudo-locale] **The text after a quoted brace is accented too**: in `Type '{' to open`, everything after the brace was left as it was.
-- [Pseudo-locale] **A name that cannot be a file name, such as `en/XA`, is now refused with a message** instead of raising an IDE error.
-- [Move] **Moving a key no longer loses a translation**: when a language's file cannot take the key, or the key is a group, nothing is moved and a message names the file.
-- [Move] **Moving `step_one` updates the calls of `step_one` and `step_two`**: moved together as forms of one plural, they left their calls on the old namespace.
-- [Delete] **The confirmation names every key that goes**: deleting `step_one` also deletes `step_two`, read as another form of the same plural, and only the first was shown. *Move i18n Key* lists them too.
-- [Delete] **Deleting a key without a namespace leaves the other namespaces alone**: `title` also deleted the `title` of `auth.json`, another key.
-- [Clean Up] **Cleaning up keys leaves a group of the same name alone**: a key that is a group in another language took the whole group with it. The keys that cannot be deleted, in `.properties` files for example, are now named.
-- [Tool window] **Deleting several keys with no reference says first which ones cannot be**, where the question counted them with the others.
-- [Checks] **Merging two keys no longer deletes a group** named as the merged key in another language, and is refused where the key cannot be deleted.
-- [Delete] **Deleting a key where it is not supported says so**: in `.properties`, PHP and other formats than JSON and YAML, the dialog closed as if the key was gone.
-- [Tool window] **The Table no longer drops what you are typing** when a translation file changes: it updates once you finish or cancel the edit.
-- [Tool window] **The Table keeps your sort and your selection** when it reloads.
-- [Tool window] **The Table no longer goes back to older values** when two reloads follow each other closely.
-- [Tool window] **Stats keeps the selected cell** when it reloads.
-- [Tool window] **A missing key clicked in Stats opens the right file**: the one of its namespace, in the module of the tab.
-- [Review] **A review the plugin cannot read is no longer erased** by the next one: a mistyped entry stays in its file, and a notification names the file to correct.
-- [Review] **A review file whose list of reviews is malformed is no longer overwritten**.
-- [Review] **A thread entry written by a later version of the plugin keeps its kind** when the file is saved again.
-- [Translate] **A key note the plugin cannot read is no longer erased** when another note is written in `.i18n-context.json`.
-- [i18next] **`fallbackNS` also applies to flat keys**: a key found only in the fallback namespace was reported as unresolved.
-- [i18next] **`fallbackNS` also applies without a namespace in `useTranslation()`**: a key found only in the fallback namespace is no longer reported as unresolved, and resolves, folds and completes.
-- [Folding] **A `<Trans i18nKey>` folds on its own**: inside a `map`, a `render` or a `useMemo`, the whole surrounding call was replaced by the translation.
-- [Browser] **Only your own computer can reach the running-application requests**: with the IDE's *Can accept external connections* setting on, another machine holding the project's token could send them.
-- [Browser] **The page is told what happened to your correction**: a slow write could be reported as not done although the file was changed, and while the IDE was indexing an existing key was reported as missing. The page now gets the real result, or *busy*.
-- [AI agents] **The translation tools see the code an agent just wrote**: a key whose call had just been added could be counted as unused and deleted. The tools that search the code now reload it from disk first.
-- [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
-- [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
-- [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.
-- [Move] **Moving a plural keeps all its forms**; only the last one was left in the new namespace.
-- [Rename] **Renaming a key follows every call**: the calls under a `keyPrefix` were left with the old name, as could be those of a key whose translation file had just changed.
-- [Rename] **Renaming a key found in i18next's `fallbackNS` works from any call**: a name already taken is refused, where the two keys were merged, and a level of the key is renamed too. A hook's `keyPrefix` reading that level through the fallback follows; when it reads it from several namespaces, the confirmation names it.
-- [Rename] **Renaming a level of a key works with one file per language** (`locales/en.json`), where it was said not to be found, and a key's new name already taken there is refused.
-- [Delete] **Deleting a key always shows where it is still used**, also right after its translation file changed.
-- [Tool window] **Typing no longer waits for the Tree, the Table and Stats** while they read your translation files again: their reading gives way and goes on afterwards.
-- [Laravel] **Editing code that calls JSON phrases is much faster**: `__('Welcome back')` read every PHP translation file again several times on each keystroke. Large `lang/*.php` files are quicker to edit too.
-- [Performance] **Typing costs less in large projects**: in big translation files and in projects with many components, less is read again after each keystroke.
-- [Properties] **Counting the usages of `.properties` keys no longer holds back typing**: on large bundles the IDE stopped responding to the keyboard until every key was counted. Cleaning up many keys of one file is faster too.
-- [Code vision] **Opening a very large JSON translation file no longer freezes the IDE**: above 1,000 keys, the usage counts are not shown above each key any more. The Usage column of the Table still gives them.
-- [Tool window] **The tool window updates with less work**: your translation files are read once for the Tree, the Table and Stats, not once for each.
-- [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
-- [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
-- [Usages] **A key named like a plural form counts its own calls**: `t('step_one')` did not count for `step_one`, shown as unused and deleted without a warning.
-- [Usages] **Usage counts no longer slow the editor down when the IDE starts indexing while they are read**: they go on in the background once it is done.
-- [Performance] **Typing in a translation file no longer reads all the others again** to count the usages of its keys: only the file you edit, and those linking to other keys (`@:key`, `$t(key)`), are read.
-- [Performance] **Installing packages no longer slows the plugin down or shows an IDE error**: finding out which framework a project uses, and where its translation files are, no longer goes through `node_modules`.
-- [Settings] **The page opens without an error in the settings for new projects**, and no longer asks there for a translation directory.
-- [Usages] **Keys built at runtime are no longer offered for deletion**: `t('errors.' + code)` now counts for every key starting with `errors.`, as a template does, and so do a head cut inside a name (`status_`) and one chosen by a condition (`(on ? 'x.' : 'y.') + k`). The same goes for `formatMessage({ id: 'errors.' + code })`, `<FormattedMessage>`, `<Trans i18nKey={'errors.' + code}>` and vue-i18n's `:keypath` and `v-t`, and for the keys found in i18next's `fallbackNS`. `t(prefix + '.title')`, or `__($prefix . '.title')` in PHP, counts for the keys ending with `.title`. The pieces of such a key are no longer reported as unresolved.
-- [Usages] **The keys under an object your code reads whole are no longer shown as unused**: `t('menu', { returnObjects: true })` (or a value known at runtime, or `t(MENU_KEY, …)`), next-intl's `t.raw`, vue-i18n's `tm` and svelte-i18n's `$json` count for every key under theirs.
-- [Usages] **A key only another translation links to (`@:key`, `$t(key)`) stays used** when the IDE starts indexing while the links are read; it was shown as unused until the next edit of a translation file.
-- [PHP] **PHP keys in double quotes or built at runtime count as used**: `__("menu.home")`, `__("errors.$code")` and `__('errors.' . $code)` left their keys shown as unused.
-- [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
-- [Translate] **Fill Missing Translations, Proofread, Retranslate Stale and the key dialog no longer freeze the IDE while they open** in a large project: they show a progress while your translation files are found.
-- [Settings] **The Machine Translation page no longer freezes** while the API key is read from the system keychain.
-- [Tool window] **The Table's right-click menu no longer waits for the system keychain** when machine translation is on.
-- [Translate] **A new key goes where the reference locale has it**, not at the end of the file, when missing keys are filled, synchronized or written by an AI agent. JSON and YAML files.
-- [Clean Up] **Cleaning up keys can no longer delete them by accident**: once the keys are counted, a notification offers to review them, where a preview used to open over your work with *Delete* ready to answer the next key press. The preview now shows each key's reference value and the locales it is deleted from, *Cancel* is the default button, and the count can be cancelled.
-- [Tool window] **An incomplete namespace has the same colour in Tree and Stats**, orange, and both write the locales as your project does (`fr`, not `FR`). In the tree, the Menu key opens the menu of the selected key.
-- [Tool window] **A locale folder added, deleted or renamed shows up at once** in the tool window and in the preview locale list, where it waited for the next edit of a translation file.
-- [Extraction] **Extracting never leaves the code pointing at a key that was not written**: *Batch Extract* and *Internationalize* refuse a key that clashes with another one, and a text whose key cannot be written stays in the code. *Batch Extract* also says when a key already holds another text.
-- [Extraction] **Batch Extract can be cancelled and undone as a whole**: *Cancel* on a value writes nothing, where it created the key, and one Ctrl+Z undoes every text extracted.
-- [Extraction] **Batch Extract follows `useTranslation('account')`**: the new keys go to the namespace of the component's hook, and a key reused from the default namespace is written with its namespace.
-- [Extraction] **Internationalize reuses a key of another namespace as it is**: the call names the right namespace, and the key is no longer written a second time in another file.
-- [Extraction] **The key proposed can be written**: when the name is already a group of keys or another text's key, *Extract i18n key* proposes a free one (`statusLabel`), and *Internationalize* no longer proposes a key that would clash with a group.
-- [Translate] **A machine translation that fails says why**: the preview gives the engine's reason in full, and its button is disabled when there is nothing to write.
-- [Settings] **The settings pages fit a small window** without scrolling sideways, and are easier to read: the machine translation warning, the setup wizard's steps, the example of a reviewer name, and a sentence instead of a greyed form when no module, rule or engine is selected.
-- [Reviews] **A comment being typed is no longer lost by pressing Escape**: the dialog asks first. The thread and the translation bundle report also follow dark themes.
-- [Accessibility] **Screen readers name the fields** of the key, extraction, review and setup dialogs.
-- [Settings] **Changes made on the Machine Translation page after *Apply* are kept**: what you typed next, with the page still open, was lost, and glossary terms took effect before being applied.
-- [Translate] **A translation engine's API key no longer follows a redirect** to another address.
-- [Translate] **An engine's API key is only sent to the address you entered it for**: when an engine's URL changes, in your settings or in the project's files, nothing is sent until you enter or confirm the key on the *Machine Translation* page. Keys already saved keep working at the address of the engine's preset, and for DeepL Free and Pro; for any other (OpenAI, Mistral, a gateway), confirm them once. Removing an engine also removes its key.
-- [Translate] **Your texts only go to an address you know**: a project's file could point an engine without a key, such as LibreTranslate, to another server. An address that is neither this computer nor the engine's own is now confirmed once per computer on the *Machine Translation* page; if you use a self-hosted server on another machine, click *Use This Address* there, then *Apply*. A URL whose host holds a parameter, such as `https://{target}/`, is no longer sent anything, and the page says why.
-- [Translate] **Line breaks are kept by Google Cloud and LibreTranslate**: they are protected during the translation, like the variables, and come back as you wrote them.
-- [Translate] **A translation that contains your API key is refused**: a request sending the key next to the text could bring it back in a translation, then in your files.
-- [Translate] **An engine is called local only when its URL is on this machine**: an OpenAI-compatible or LibreTranslate engine pointed to a remote address was still shown with *nothing leaves this machine*.
-- [Translate] **Variables of Laravel, Symfony and printf are kept by a machine translation**: `:name`, `%name%`, `%.2f` or `%(count)d` came back translated. A pseudo-locale keeps them too.
-- [Translate] **A machine translation keeps the spaces around a text**: `"Price: "` lost its last space, and the amount shown after it stuck to the colon.
-- [Translate] **A translation reused from another key follows the spaces of the text it is given to**, instead of those of the key it comes from.
-- [Inspections] **A translation that lost `:name`, `%name%` or `%.2f` is reported** by the placeholder inspection, by *Check Translation Bundle* and to AI agents checking your translations. `i18n-check` gives the same results as before.
-- [Checks] **A brace quoted in an ICU message is no longer reported as unbalanced**: `Type '{' to open` is a valid value, in the editor and in `i18n-check`.
-- [Translate] **A plural or select message quoting a brace is protected during a machine translation**: its syntax was sent as text to translate.
-- [YAML] **A key other keys share through an anchor is never reported as unused**: *Clean Up Keys with No Reference* could delete `defaults.save` while the code read it as `menu.save`. The inspection, the table, the commit check and the AI agents' tools leave it alone, and merging it into another key is refused.
-- [YAML] **A key whose anchor other keys refer to is neither deleted nor moved**: the file could no longer be read. The message names the file to change first, and the quick fixes removing a key are not offered on it.
-- [YAML] **Keys shared with a YAML merge or alias are read** (`<<: *defaults`, `home: *home`): they were reported as missing, and *Sync Keys* offered to add them. An anchor (`&title`) is no longer shown as part of the text, nor lost by an edit. Editing an inherited key changes the shared value, and deleting, moving or renaming it is refused, which would change the key for all that share it.
-- [Tool window] **An edit goes to the file whose value you see** when two files of a project hold the same namespace and language: the table, *Replace in Translation Values…* and the import could change the other one, or add the key there a second time.
-- [Git] **Translation files saved with a UTF-8 byte order mark are read in the git history**: a translation whose source had changed was not reported as stale. `i18n-check` reads them too.
-- [Interface] Eight French texts no longer show a doubled or a missing apostrophe.
-- [Resource bundles] A key written twice in a `.properties` file is read as Java reads it: the last line wins.
-- [Resource bundles] A key such as `user` next to `user.name` is no longer hidden: it is shown, edited, moved and deleted like any other.
-- [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
-- [Laravel] **A group or a file read whole is no longer underlined as a mistake**: `__('messages.auth')` and `__('messages')` return an array, as Laravel means them to.
-- [CLI] **`i18n-check --code` counts the keys of an object read whole as used**: i18next's `returnObjects`, next-intl's `t.raw` and Laravel's `__('courier::mail')`. A Laravel file read whole, `__('messages')`, is no longer an unknown key.
-- [AI agents] **`i18n_hardcoded_texts` answers the next pages at once**: the whole folder was read again for each page.
-- [CLI] **`i18n-check --code` counts the keys read by vue-i18n's `tm('nav')` / `$tm('nav')` and svelte-i18n's `$json('nav')`**: every key under `nav` was reported unused.
+- [Performance] **Typing no longer waits for your translations to be read**, in the editor, the tool window and *Show Translation Changes*, and less is read again after each keystroke.
+- [Performance] **Dialogs and settings open without freezing the IDE** in large projects, or while the system keychain is read.
+- [Performance] **Installing packages no longer slows the plugin down** or shows an IDE error.
+- [Laravel] **Code that calls JSON phrases, such as `__('Welcome back')`, is much faster to edit**.
+- [Properties] **Counting the usages of large `.properties` bundles no longer holds back typing**.
+
+### Fixed: keys in use shown as unused
+
+- [Usages] Keys built at runtime count as used: `t('errors.' + code)`, `t(prefix + '.title')`, `<Trans i18nKey={'errors.' + code}>`, and in PHP `__("errors.$code")`.
+- [Usages] So do the keys under an object read whole: i18next's `returnObjects`, next-intl's `t.raw`, vue-i18n's `tm`, svelte-i18n's `$json`, Laravel's `__('messages.auth')`. In `i18n-check --code` too.
+- [Usages] So do the calls of Laravel keys (`__('messages.title')`), plural-like names (`step_one`), keys shared by a YAML anchor, and projects with a single module.
+- [Usages] A click on *2 usages* opens the calls, not the keys of the same name in other files.
+- [Clean Up] Cleaning up no longer opens a preview over your work with *Delete* ready to answer the next key press.
+
+### Fixed: translations lost or written in the wrong place
+
+- [Translations] Writing a value no longer erases a group of keys or a list, and goes to the file whose value you see.
+- [Move, Rename, Delete] Every call follows, every plural form too, and other namespaces are left alone. When a file cannot take the change, nothing is changed and a message names the file.
+- [Rename] Keys of resource bundles, PHP, PO and XLIFF files can be renamed from the Table, and Shift+F6 renames a group of Laravel keys.
+- [Extraction] A text stays in the code when its key cannot be written, and new keys go to the namespace of the component's `useTranslation()`. *Batch Extract* can be cancelled, and undone at once.
+- [Import, Sync Keys] One Ctrl+Z undoes every file, read-only files are checked out first, and what could not be written is named.
+- [Tool window] The Table keeps your sort, your selection, your column widths and the text you are typing when it reloads.
+- [Pseudo-locale] *Generate Pseudo-Locale* no longer overwrites a language of your project, and keeps the whole file.
+- [Reviews] A review the plugin cannot read is no longer erased, and Escape asks before dropping a comment.
+
+### Fixed: translation files
+
+- [YAML] Keys shared with a merge or an alias are read (`<<: *defaults`), and a key other keys depend on is neither deleted nor moved.
+- [PO] Editing an existing translation is written to the file, and a fuzzy draft counts as left to translate.
+- [JSON, YAML] A `null` value reads as not translated, and a text can be typed over it.
+- [Resource bundles] A key written twice is read as Java reads it, and `user` next to `user.name` is no longer hidden.
+- [Import, Export] XLIFF 2.0 files, XLIFF files not in UTF-8 and CSV files with `;` or tabs are imported. An XLIFF export keeps the spacing of your texts, and a spreadsheet no longer runs a translation starting with `=` as a formula.
+
+### Fixed: machine translation
+
+- [Translate] Variables of Laravel, Symfony and printf (`:name`, `%name%`, `%.2f`), line breaks and the spaces around a text are kept.
+- [Translate] An API key never follows a redirect, and a translation that contains it is refused.
+- [Translate] A translation that fails says why, and a new key goes where the reference language has it.
+
+### Fixed: checks and editor
+
+- [Plurals] Each language is asked for its own plural forms: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English.
+- [Inspections] A translation that lost `:name`, `%name%` or `%.2f` is reported, and a quoted brace in an ICU message no longer is.
+- [i18next] `fallbackNS` also applies to flat keys, and without a namespace in `useTranslation()`.
+- [Folding] A `<Trans i18nKey>` folds on its own, not with the code around it.
+- [Git] Comparing with a branch no longer lists what that branch changed since yours started.
 
 ## 1.24.0 - 2026-12-21
 
