@@ -114,12 +114,9 @@ object TranslationPsi {
      * which [deletePropertyAndSeparator] deletes. Inside a write action.
      */
     fun deleteOwn(entry: PsiElement): Boolean {
-        if (isProperties(entry)) deleteProperties(listOf(entry)) else (valuesOf(entry) ?: return false).delete(entry)
+        if (isProperties(entry)) PropertiesTranslationPsi.delete(listOf(entry)) else (valuesOf(entry) ?: return false).delete(entry)
         return true
     }
-
-    /** Deletes [entries], keys of `.properties` files ([isProperties]), together. Inside a write action. */
-    fun deleteProperties(entries: List<PsiElement>) = PropertiesTranslationPsi.delete(entries)
 
     /**
      * The keys of [entries], about to be deleted, that the default file of their resource bundle still holds, by
