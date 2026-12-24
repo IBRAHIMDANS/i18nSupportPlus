@@ -3,8 +3,10 @@ package com.ibrahimdans.i18n.plugin.ide.dialog
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
+import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
@@ -28,7 +30,7 @@ import javax.swing.event.DocumentEvent
  * then calls [scopeTo] with the files it shows.
  */
 internal class DialogKeyField(
-    project: Project,
+    private val project: Project,
     private val fullKey: FullKey,
     private val mode: Mode,
     private val viewModel: DialogViewModel,
@@ -82,6 +84,9 @@ internal class DialogKeyField(
 
     private var namespaceCombo: JComboBox<String>? = null
 
+    /** The namespace the key was written with when no file holds it yet: selected all the same, for "+" to create. */
+    private var missingNamespace: String? = null
+
     /** Keys already defined under the selected namespace; refreshed together with the sources. */
     private var keysInNamespace: Set<String> = emptySet()
 
@@ -106,7 +111,9 @@ internal class DialogKeyField(
      * selection is the one the sources are first built for.
      */
     fun namespaceComboBox(): JComboBox<String> {
-        val namespaces = viewModel.loadNamespaces()
+        val existing = viewModel.loadNamespaces()
+        missingNamespace = initialNamespace?.takeIf { it.isNotBlank() && it !in existing && lacksFile(it) }
+        val namespaces = (existing + listOfNotNull(missingNamespace)).sorted()
         val combo = JComboBox(namespaces.toTypedArray())
         combo.accessibleContext.accessibleName = PluginBundle.message("dialog.translation.namespace.label")
         namespaceCombo = combo
@@ -119,12 +126,29 @@ internal class DialogKeyField(
         return combo
     }
 
+    /** Whether [namespace] has no file but could have one: a project of one file per locale has no place for it. */
+    private fun lacksFile(namespace: String): Boolean {
+        if (viewModel.sourcesFor(listOf(namespace)).isNotEmpty()) return false
+        val sources = project.service<LocalizationSourceService>().findAllSources(project)
+        val plan = DialogViewModel.planNamespace(namespace, sources, Settings.getInstance(project).config(), project.basePath ?: return false)
+        return plan is DialogViewModel.NamespacePlan.Create
+    }
+
+    private fun isMissingSelected(): Boolean = missingNamespace != null && selectedNamespace() == missingNamespace
+
+    private fun missingMessage(): String = PluginBundle.message("dialog.translation.namespace.missing", missingNamespace.orEmpty())
+
     /**
-     * The "+" button creating a namespace without leaving the dialog, next to [combo].
+     * The "+" button creating a namespace without leaving the dialog, next to [combo]. It asks for no
+     * name while the selected namespace is the one lacking its file.
      */
     fun addNamespaceButton(combo: JComponent): JButton {
         val addButton = squareAddButton(combo)
         addButton.addActionListener {
+            missingNamespace?.takeIf { isMissingSelected() && it.matches(FILE_NAME_REGEX) }?.let {
+                createNamespace(it)
+                return@addActionListener
+            }
             // Parented on the button, not on the project: this prompt is opened from inside
             // a modal dialog, so it has to be anchored to that dialog's window. A
             // project-parented one is anchored to the IDE frame instead, which the modal
@@ -138,18 +162,23 @@ internal class DialogKeyField(
                 namespaceValidator()
             )?.trim()
             if (input.isNullOrBlank()) return@addActionListener
-            val namespaces = namespaceCombo ?: return@addActionListener
-            viewModel.createNamespace(input)
-            // Refresh combo with new namespaces and select the newly created one
-            val updated = viewModel.loadNamespaces()
-            namespaces.removeAllItems()
-            updated.forEach { namespaces.addItem(it) }
-            namespaces.selectedItem = input
-            // Selecting an item the combo already held fires no event, so the refresh the
-            // listener would have done is asked for explicitly.
-            onNamespaceSelected(input)
+            createNamespace(input)
         }
         return addButton
+    }
+
+    private fun createNamespace(name: String) {
+        val combo = namespaceCombo ?: return
+        viewModel.createNamespace(name)
+        // Refresh combo with new namespaces and select the newly created one
+        val updated = viewModel.loadNamespaces()
+        if (missingNamespace in updated) missingNamespace = null
+        combo.removeAllItems()
+        (updated + listOfNotNull(missingNamespace)).sorted().forEach { combo.addItem(it) }
+        combo.selectedItem = name
+        // Selecting an item the combo already held fires no event, so the refresh the
+        // listener would have done is asked for explicitly.
+        onNamespaceSelected(name)
     }
 
     /**
@@ -206,6 +235,7 @@ internal class DialogKeyField(
      */
     fun refreshStatus() {
         if (mode != Mode.CREATE) return statusLabel.showKeyStatus(null, "")
+        if (isMissingSelected()) return statusLabel.showKeyStatus(AllIcons.General.Warning, missingMessage())
         when (DialogViewModel.checkKey(keyText(), keySeparator, keysInNamespace)) {
             KeyCheck.EMPTY -> statusLabel.showKeyStatus(null, "")
             KeyCheck.INVALID_SEGMENT ->
@@ -247,6 +277,7 @@ internal class DialogKeyField(
     /** Why *OK* cannot take the key typed, or null when it can. EDIT mode never refuses its key. */
     fun validate(): ValidationInfo? {
         if (mode != Mode.CREATE) return null
+        if (isMissingSelected()) return ValidationInfo(missingMessage(), namespaceCombo)
         return when (DialogViewModel.checkKey(keyText(), keySeparator, keysInNamespace)) {
             KeyCheck.EMPTY -> ValidationInfo(PluginBundle.message("dialog.translation.error.key.empty"), field)
             KeyCheck.INVALID_SEGMENT -> ValidationInfo(PluginBundle.message("dialog.translation.key.status.invalid"), field)
@@ -269,6 +300,9 @@ internal class DialogKeyField(
 
     companion object {
         private val NAMESPACE_REGEX = Regex("[a-zA-Z0-9-]+")
+
+        /** A namespace read in the code may hold an underscore too; never a path. */
+        private val FILE_NAME_REGEX = Regex("[a-zA-Z0-9_-]+")
 
         /**
          * A namespace names a translation file, so it is restricted to letters, digits and

@@ -54,6 +54,7 @@
 - [Extraction] **A text stays in the code when no translation file takes its key**, and a message says why: it was replaced by a key that did not exist, for example with a TypeScript catalogue built from other objects.
 - [Translations] **A translation that could not be written tells why**, with the file or the key it concerns, when you save it from the dialog or fill several at once.
 - [Translations] **A value the plugin cannot write is no longer reported as saved**: a gettext entry with plural forms, a value of a TypeScript catalogue, or an expression in a PHP array.
+- [Create key] **A key is no longer created in the wrong namespace**: when the namespace of the key has no file yet, *Create Translation* says so and creates it with *+*, instead of silently selecting another one.
 - [MCP] An AI agent filling a locale is offered its fuzzy PO drafts, with the text of each, as *Fill Missing Translations* does.
 - A `null` value in a JSON or YAML file now reads as not translated: empty in the table, hover, folding, hints and exports, never the word "null".
 - [Tool window] **Accept a fuzzy draft as it is**: right-click the selected cells in the Table and choose *Accept Fuzzy Translation*; the flag is removed, and one Ctrl+Z brings it back.
