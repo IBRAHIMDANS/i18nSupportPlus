@@ -288,6 +288,8 @@
                     class="com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction"/>
             <action id="com.ibrahimdans.i18n.RetranslateStale"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.RetranslateStaleAction"/>
+            <action id="com.ibrahimdans.i18n.ProofreadTranslations"
+                    class="com.ibrahimdans.i18n.plugin.ide.actions.ProofreadTranslationsAction"/>
             <action id="com.ibrahimdans.i18n.ReplaceInValues"
                     class="com.ibrahimdans.i18n.plugin.ide.actions.ReplaceInValuesAction"/>
             <separator/>

@@ -27,6 +27,16 @@ An ICU plural (`{count, plural, one {# file} other {# files}}`) is sent with the
 
 A new key is written where the reference locale has it, next to the same neighbours, so that two languages read side by side line up. The keys already in the file do not move. With *Insert new keys in key order*, a new key goes by its name instead.
 
+### Proofreading translations
+
+**Proofread Translations…** (*Tools > i18n Support Plus*) asks the LLM engines configured above (OpenAI-compatible, Anthropic, Gemini) to read a locale's translations again. DeepL, Google and LibreTranslate only translate: the entry is greyed out without an LLM engine. The remarks are kept in the reviews, so the module needs them on (a `.i18n-reviews/` folder).
+
+1. Before anything is sent, a dialog says how many translations and characters go, and to which engines.
+2. The doubtful translations are listed with the problem and a proposal. A proposal that changes a variable, a tag or the plural forms is left out. A translation a person approved comes unchecked.
+3. Each remark you keep joins the review thread of its key, signed `machine:<engine>`, and the key is marked *to review*. No translation file is written: use *Apply suggestion* in the thread.
+
+A translation with a remark is not sent again while its text and its source stay the same. What an engine could not read, or answered only in part, is reported as not proofread.
+
 ### Describing a key
 
 *Edit Translation*, *Create Translation* and *Extract i18n Key* have a *Note for translators*: a *Description* (what the text is for) and a *Maximum length*. They are sent to the engines with the text, and to AI agents with the keys to translate; the engine is told the length, a longer translation is not refused but [reported](checks.md#inspections) in the editor. They are kept in `.i18n-context.json`, at the root of the module, to commit with the project:
@@ -137,6 +147,7 @@ If you can't edit the project's instruction file, Claude Code can load the serve
 Nothing by default: the plugin collects no usage statistics, and machine translation is off until a project turns it on. Then, and on your clicks only:
 
 - **Machine translation**: each engine configured receives the texts to translate, their source and target locales and their keys, along with up to 1,000 characters of context taken from the project's translation files (keys of the same group already translated, translations sharing words with the texts) and the names the IDE read around the texts' usages — never the source code. The glossary and the *Instruction* go to the engines whose request holds them; DeepL keeps the glossary on its side. A text the module already translates under another key is taken from there and not sent. With a local Ollama or LibreTranslate, nothing leaves the machine.
+- **Proofreading**: the LLM engines receive the translations of the locale, their source texts, keys, notes for translators, the glossary and your instructions, after you agree to it.
 - **API keys** are kept in the IDE's password safe (the OS keychain or KeePass) each for the address (scheme, host and port) it was entered for, and sent only there. If an engine's URL changes, in the project's files included, nothing is sent until you enter or confirm the key in the settings. An engine without a key follows the same rule: an address other than this computer or the preset's own is confirmed once on each computer. The host must be written in full: with `{target}` or another parameter in it, nothing is sent.
 - **AI agents**: the plugin's MCP tools answer the agent connected to the IDE's local MCP server. The plugin sends nothing itself, but the agent passes what the tools return (keys, values, and the file and line of code of a key's usages) to its own model provider.
 - **Error reports**: *Report to JetBrains Marketplace*, in the IDE's error dialog, sends the plugin's exception, your comment and the IDE's configuration to JetBrains and the plugin's author. *Open a GitHub Issue…* then opens a pre-filled form in your browser: nothing reaches GitHub until you submit it, and a stack trace may hold file paths.

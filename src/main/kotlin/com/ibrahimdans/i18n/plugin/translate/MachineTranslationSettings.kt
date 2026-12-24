@@ -217,6 +217,23 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
     }
 
     /**
+     * The LLM engines as one proofreader, tried in order — null when the project has not opted in or
+     * configured none. Reads no key: the first request does.
+     */
+    fun proofreader(keys: ApiKeyStore = PasswordSafeApiKeys, transport: HttpTransport = IdeHttpTransport): Proofreader? {
+        if (!state.enabled) return null
+        val glossary = GlossaryTerm.glossary(state.glossary)
+        val style = state.style()
+        return state.engines.mapNotNull { engine ->
+            // The key goes with the address of this request, whatever the settings become meanwhile.
+            val asked = engine.copy()
+            val access = lazy { asked.keyAccess(keys) }
+            HttpProofreader.of(asked.toConfig(glossary, style), { (access.value as? KeyAccess.Granted)?.key.orEmpty() }, transport)
+                ?.let { KeyCheckedProofreader(asked.name, access, it) }
+        }.takeIf { it.isNotEmpty() }?.let(::FallbackProofreader)
+    }
+
+    /**
      * Whether one of the engines would send an instruction typed in the key's dialog: machine translation
      * on, and an engine's request holding `{instruction}` — the LLM presets, not DeepL nor Google.
      */

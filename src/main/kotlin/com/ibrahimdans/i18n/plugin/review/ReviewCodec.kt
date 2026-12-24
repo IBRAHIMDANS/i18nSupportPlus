@@ -35,7 +35,7 @@ import com.google.gson.JsonParser
  *
  * `sourceLocale` and `sourceHash` ([Review.source]) are optional, and left out when unknown: a file
  * written before them reads and writes back unchanged, still in [VERSION] 1 — a version that does
- * not know them reads the file all the same. So are `suggestion`, `parent` and `resolved` on a
+ * not know them reads the file all the same. So are `suggestion`, `parent`, `resolved` and `proofread` on a
  * thread entry ([ReviewEvent]); `resolved` is only written when true, its absence meaning false.
  * The properties of an entry this version does not know
  * are written back after the others, as they were read ([Review.extra]); so are those of an entry of
@@ -143,7 +143,8 @@ object ReviewCodec {
             json.get(RESOLVED)?.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isBoolean }?.asBoolean ?: false,
             // A kind of a later version reads as a comment, and is kept to be written back.
             json.entrySet().filter { (name, value) -> name !in KNOWN_EVENT || name == KIND && isUnknownKind(value) }
-                .associate { (name, value) -> name to value.toString() }
+                .associate { (name, value) -> name to value.toString() },
+            json.string(PROOFREAD)
         )
     }
 
@@ -182,6 +183,7 @@ object ReviewCodec {
         event.suggestion?.let { addProperty(SUGGESTION, it) }
         event.parent?.let { addProperty(PARENT, it) }
         if (event.resolved) addProperty(RESOLVED, true)
+        event.proofread?.let { addProperty(PROOFREAD, it) }
         // A kept kind takes the place of the one just written.
         event.extra.forEach { (name, raw) -> if (name !in KNOWN_EVENT || name == KIND) add(name, JsonParser.parseString(raw)) }
     }
@@ -198,10 +200,11 @@ object ReviewCodec {
     private const val SUGGESTION = "suggestion"
     private const val PARENT = "parent"
     private const val RESOLVED = "resolved"
+    private const val PROOFREAD = "proofread"
 
     /** The properties of an entry this version reads; any other one is kept in [Review.extra]. */
     private val KNOWN = setOf("status", "hash", "by", "at", "origin", "thread", SOURCE_LOCALE, SOURCE_HASH)
 
     /** The properties of a thread entry this version reads; any other one is kept in [ReviewEvent.extra]. */
-    private val KNOWN_EVENT = setOf("id", KIND, "by", "at", "text", SUGGESTION, PARENT, RESOLVED)
+    private val KNOWN_EVENT = setOf("id", KIND, "by", "at", "text", SUGGESTION, PARENT, RESOLVED, PROOFREAD)
 }

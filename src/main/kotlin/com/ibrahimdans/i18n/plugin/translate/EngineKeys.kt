@@ -158,3 +158,16 @@ internal class KeyCheckedProvider(
         delegate?.translate(request, cancellation)
             ?: Translation.Failed((access as KeyAccess.Withheld).message(engine.name)).let { failed -> request.texts.map { failed } }
 }
+
+/** [KeyCheckedProvider] for an LLM asked to proofread: nothing is sent while the key is withheld. [access] is read by the first request. */
+internal class KeyCheckedProofreader(
+    private val engineName: String,
+    private val access: Lazy<KeyAccess>,
+    private val delegate: Proofreader
+) : Proofreader {
+
+    override val engines: List<TranslatedBy> get() = delegate.engines
+
+    override fun proofread(request: ProofreadRequest, cancellation: Cancellation?): ProofreadOutcome =
+        (access.value as? KeyAccess.Withheld)?.let { ProofreadOutcome.Failed(it.message(engineName)) } ?: delegate.proofread(request, cancellation)
+}

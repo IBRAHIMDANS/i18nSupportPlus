@@ -103,8 +103,11 @@ enum class ReviewEventKind(val id: String) {
  * state, the last decision still wins.
  *
  * [suggestion] is the value a change request proposes instead, null when it proposes none: the
- * review dialog offers to apply it. All three are optional in the file, as every field added after
+ * review dialog offers to apply it. They are optional in the file, as every field added after
  * the first format.
+ *
+ * [proofread], on a remark an engine made ([EngineRemark]), names the source and the value it was made
+ * on: while both are the same, the value is not proofread again.
  *
  * [extra] holds the properties of the entry this version does not know, as raw JSON by name, as
  * [Review.extra] does for a review: [ReviewCodec] writes them back as they were read.
@@ -118,8 +121,24 @@ data class ReviewEvent(
     val suggestion: String? = null,
     val parent: String? = null,
     val resolved: Boolean = false,
-    val extra: Map<String, String> = emptyMap()
+    val extra: Map<String, String> = emptyMap(),
+    val proofread: String? = null
 )
+
+/**
+ * What [engine] remarked when proofreading [value], translated from [source] in the locale [referenceLocale]:
+ * the problem in [text], and the value it proposes instead, [suggestion], null when it has none to offer.
+ */
+data class EngineRemark(
+    val value: String, val source: String, val referenceLocale: String, val engine: String, val text: String, val suggestion: String? = null
+) {
+    /** Names the two texts the remark is about: see [ReviewEvent.proofread]. */
+    val fingerprint: String get() = fingerprintOf(source, value)
+
+    companion object {
+        fun fingerprintOf(source: String, value: String): String = ReviewHash.of("$source\u0000$value")
+    }
+}
 
 /** An entry of a thread that could not be read: its [raw] JSON, which came after [after] read entries. */
 data class UnreadEvent(val after: Int, val raw: String)
@@ -259,6 +278,33 @@ object ReviewEdits {
         return reviews + (key to previous.copy(thread = thread))
     }
 
+    /** Whether an engine already remarked on [value] as translated from [source]: proofreading it again would repeat it. */
+    fun isRemarked(review: Review?, source: String, value: String): Boolean =
+        review != null && EngineRemark.fingerprintOf(source, value).let { print -> review.thread.any { it.proofread == print } }
+
+    /**
+     * [remark] added to [key]'s thread, signed by its engine, and the key marked to review on [by]'s
+     * request. Changes already requested on that value stay requested: the remark only joins them.
+     * Reviews as they are when the thread holds a remark on the same texts. The origin is kept: the
+     * engine read the value, it did not write it.
+     */
+    fun remark(reviews: Map<ReviewKey, Review>, key: ReviewKey, remark: EngineRemark, by: String, at: String): Map<ReviewKey, Review> {
+        val previous = reviews[key]
+        if (isRemarked(previous, remark.source, remark.value)) return reviews
+        val hash = ReviewHash.of(remark.value)
+        val requested = previous?.takeIf { it.state == ReviewState.CHANGES_REQUESTED && it.hash == hash }
+        val review = requested ?: Review(
+            ReviewState.TO_REVIEW, hash, by, at, previous?.origin ?: Review.ORIGIN_MANUAL, previous?.thread.orEmpty(),
+            ReviewSource.of(remark.referenceLocale, remark.source), previous?.extra.orEmpty(), previous?.unreadThread.orEmpty()
+        )
+        val kind = if (requested != null) ReviewEventKind.COMMENT else ReviewEventKind.TO_REVIEW
+        return reviews + (key to review.copy(
+            thread = review.thread.appended(
+                kind, Review.machineOrigin(remark.engine), at, remark.text, remark.suggestion, proofread = remark.fingerprint
+            )
+        ))
+    }
+
     /**
      * The entry [id] of [key]'s thread marked [resolved], or open again. Nothing else changes — the
      * decision, its author, its date — and no entry is added: resolving is no decision. Reviews as
@@ -273,10 +319,11 @@ object ReviewEdits {
 
     /** The thread with one more entry, its id one above the highest `r<n>` of the thread. */
     private fun List<ReviewEvent>.appended(
-        kind: ReviewEventKind, by: String, at: String, text: String, suggestion: String? = null, parent: String? = null
+        kind: ReviewEventKind, by: String, at: String, text: String, suggestion: String? = null, parent: String? = null,
+        proofread: String? = null
     ): List<ReviewEvent> {
         val next = (mapNotNull { it.id.removePrefix(ID_PREFIX).toIntOrNull() }.maxOrNull() ?: 0) + 1
-        return this + ReviewEvent(ID_PREFIX + next, kind, by, at, text, suggestion, parent)
+        return this + ReviewEvent(ID_PREFIX + next, kind, by, at, text, suggestion, parent, proofread = proofread)
     }
 
     private const val ID_PREFIX = "r"

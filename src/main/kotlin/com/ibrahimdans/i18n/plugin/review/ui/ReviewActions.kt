@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.review.ui
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
+import com.ibrahimdans.i18n.plugin.review.EngineRemark
 import com.ibrahimdans.i18n.plugin.review.ReviewEdits
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
@@ -124,6 +125,19 @@ object ReviewActions {
                     it, ReviewKey.fromSpelling(cell.key, defaultNamespace), cell.value, by, at, text.trim(), sourceOf(cell, referenceLocale), parent
                 )
             }
+        }
+    }
+
+    /**
+     * What an engine remarked when proofreading [locale], each added to the thread of its key, all in one
+     * command. See [ReviewEdits.remark]. False when the review file cannot be written.
+     */
+    fun remark(project: Project, root: VirtualFile, locale: String, remarks: Map<ReviewKey, EngineRemark>): Boolean {
+        val store = ReviewStore.getInstance(project)
+        return write(project, PluginBundle.message("review.command.proofread")) {
+            val by = store.reviewer(root)
+            val at = timestamp(store)
+            store.update(root, locale) { remarks.entries.fold(it) { reviews, (key, remark) -> ReviewEdits.remark(reviews, key, remark, by, at) } }
         }
     }
 

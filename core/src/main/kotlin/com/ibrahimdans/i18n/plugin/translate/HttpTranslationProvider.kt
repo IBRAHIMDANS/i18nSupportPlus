@@ -322,6 +322,20 @@ class HttpTranslationProvider(
         return restore(raw, masked, text)
     }
 
+    /**
+     * The engine's answer to the only text of [request], sent as it is and returned as it is, neither masked nor
+     * checked: a request other than a translation ([HttpProofreader]). It waits as long as for [texts] translations.
+     */
+    internal fun ask(request: TranslationRequest, texts: Int, cancellation: Cancellation?): Translation {
+        val values = values(request, request.texts.single())
+        val timeout = engine.readTimeout ?: readTimeoutFor(texts)
+        return when (val posted = post(fill(engine.url, values, ::encodeUrl), fill(engine.body, values, ::escapeJson), timeout, cancellation)) {
+            is Posted.Failed -> posted.failure
+            is Posted.Answered -> read(posted.body, engine.responsePath)?.let { Translation.Done(it, TranslatedBy(engine.name, engine.local)) }
+                ?: failed(CoreMessages.message("translate.error.response", engine.name, engine.responsePath))
+        }
+    }
+
     // The key is spelled out at each call, so CoreMessagesTest finds it in the bundles.
     private fun failed(message: String) = Translation.Failed(message)
 

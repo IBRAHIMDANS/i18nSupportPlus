@@ -59,6 +59,43 @@ class EngineKeyHostTest {
     }
 
     @Test
+    fun `proofreading reads the key at its first request, and sends nothing to another host`() {
+        val claude = EngineState.of(TranslationEngines.preset("anthropic")!!)
+        val keys = MemoryKeys().also { claude.bindKey(it, "secret") }
+        var read = 0
+        val counting = object : ApiKeyStore by keys {
+            override fun get(entry: String): String { read++; return keys.get(entry) }
+        }
+        val transport = Recorder()
+        val request = ProofreadRequest(listOf(ProofreadEntry("common:save", "Save", "Sauver")), "en", "fr")
+        fun proofreader(engine: EngineState) =
+            MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(true, mutableListOf(deepl, engine))) }
+                .proofreader(counting, transport)!!
+
+        val elsewhere = proofreader(claude.copy(url = "https://evil.example/v1/messages"))
+        assertEquals(listOf("Anthropic (Claude)"), elsewhere.engines.map { it.name }, "DeepL does not proofread")
+        assertEquals(0, read, "no key read before a request")
+        val refused = elsewhere.proofread(request)
+        assertTrue(refused is ProofreadOutcome.Failed && "https://evil.example" in refused.reason, refused.toString())
+        assertEquals(emptyList<String>(), transport.sent)
+
+        proofreader(claude).proofread(request)
+        assertTrue("secret" in transport.sent.single())
+    }
+
+    @Test
+    fun `without an LLM engine, or with machine translation off, nothing proofreads`() {
+        val claude = EngineState.of(TranslationEngines.preset("anthropic")!!)
+        fun proofreader(enabled: Boolean, vararg engines: EngineState) =
+            MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(enabled, mutableListOf(*engines))) }
+                .proofreader(MemoryKeys(), Recorder())
+
+        assertNull(proofreader(true, deepl))
+        assertNull(proofreader(true))
+        assertNull(proofreader(false, claude))
+    }
+
+    @Test
     fun `a key stored by an earlier version still works at the preset's address`() {
         val keys = MemoryKeys(deepl.id to "secret")
         for (url in listOf(deepl.url, "HTTPS://API-Free.DeepL.com:443/v2/translate")) {
