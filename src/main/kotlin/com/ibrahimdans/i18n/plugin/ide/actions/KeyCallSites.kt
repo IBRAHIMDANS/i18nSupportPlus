@@ -77,11 +77,14 @@ internal object KeyCallSites {
         val text = element.text
         val quote = text.firstOrNull()?.takeIf { it in QUOTES && text.length > 1 && text.last() == it }?.toString().orEmpty()
         val key = text.removeSurrounding(quote)
-        val namespace = fullKey.ns?.text?.let { it + config.nsSeparator }?.takeIf { config.nsSeparator.isNotEmpty() && key.startsWith(it) }.orEmpty()
         val prefix = fullKey.keyPrefix.map { it.text }
         fun written(path: List<String>): String? =
             if (path.size > prefix.size && path.take(prefix.size) == prefix) path.drop(prefix.size).joinToString(config.keySeparator) else null
-        if (fullKey.context != null || key.removePrefix(namespace) != written(from)) return null
+        if (fullKey.context != null) return null
+        // Laravel joins the file's name with the key separator: `messages.title`.
+        val namespaces = fullKey.ns?.text?.let { ns -> listOf(config.nsSeparator, config.keySeparator).filter { it.isNotEmpty() }.map { ns + it } }.orEmpty()
+        val path = written(from) ?: return null
+        val namespace = (listOf("") + namespaces).firstOrNull { key == it + path } ?: return null
         val renamed = written(to) ?: return null
         if (KeyLevelRename.unwritableChar(renamed, listOf(text)) != null) return null
         return quote + namespace + renamed + quote

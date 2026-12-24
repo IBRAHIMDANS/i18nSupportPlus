@@ -185,6 +185,19 @@ class FormatWritesTest : PlatformBaseTest() {
         Assertions.assertEquals(mapOf("validation:required" to KeyUsageCounts.NOT_SCANNED, "messages:home" to 0), counts)
     }
 
+    /** `__('messages.home')` was not counted for `messages:home`: *Clean Up* would delete a key in use. */
+    @Test
+    fun `a Laravel key is used by the calls naming its file`() = myFixture.runWithConfig(Config()) {
+        laravel("<?php\nreturn ['home' => 'Home', 'auth' => ['failed' => 'Failed'], 'errors' => ['e404' => 'Lost'], 'dead' => 'dead'];\n")
+        addFileToProject("lang/vendor/courier/en/messages.php", "<?php\nreturn ['sent' => 'Sent', 'dead' => 'Dead'];\n")
+        addFileToProject("app/Home.php", "<?php echo __('messages.home') . __('messages.auth.failed') . __('messages.errors.' . \$code) . __('courier::messages.sent');")
+
+        val keys = listOf("messages:home", "messages:auth.failed", "messages:errors.e404", "messages:dead", "courier::messages:sent", "courier::messages:dead")
+        val counts = KeyUsageCounts.count(project, keys.map { TranslationRow(it, mapOf("en" to "x")) }).map { it.usageCount }
+
+        Assertions.assertEquals(listOf(1, 1, KeyUsageCounts.DYNAMIC_USAGE, 0, 1, 0), counts)
+    }
+
     // ── Actions ───────────────────────────────────────────────────────────────
 
     @Test
