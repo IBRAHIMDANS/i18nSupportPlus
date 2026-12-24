@@ -41,6 +41,7 @@ import com.ibrahimdans.i18n.plugin.utils.unQuote
  * @param imports where a constant imported from another file is read, none by default
  * @param keyScopes the scopes a key may lead with, as the plugin's technologies declare them: a Laravel
  * package's override, `courier::messages`, reads `courier::messages.sent` under that namespace. None by default.
+ * @param readsGroups whether a call may read a whole group of keys, `messages.auth`, or a whole file, `messages`, as Laravel's do
  */
 class TreeSitterKeyUsageIndex(
     private val config: Config = Config(),
@@ -49,6 +50,7 @@ class TreeSitterKeyUsageIndex(
     private val extractors: List<CodeKeyExtractor> = i18nextExtractors(functionNames),
     private val imports: ConstantKeys.Imports = ConstantKeys.Imports.NONE,
     keyScopes: Set<String> = emptySet(),
+    private val readsGroups: Boolean = false,
 ) : KeyUsageIndex {
 
     private val context = KeyContext(config, keyScopes = { keyScopes }, fallbackNamespaces = { fallbackNamespaces })
@@ -134,7 +136,16 @@ class TreeSitterKeyUsageIndex(
     @Synchronized
     override fun dynamicallyReached(keys: Collection<String>): Set<String> {
         val shapes = sites.sites().flatMapTo(mutableSetOf()) { it.shapes }
-        return DynamicReach.reached(keys, shapes, config.nsSeparator, config.keySeparator)
+        val reached = DynamicReach.reached(keys, shapes, config.nsSeparator, config.keySeparator)
+        return if (readsGroups) reached + keys.filter(::isInGroupRead) else reached
+    }
+
+    /** Whether a call names a group holding [key], or its whole file: a call of one level, written with no namespace. */
+    private fun isInGroupRead(key: String): Boolean {
+        val namespace = KeySpelling.namespaceOf(key)
+        val path = pathOf(key)
+        return (1 until path.size).any { depth -> sites.at(path.take(depth)).any { it.worksIn(namespace) } } ||
+            namespace != null && sites.at(listOf(namespace)).any { it.namespaces.isEmpty() }
     }
 
     /**
