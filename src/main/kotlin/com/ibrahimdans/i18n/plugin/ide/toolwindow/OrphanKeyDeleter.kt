@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
@@ -82,12 +83,13 @@ internal class OrphanKeyDeleter(
                 ?.takeIf { it.unresolved.isEmpty() }?.element?.takeUnless { it.isTree() }?.value()
         }
 
+    /** The files [fullKey] may be in: its namespace's, or the default namespaces' for a key naming none ([TranslationFileRouting]). */
     private fun findSources(fullKey: FullKey): List<LocalizationSource> {
         val sourceService = project.service<LocalizationSourceService>()
         val namespaces = fullKey.allNamespaces()
-        return sourceService.findSources(namespaces, project)
-            .ifEmpty { if (namespaces.isEmpty()) sourceService.findAllSources(project) else emptyList() }
-            .let { found -> scopeToModule(found) }
+        val found = if (namespaces.isNotEmpty()) sourceService.findSources(namespaces, project)
+            else TranslationFileRouting.filesOf(fullKey.source, sourceService.findAllSources(project), Settings.getInstance(project).config())
+        return scopeToModule(found)
     }
 
     /** Deletes the keys and returns the files they could not be deleted from. */

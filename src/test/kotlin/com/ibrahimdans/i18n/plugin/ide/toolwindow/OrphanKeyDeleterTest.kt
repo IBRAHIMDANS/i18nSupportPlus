@@ -81,6 +81,18 @@ class OrphanKeyDeleterTest : PlatformBaseTest() {
         Assertions.assertTrue("messages.properties" in shown.single(), "$shown")
     }
 
+    /** A key without a namespace is the default namespace's: `auth:title` is another key, on its own row. */
+    @Test
+    fun aKeyWithoutNamespace_isDeletedFromTheDefaultNamespaceOnly() {
+        addFileToProject("locales/en/translation.json", """{"title":"Home","ok":"OK"}""")
+        addFileToProject("locales/en/auth.json", """{"title":"Sign in","ok":"OK"}""")
+
+        delete("title")
+
+        Assertions.assertNull(valueAt("locales/en/translation.json", "title"))
+        Assertions.assertEquals("Sign in", valueAt("locales/en/auth.json", "title"))
+    }
+
     /** Where another locale holds a group under the name of the key, the keys of the group are others: they stay. */
     @Test
     fun aGroupUnderTheKeysNameInAnotherLocale_isKept() {
