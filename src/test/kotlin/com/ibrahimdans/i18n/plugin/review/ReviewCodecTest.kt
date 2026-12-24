@@ -343,4 +343,9 @@ class ReviewCodecTest {
         assertEquals(order, order.sortedBy { written.indexOf(it) }, written)
         assertTrue(order.all { it in written }, written)
     }
+
+    @Test
+    fun `reviews that are no object make the file unreadable`() {
+        assertFalse(ReviewCodec.decode("""{"version": 1, "reviews": [{"status": "approved"}]}""").readable)
+    }
 }

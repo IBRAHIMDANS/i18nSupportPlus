@@ -50,6 +50,7 @@
 - [Tool window] **Stats keeps the selected cell** when it reloads.
 - [Tool window] **A missing key clicked in Stats opens the right file**: the one of its namespace, in the module of the tab.
 - [Review] **A review the plugin cannot read is no longer erased** by the next one: a mistyped entry stays in its file, and a notification names the file to correct.
+- [Review] **A review file whose list of reviews is malformed is no longer overwritten**.
 - [Translate] **A key note the plugin cannot read is no longer erased** when another note is written in `.i18n-context.json`.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.

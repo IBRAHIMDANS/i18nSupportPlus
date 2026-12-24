@@ -74,8 +74,10 @@ object ReviewCodec {
             val root = JsonParser.parseString(text).asJsonObject
             val version = root.get("version")?.takeIf { it.isJsonPrimitive }?.asInt ?: VERSION
             if (version > VERSION) return Decoded(emptyMap(), readable = false)
-            val reviews = root.get("reviews")?.takeIf { it.isJsonObject }?.asJsonObject
+            val listed = root.get("reviews")?.takeUnless { it.isJsonNull }
                 ?: return Decoded(emptyMap(), readable = true)
+            // Anything but an object throws: the file is unreadable, rather than overwritten.
+            val reviews = listed.asJsonObject
             val read = mutableMapOf<ReviewKey, Review>()
             val unread = mutableMapOf<String, String>()
             reviews.entrySet().forEach { (stored, value) ->
