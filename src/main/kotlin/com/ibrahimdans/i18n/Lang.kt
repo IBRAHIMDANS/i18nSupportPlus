@@ -108,6 +108,12 @@ interface Lang : CodeLang {
      */
     fun computedKeyOf(element: PsiElement): RawKey? = null
 
+    /**
+     * The keys the constant [element] passed to a translation call may hold — both of
+     * `const KEY = all ? 'menu' : 'nav'` for `t(KEY)` —, by the literal writing each; empty by default.
+     */
+    fun constantKeysOf(element: PsiElement): Map<PsiElement, RawKey> = emptyMap()
+
     /** Where this language writes a key outside a translation call's literal, for a rename; null when nowhere, the default. */
     fun renameSites(): KeyRenameSites? = null
 

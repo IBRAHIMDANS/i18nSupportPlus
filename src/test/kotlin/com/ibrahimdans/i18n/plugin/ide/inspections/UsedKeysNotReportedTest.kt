@@ -258,6 +258,17 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `returnObjects uses every key under both values of a constant`() {
+        assertEquals(
+            listOf("x"),
+            unused(
+                """{"menu": {"home": "a"}, "nav": {"help": "b"}, "menus": {"x": "c"}}""",
+                "export const m = (all: boolean) => { const key = all ? 'menu' : 'nav'; return i18n.t(key, { returnObjects: true }); };",
+            ),
+        )
+    }
+
+    @Test
     fun `returnObjects false uses its own key only`() {
         assertEquals(listOf("home"), unused("""{"menu": {"home": "a"}}""", "export const m = () => i18n.t('menu', { returnObjects: false });"))
     }

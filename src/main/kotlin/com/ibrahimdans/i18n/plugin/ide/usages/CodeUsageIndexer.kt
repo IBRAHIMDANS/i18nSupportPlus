@@ -155,12 +155,12 @@ internal class CodeUsageIndexer(private val project: Project, private val config
     }
 
     /**
-     * The keys under the object `t(KEY, { returnObjects: true })` reads: [constant] writes no key, the literal it
-     * stands for does, elsewhere. Resolved for these calls only: a constant naming a leaf is counted from its literal.
+     * The keys under the object `t(KEY, { returnObjects: true })` reads: [constant] writes no key, the literals it
+     * stands for do, elsewhere. Resolved for these calls only: a constant naming a leaf is counted from its literal.
      */
     private fun constantObjectSites(constant: PsiElement, host: String): List<DynamicSite> {
-        val key = rawKeyOf(constant) ?: return emptyList()
-        return dynamicSites(constant, key, host, key.keyElements.joinToString("") { it.text })
+        val keys = languages.firstNotNullOfOrNull { lang -> lang.constantKeysOf(constant).values.ifEmpty { null } } ?: listOfNotNull(rawKeyOf(constant))
+        return keys.flatMap { key -> dynamicSites(constant, key, host, key.keyElements.joinToString("") { it.text }) }
     }
 
     /** Whether the call holding [key] may use every key under its own; with no key separator, no key is under another. */

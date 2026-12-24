@@ -245,6 +245,8 @@ open class JsLang : Lang {
             ((argument.parent.parent as? JSCallExpression)?.methodExpression as? JSReferenceExpression)?.referenceName in VUE_OBJECT_FUNCTIONS
     }
 
+    override fun constantKeysOf(element: PsiElement): Map<PsiElement, RawKey> = ConstantKeyResolver.callKeys(element)
+
     override fun defaultTextOf(element: PsiElement): String? = OptionsExtractor.defaultValue(element)
 
     override fun fallbackKeysOf(element: PsiElement): List<PsiElement> = OptionsExtractor.fallbackKeys(element)
