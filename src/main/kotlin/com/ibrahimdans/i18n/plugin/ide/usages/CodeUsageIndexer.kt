@@ -63,12 +63,14 @@ internal class PrefixedSite(
 /**
  * A key literal built at runtime, by its [text] unquoted, its hook's namespace and key prefix written in, and the [shape] of the keys it may produce.
  * [isKey] when it is known to stand where a key is read — the first argument of a translation call —, a template being indexed wherever it is.
+ * [source] is the other file the key is written in, when the call names a constant declared there.
  */
 internal class DynamicSite(
     val text: String,
     val shape: DynamicReach.Shape,
     val isKey: Boolean,
     override val host: String,
+    val source: VirtualFile? = null,
 ) : CodeSite {
     override val path: List<String> get() = emptyList()
 }
@@ -139,7 +141,7 @@ internal class CodeUsageIndexer(private val project: Project, private val config
      * The keys [literal] uses without naming them: those a template or a concatenation may produce, and
      * those under the object a call reads whole (`t('menu', { returnObjects: true })`).
      */
-    private fun dynamicSites(literal: PsiElement, literalKey: RawKey?, host: String, named: String = literal.text.unQuote()): List<DynamicSite> {
+    private fun dynamicSites(literal: PsiElement, literalKey: RawKey?, host: String, named: String = literal.text.unQuote(), source: VirtualFile? = null): List<DynamicSite> {
         val computed = languages.firstNotNullOfOrNull { it.computedKeyOf(literal) }
         val rawKey = computed ?: literalKey
         val written = computed?.keyElements?.joinToString("") { it.text }
@@ -150,7 +152,7 @@ internal class CodeUsageIndexer(private val project: Project, private val config
         val text = if (readsObject) DynamicReach.under(written, config.keySeparator) else written
         val anyNamespace = readsObject && rawKey?.arguments.isNullOrEmpty()
         return dynamicSpellings(text, rawKey).mapNotNull { spelling ->
-            DynamicReach.shapeOf(spelling)?.let { DynamicSite(spelling, it.copy(anyNamespace = anyNamespace), readsObject || computed != null, host) }
+            DynamicReach.shapeOf(spelling)?.let { DynamicSite(spelling, it.copy(anyNamespace = anyNamespace), readsObject || computed != null, host, source) }
         }
     }
 
@@ -159,8 +161,12 @@ internal class CodeUsageIndexer(private val project: Project, private val config
      * stands for do, elsewhere. Resolved for these calls only: a constant naming a leaf is counted from its literal.
      */
     private fun constantObjectSites(constant: PsiElement, host: String): List<DynamicSite> {
-        val keys = languages.firstNotNullOfOrNull { lang -> lang.constantKeysOf(constant).values.ifEmpty { null } } ?: listOfNotNull(rawKeyOf(constant))
-        return keys.flatMap { key -> dynamicSites(constant, key, host, key.keyElements.joinToString("") { it.text }) }
+        val keys = languages.firstNotNullOfOrNull { lang -> lang.constantKeysOf(constant).ifEmpty { null } }
+            ?: rawKeyOf(constant)?.let { mapOf(constant to it) }.orEmpty()
+        return keys.flatMap { (literal, key) ->
+            val source = literal.containingFile?.viewProvider?.virtualFile?.takeIf { it.path != host }
+            dynamicSites(constant, key, host, key.keyElements.joinToString("") { it.text }, source)
+        }
     }
 
     /** Whether the call holding [key] may use every key under its own; with no key separator, no key is under another. */

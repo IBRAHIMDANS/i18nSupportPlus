@@ -105,6 +105,33 @@ class CodeUsageIndexServiceTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a file reading a constant of an edited one is read again with it`() {
+        val keys = myFixture.addFileToProject("src/keys.ts", "export const KEYS = { nav: 'nav' } as const;")
+        myFixture.addFileToProject("src/Nav.ts", "import { KEYS } from './keys';\nexport const m = () => i18n.t(KEYS.nav, { returnObjects: true });")
+        profile()
+        val asked = listOf("nav.help", "menu.home")
+        Assertions.assertEquals(setOf("nav.help"), index.dynamicallyReached(asked))
+
+        fun write(text: String) = WriteCommandAction.runWriteCommandAction(project) {
+            val document = myFixture.getDocument(keys)
+            document.setText(text)
+            PsiDocumentManager.getInstance(project).commitDocument(document)
+        }
+
+        val reads = readsDuring {
+            write("export const KEYS = { nav: 'menu' } as const;")
+            Assertions.assertEquals(setOf("menu.home"), index.dynamicallyReached(asked))
+        }
+        Assertions.assertEquals(2, reads)
+
+        // Broken while it is typed, then whole again.
+        write("export const KEYS = { nav: } as const;")
+        index.dynamicallyReached(asked)
+        write("export const KEYS = { nav: 'nav' } as const;")
+        Assertions.assertEquals(setOf("nav.help"), index.dynamicallyReached(asked))
+    }
+
+    @Test
     fun `a file matching its document is not desynced`() {
         val menu = menu()
         myFixture.getDocument(menu)
