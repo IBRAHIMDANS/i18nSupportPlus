@@ -132,7 +132,8 @@ open class JsLang : Lang {
         val place = ComputedKeys.placeOf(expression)
         // `<Trans i18nKey={'errors.' + code}>`: the tag gives the namespaces and the key prefix.
         ComputedKeys.attributeOf(place)?.let { value ->
-            return activeExtractors(ModulePresets.presetOf(value)).firstOrNull { it.canExtract(value) }?.extract(value)?.copy(keyElements = elements)
+            val extractor = activeExtractors(ModulePresets.presetOf(value)).firstOrNull { it.canExtract(value) }
+            if (extractor != null) return extractor.extract(value).copy(keyElements = elements)
         }
         val read = readsKeyAt(literal, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }) ||
             ModulePresets.presetOf(literal).let { preset ->

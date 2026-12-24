@@ -20,9 +20,9 @@ import com.intellij.psi.xml.XmlAttributeValue
  * The static attribute is read on its [XmlAttributeValue]. A bound `:keypath` / `v-bind:keypath`
  * is parsed in place by the Vue plugin, like `v-t`: it is read on its JS literal, and only when the
  * whole expression is a constant string — `'…'`, `"…"` or a template literal without
- * interpolation. `:keypath="variable"` or `:keypath="'a.' + x"` stays out.
+ * interpolation. `:keypath="variable"` stays out; `:keypath="'a.' + x"` counts for the keys it may produce.
  */
-class VueI18nKeypathExtractor : KeyExtractor {
+class VueI18nKeypathExtractor : KeyExtractor, KeyArgumentReader {
 
     override fun canExtract(element: PsiElement): Boolean = when (element) {
         is XmlAttributeValue -> {
@@ -44,10 +44,14 @@ class VueI18nKeypathExtractor : KeyExtractor {
             is JSLiteralExpression -> if (element.isQuotedLiteral) element.text.unQuote() else null
             else -> null
         } ?: return null
-        // The literal must be the whole expression: the Vue plugin's wrapper is its direct parent.
-        if (element.parent?.type()?.contains(EMBEDDED_CONTENT) != true) return null
-        val attribute = PsiTreeUtil.getParentOfType(element, XmlAttribute::class.java) ?: return null
-        return if (attribute.name in BOUND_NAMES && attribute.parent?.name in TAGS) key else null
+        return key.takeIf { readsKeyAt(element) }
+    }
+
+    override fun readsKeyAt(argument: PsiElement): Boolean {
+        // It must be the whole expression: the Vue plugin's wrapper is its direct parent.
+        if (argument.parent?.type()?.contains(EMBEDDED_CONTENT) != true) return false
+        val attribute = PsiTreeUtil.getParentOfType(argument, XmlAttribute::class.java) ?: return false
+        return attribute.name in BOUND_NAMES && attribute.parent?.name in TAGS
     }
 
     private companion object {
@@ -63,15 +67,18 @@ class VueI18nKeypathExtractor : KeyExtractor {
  *
  * The directive value is parsed in place by the Vue plugin, not injected: the literal sits in the
  * template's own PSI, under the attribute. Only a literal that *is* the value, or the `path` of an
- * object that is, counts — `v-t="cond ? 'a' : 'b'"` or the strings of `args` do not.
+ * object that is, counts — `v-t="cond ? 'a' : 'b'"` or the strings of `args` do not. A computed one,
+ * `v-t="'a.' + x"`, counts for the keys it may produce.
  */
-class VueTDirectiveExtractor : KeyExtractor {
+class VueTDirectiveExtractor : KeyExtractor, KeyArgumentReader {
 
-    override fun canExtract(element: PsiElement): Boolean {
-        if (element !is JSLiteralExpression || !element.isQuotedLiteral) return false
-        val value = when (val parent = element.parent) {
-            is JSProperty -> if (parent.name == "path" && parent.value === element) parent.parent as? JSObjectLiteralExpression else null
-            else -> element
+    override fun canExtract(element: PsiElement): Boolean =
+        element is JSLiteralExpression && element.isQuotedLiteral && readsKeyAt(element)
+
+    override fun readsKeyAt(argument: PsiElement): Boolean {
+        val value = when (val parent = argument.parent) {
+            is JSProperty -> if (parent.name == "path" && parent.value === argument) parent.parent as? JSObjectLiteralExpression else null
+            else -> argument
         } ?: return false
         // The Vue plugin's expression wrapper, named by its type to stay free of its classes.
         if (value.parent?.type()?.contains(EMBEDDED_CONTENT) != true) return false

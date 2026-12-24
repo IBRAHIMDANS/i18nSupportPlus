@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.inspections
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.IdeKeyUsageIndex
 import com.ibrahimdans.i18n.plugin.ide.inspection.UnusedTranslationKeyInspection
+import com.ibrahimdans.i18n.plugin.ide.runVue
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.command.WriteCommandAction
@@ -133,6 +134,27 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
         assertEquals(
             listOf("d"),
             unused("""{"a": {"x": "a"}, "b": {"y": "b"}, "d": "d"}""", "export const A = ({ k }) => <div><Trans ns=\"crm\" i18nKey={'a.' + k} /><Trans ns=\"crm\" i18nKey={`b.\${k}`} /></div>;", locale = "locales/en/crm.json"),
+        )
+    }
+
+    @Test
+    fun `a computed keypath or v-t of a Vue template counts`() = runVue {
+        assertEquals(
+            listOf("e"),
+            unused(
+                """{"a": {"x": "a"}, "b": {"y": "b"}, "c": {"z": "c"}, "d": {"w": "d"}, "e": "e"}""",
+                "<template>\n  <div>\n    <i18n-t :keypath=\"'a.' + k\"></i18n-t>\n    <I18nT v-bind:keypath=\"`b.\${k}`\"></I18nT>\n" +
+                    "    <p v-t=\"'c.' + k\"></p>\n    <p v-t=\"{ path: 'd.' + k }\"></p>\n  </div>\n</template>\n",
+                file = "src/App.vue",
+            ),
+        )
+    }
+
+    @Test
+    fun `a computed string of another Vue attribute names no key`() = runVue {
+        assertEquals(
+            listOf("x"),
+            unused("""{"a": {"x": "a"}}""", "<template>\n  <p :title=\"'a.' + k\" v-t=\"{ path: p, args: { l: 'a.' + k } }\"></p>\n</template>\n", file = "src/App.vue"),
         )
     }
 
