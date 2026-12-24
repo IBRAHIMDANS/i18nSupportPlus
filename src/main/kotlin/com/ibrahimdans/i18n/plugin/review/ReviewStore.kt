@@ -1,5 +1,8 @@
 package com.ibrahimdans.i18n.plugin.review
 
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
@@ -16,6 +19,7 @@ import java.io.IOException
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * The review files of the project, `<root>/.i18n-reviews/<locale>.json` — see [ReviewLocation] for
@@ -31,6 +35,8 @@ import java.util.concurrent.ConcurrentHashMap
  * `withGlobalUndo()` and `UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION`, as `I18nizeApply` does.
  * The document is left for the IDE to save, like every other edit.
  *
+ * An entry that cannot be read is written back as it was, and reported once ([reportUnread]).
+ *
  * Nothing is ever purged here: a key whose translation is gone keeps its review (an orphan, which
  * [shown] hides) — a translation load coming back empty must not wipe every review.
  */
@@ -45,6 +51,8 @@ class ReviewStore(private val project: Project) : Disposable {
     private data class Cached(val stamp: Long, val fromDocument: Boolean, val decoded: ReviewCodec.Decoded)
 
     private val cache = ConcurrentHashMap<String, Cached>()
+
+    private val unreadReported = AtomicBoolean()
 
     /** The clock reviews are dated with; replaced by tests. */
     internal var now: () -> Instant = { Instant.now() }
@@ -100,7 +108,7 @@ class ReviewStore(private val project: Project) : Disposable {
             val file = ReviewLocation.fileOf(directory, locale)
                 ?: directory.createChildData(this, ReviewLocation.fileName(locale))
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return false
-            val text = ReviewCodec.write(updated)
+            val text = ReviewCodec.write(updated, current.unread)
             if (document.text != text) document.setText(text)
             cache.remove(file.path)
         } catch (_: IOException) {
@@ -136,6 +144,14 @@ class ReviewStore(private val project: Project) : Disposable {
     fun comment(root: VirtualFile, locale: String, key: ReviewKey, value: String, text: String, source: ReviewSource? = null): Boolean =
         update(root, locale) { ReviewEdits.comment(it, key, value, reviewer(root), timestamp(), text, source) }
 
+    /** Tells, once per project session, that [count] entries of [file] — reviews or notes — could not be read. */
+    internal fun reportUnread(file: VirtualFile, count: Int) {
+        if (count == 0 || !unreadReported.compareAndSet(false, true)) return
+        PluginNotifications.notify(
+            project, PluginBundle.message("review.unread.entries", count, file.presentableUrl), NotificationType.WARNING
+        )
+    }
+
     override fun dispose() {
         cache.clear()
     }
@@ -157,7 +173,10 @@ class ReviewStore(private val project: Project) : Disposable {
         } catch (_: IOException) {
             return@compute UNREADABLE
         }
-        ReviewCodec.decode(text).also { cache[file.path] = Cached(stamp, document != null, it) }
+        ReviewCodec.decode(text).also {
+            cache[file.path] = Cached(stamp, document != null, it)
+            reportUnread(file, it.unreadCount)
+        }
     }
 
     companion object {

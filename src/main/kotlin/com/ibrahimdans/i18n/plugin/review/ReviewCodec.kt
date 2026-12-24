@@ -40,6 +40,9 @@ import com.google.gson.JsonParser
  * The properties of an entry this version does not know
  * are written back after the others, as they were read ([Review.extra]); so are those of an entry of
  * its thread ([ReviewEvent.extra]).
+ *
+ * What cannot be read — a hand edit gone wrong — is kept as raw JSON and written back where it was:
+ * an entry under its key ([Decoded.unread]), an entry of a thread at its place ([Review.unreadThread]).
  */
 object ReviewCodec {
 
@@ -50,8 +53,14 @@ object ReviewCodec {
      * A file as read: its reviews, and whether it could be read at all. An unreadable file — a merge
      * conflict left in it, a format of a later version — reads as no review, and must never be
      * overwritten: [ReviewStore] refuses to write over it rather than lose every review it holds.
+     *
+     * [unread] holds, by stored key, the raw JSON of the entries that could not be read.
      */
-    data class Decoded(val reviews: Map<ReviewKey, Review>, val readable: Boolean)
+    data class Decoded(val reviews: Map<ReviewKey, Review>, val readable: Boolean, val unread: Map<String, String> = emptyMap()) {
+
+        /** How many entries, of the file or of a thread, could not be read. */
+        val unreadCount: Int get() = unread.size + reviews.values.sumOf { it.unreadThread.size }
+    }
 
     // Nulls kept: an unknown property set to null is written back as it was read.
     private val gson = GsonBuilder().setPrettyPrinting().disableHtmlEscaping().serializeNulls().create()
@@ -67,26 +76,30 @@ object ReviewCodec {
             if (version > VERSION) return Decoded(emptyMap(), readable = false)
             val reviews = root.get("reviews")?.takeIf { it.isJsonObject }?.asJsonObject
                 ?: return Decoded(emptyMap(), readable = true)
-            Decoded(
-                reviews.entrySet().mapNotNull { (stored, value) ->
-                    val key = ReviewKey.parse(stored) ?: return@mapNotNull null
-                    val review = readReview(value) ?: return@mapNotNull null
-                    key to review
-                }.toMap(),
-                readable = true
-            )
+            val read = mutableMapOf<ReviewKey, Review>()
+            val unread = mutableMapOf<String, String>()
+            reviews.entrySet().forEach { (stored, value) ->
+                val key = ReviewKey.parse(stored)
+                val review = key?.let { readReview(value) }
+                if (key != null && review != null) read[key] = review else unread[stored] = value.toString()
+            }
+            Decoded(read, readable = true, unread)
         } catch (_: RuntimeException) {
             // JsonSyntaxException, IllegalStateException (not an object), NumberFormatException…
             Decoded(emptyMap(), readable = false)
         }
     }
 
-    /** [reviews] as a review file, ready to be written as is. */
-    fun write(reviews: Map<ReviewKey, Review>): String {
+    /**
+     * [reviews] as a review file, ready to be written as is, with the [unread] entries of the file
+     * read; a review of the same key replaces its unread entry.
+     */
+    fun write(reviews: Map<ReviewKey, Review>, unread: Map<String, String> = emptyMap()): String {
+        val all = unread.mapValues { JsonParser.parseString(it.value) } +
+            reviews.entries.associate { (key, review) -> key.stored to writeReview(review) }
         val entries = JsonObject()
-        reviews.entries.sortedWith(compareBy(ReviewKey.ORDER) { it.key }).forEach { (key, review) ->
-            entries.add(key.stored, writeReview(review))
-        }
+        // The order of ReviewKey.ORDER, unread entries included.
+        all.toSortedMap().forEach { (stored, entry) -> entries.add(stored, entry) }
         val root = JsonObject()
         root.addProperty("version", VERSION)
         root.add("reviews", entries)
@@ -99,15 +112,22 @@ object ReviewCodec {
         val json = element.asJsonObject
         val state = ReviewState.of(json.string("status")) ?: return null
         val hash = json.string("hash") ?: return null
-        val thread = json.get("thread")?.takeIf { it.isJsonArray }?.asJsonArray
-            ?.mapNotNull { readEvent(it) }.orEmpty()
+        val stored = json.get("thread")?.takeUnless { it.isJsonNull }
+        // A thread that is no list would be lost on the next write: the whole entry is kept as it is.
+        if (stored != null && !stored.isJsonArray) return null
+        val thread = mutableListOf<ReviewEvent>()
+        val unreadThread = mutableListOf<UnreadEvent>()
+        stored?.asJsonArray?.forEach { item ->
+            val event = readEvent(item)
+            if (event != null) thread += event else unreadThread += UnreadEvent(thread.size, item.toString())
+        }
         val sourceLocale = json.string(SOURCE_LOCALE)
         val sourceHash = json.string(SOURCE_HASH)
         val source = if (sourceLocale != null && sourceHash != null) ReviewSource(sourceLocale, sourceHash) else null
         val extra = json.entrySet().filter { it.key !in KNOWN }.associate { (name, value) -> name to value.toString() }
         return Review(
             state, hash, json.string("by").orEmpty(), json.string("at").orEmpty(),
-            json.string("origin") ?: Review.ORIGIN_MANUAL, thread, source, extra
+            json.string("origin") ?: Review.ORIGIN_MANUAL, thread, source, extra, unreadThread
         )
     }
 
@@ -129,13 +149,23 @@ object ReviewCodec {
         addProperty("by", review.by)
         addProperty("at", review.at)
         addProperty("origin", review.origin)
-        add("thread", JsonArray().apply { review.thread.forEach { add(writeEvent(it)) } })
+        add("thread", writeThread(review))
         // Never written when unknown: a review read from an older file is written back as it was.
         review.source?.let {
             addProperty(SOURCE_LOCALE, it.locale)
             addProperty(SOURCE_HASH, it.hash)
         }
         review.extra.forEach { (name, raw) -> if (name !in KNOWN) add(name, JsonParser.parseString(raw)) }
+    }
+
+    private fun writeThread(review: Review): JsonArray = JsonArray().apply {
+        val unread = review.unreadThread.groupBy { it.after }
+        fun addUnread(entries: List<UnreadEvent>) = entries.forEach { add(JsonParser.parseString(it.raw)) }
+        review.thread.forEachIndexed { index, event ->
+            addUnread(unread[index].orEmpty())
+            add(writeEvent(event))
+        }
+        addUnread(review.unreadThread.filter { it.after >= review.thread.size })
     }
 
     private fun writeEvent(event: ReviewEvent): JsonObject = JsonObject().apply {
