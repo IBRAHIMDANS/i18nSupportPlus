@@ -34,10 +34,10 @@ class MachineTranslationConfigurable(private val project: Project) : SearchableC
 
     override fun apply() {
         val copy = working ?: return
-        MachineTranslationSettings.getInstance(project).loadState(copy)
+        // Detached: the form stays open on `copy`, and what is typed next waits for the next Apply.
+        MachineTranslationSettings.getInstance(project).loadState(copy.detached())
         panel?.keys?.forEach { (id, key) -> PasswordSafeApiKeys.set(id, key) }
         panel?.keys?.clear()
-        working = MachineTranslationSettings.getInstance(project).copy()
     }
 
     override fun disposeUIResources() {

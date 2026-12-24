@@ -74,6 +74,7 @@
 - [Settings] **The settings pages fit a small window** without scrolling sideways, and are easier to read: the machine translation warning, the setup wizard's steps, the example of a reviewer name, and a sentence instead of a greyed form when no module, rule or engine is selected.
 - [Reviews] **A comment being typed is no longer lost by pressing Escape**: the dialog asks first. The thread and the translation bundle report also follow dark themes.
 - [Accessibility] **Screen readers name the fields** of the key, extraction, review and setup dialogs.
+- [Settings] **Changes made on the Machine Translation page after *Apply* are kept**: what you typed next, with the page still open, was lost, and glossary terms took effect before being applied.
 
 ## 1.24.0 - 2026-12-21
 

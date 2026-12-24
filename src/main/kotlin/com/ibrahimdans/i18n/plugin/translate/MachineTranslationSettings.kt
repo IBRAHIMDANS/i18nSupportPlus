@@ -178,6 +178,15 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
     ) {
         /** The [formality] and [instruction] as the engines read them. */
         fun style(): Style = FormalitySetting.style(formality, instruction)
+
+        /** A deep copy: nothing changed in it changes this one. */
+        fun detached(): Settings = Settings(
+            enabled,
+            engines.map { it.copy(glossaryDictionaries = LinkedHashMap(it.glossaryDictionaries)) }.toMutableList(),
+            glossary.map { it.copy(translations = LinkedHashMap(it.translations)) }.toMutableList(),
+            LinkedHashMap(formality),
+            instruction
+        )
     }
 
     private var state = Settings()
@@ -191,13 +200,7 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
     }
 
     /** A detached copy, edited by the settings page until *Apply*. */
-    fun copy(): Settings = Settings(
-        state.enabled,
-        state.engines.map { it.copy(glossaryDictionaries = LinkedHashMap(it.glossaryDictionaries)) }.toMutableList(),
-        state.glossary.map { it.copy(translations = LinkedHashMap(it.translations)) }.toMutableList(),
-        LinkedHashMap(state.formality),
-        state.instruction
-    )
+    fun copy(): Settings = state.detached()
 
     /**
      * The engines as one provider, tried in order — null when the project has not opted in or
