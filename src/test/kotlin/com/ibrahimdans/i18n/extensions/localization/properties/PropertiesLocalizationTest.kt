@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.actions.CleanupUnusedKeysAction
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
+import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.PlaceholderConsistencyInspection
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
@@ -49,6 +50,38 @@ class PropertiesLocalizationTest : PlatformBaseTest() {
         const val ENGLISH = "# Greetings\nuser.name=Name\nuser.greeting=Hello {0}\ncafe=Caf\\u00e9\nlong=first \\\n    second\n"
         const val FRENCH = "user.name=Nom\nuser.greeting=Bonjour {1}\nother=Autre\n"
         const val BRAZILIAN = "user.name=Nome\nuser.greeting=Ol\\u00e1 {0}\ncafe=Caf\\u00e9\nlong=longo\n"
+    }
+
+    /** Java keeps the last line of a key written twice; the first one was shown and moved. */
+    @Test
+    fun `a key written twice reads as its last line`() = myFixture.runWithConfig(Config()) {
+        val file = addFileToProject("$DIR/messages.properties", "home=Old\nmenu=Menu\nhome=Home\n")
+        ReadAction.run<RuntimeException> {
+            val home = PropertiesElementTree.create(file)!!.findChild("home")!!
+            Assertions.assertEquals("Home", TranslationPsi.readValue(home.value()))
+        }
+    }
+
+    /** `user` used to be hidden behind the level `user.name` makes of it. */
+    @Test
+    fun `a key next to longer ones is shown, edited, created and deleted alone`() = myFixture.runWithConfig(Config()) {
+        addFileToProject("$DIR/messages.properties", "user=User\nuser.name=Name\n")
+        addFileToProject("$DIR/messages_fr.properties", "user.name=Nom\n")
+
+        val rows = TableViewModel().loadRows(project).associate { it.key to it.values }
+        Assertions.assertEquals(mapOf("user" to mapOf("en" to "User"), "user.name" to mapOf("en" to "Name", "fr" to "Nom")), rows)
+
+        val key = KeysSynchronizer().buildFullKey("user")
+        bundleSources().forEach { source ->
+            Assertions.assertTrue(DialogViewModel(project).saveTranslation(source, key, if (source.locale == "fr") "Compte" else "Account").written)
+        }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+        Assertions.assertEquals("user=Account\nuser.name=Name", text("$DIR/messages.properties").trim())
+        Assertions.assertEquals(setOf("user=Compte", "user.name=Nom"), text("$DIR/messages_fr.properties").trim().lines().toSet())
+
+        TranslationKeyDeletion.deleteKeys(project, listOf("user"))
+        Assertions.assertEquals("user.name=Name", text("$DIR/messages.properties").trim())
+        Assertions.assertEquals("user.name=Nom", text("$DIR/messages_fr.properties").trim())
     }
 
     private fun addBundle() {

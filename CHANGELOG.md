@@ -35,6 +35,7 @@
 - [MCP] **An AI agent can move a key to another namespace**: `i18n_move_key` follows it in every locale and call, never over an existing key, and lists the calls to fix by hand.
 - [MCP] **An AI agent can describe a key**: `i18n_describe_key` writes its description and maximum length in `.i18n-context.json`, for the next translations.
 - [Interface] **The plugin speaks your IDE's language**: next to English and French, its interface now follows the IDE in Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese, once the language pack is installed. These translations are machine-made: report a mistake in a [GitHub issue](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
+- [Pseudo-locale] **Resource bundles and PHP files get a pseudo-locale too**: *Generate Pseudo-Locale* keeps their layout and comments, and replaces only the texts.
 
 ### Fixes
 
@@ -156,6 +157,9 @@
 - [Tool window] **An edit goes to the file whose value you see** when two files of a project hold the same namespace and language: the table, *Replace in Translation Values…* and the import could change the other one, or add the key there a second time.
 - [Git] **Translation files saved with a UTF-8 byte order mark are read in the git history**: a translation whose source had changed was not reported as stale. `i18n-check` reads them too.
 - [Interface] Eight French texts no longer show a doubled or a missing apostrophe.
+- [Resource bundles] A key written twice in a `.properties` file is read as Java reads it: the last line wins.
+- [Resource bundles] A key such as `user` next to `user.name` is no longer hidden: it is shown, edited, moved and deleted like any other.
+- [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
 
 ## 1.24.0 - 2026-12-21
 

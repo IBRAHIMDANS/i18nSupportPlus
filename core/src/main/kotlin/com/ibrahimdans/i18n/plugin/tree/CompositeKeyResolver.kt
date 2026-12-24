@@ -79,6 +79,7 @@ interface CompositeKeyResolver<T> {
      * Resolves a composite key, returning all matching PropertyReferences.
      * When a wildcard `*` is encountered, expands to all children of the current node
      * and continues resolving the remaining key segments on each child.
+     * A key naming a level that holds a text of its own is that text ([Tree.own]).
      */
     fun resolveCompositeKeys(compositeKey: List<Literal>, localizationSource: TranslationSource<T, *>): List<PropertyReference<T>> {
         val initial = listOf(PropertyReference(listOf(), localizationSource.tree, listOf(), localizationSource))
@@ -113,7 +114,7 @@ interface CompositeKeyResolver<T> {
                     }
                 } else listOf(propertyReference.copy(unresolved = propertyReference.unresolved + key))
             }
-        }
+        }.map { found -> found.element?.own()?.takeIf { found.unresolved.isEmpty() }?.let { found.copy(element = it) } ?: found }
     }
 
     /**

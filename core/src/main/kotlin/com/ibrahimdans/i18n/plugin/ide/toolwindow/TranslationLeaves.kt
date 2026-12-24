@@ -58,6 +58,7 @@ object TranslationLeaves {
                 val value = if (valueTree != null) reader.valueOf(valueTree) else ""
                 result.getOrPut("$nsPrefix$fullPath") { mutableMapOf() }[locale] = value
             } else {
+                valueTree.own()?.let { result.getOrPut("$nsPrefix$fullPath") { mutableMapOf() }[locale] = reader.valueOf(it) }
                 collect(config, valueTree, fullPath, nsPrefix, locale, reader, result)
             }
         }

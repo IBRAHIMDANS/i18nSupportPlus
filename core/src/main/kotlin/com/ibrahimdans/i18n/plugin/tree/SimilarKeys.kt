@@ -115,9 +115,9 @@ object SimilarKeys {
         while (pending.isNotEmpty() && keys.size < maxKeys && visited < maxKeys * 2) {
             val (path, node) = pending.removeFirst()
             visited++
-            if (node.isLeaf()) {
+            if (node.isLeaf() || node.own() != null) {
                 if (path.isNotEmpty()) keys += path.dropLast(1) + PluralKey.stripSuffix(path.last(), pluralSeparator)
-                continue
+                if (node.isLeaf()) continue
             }
             val children = node.entries() ?: node.findChildren("").map { nameOf(it) to it }
             children.forEach { (name, child) -> pending.addLast(path + name to child) }

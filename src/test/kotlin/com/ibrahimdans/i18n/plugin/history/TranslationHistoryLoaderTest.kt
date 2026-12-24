@@ -62,6 +62,21 @@ class TranslationHistoryLoaderTest {
         loader.freshness(repo, "locales/en.json", "locales/fr.json")
 
     @Test
+    fun `a source going from null to a text is no change, from the word null it is`() {
+        write("locales/en.json", """{"save": null, "cancel": "null"}""")
+        commit("two")
+        write("locales/fr.json", """{"save": "Enregistrer !", "cancel": "Annuler !"}""")
+        commit("three")
+        write("locales/en.json", """{"save": "Save", "cancel": "Cancel"}""")
+        commit("four")
+
+        val result = freshness(TranslationHistoryLoader(ProcessReader()))
+
+        assertTrue(result[save]?.status != Freshness.STALE, "$result")
+        assertEquals(Freshness.STALE, result.getValue(listOf("cancel")).status)
+    }
+
+    @Test
     fun `a source changed after the translation is stale, a reformatted file is not`() {
         write("locales/en.json", "{\n  \"cancel\": \"Cancel\",\n  \"save\": \"Save and close\"\n}\n")
         commit("two")

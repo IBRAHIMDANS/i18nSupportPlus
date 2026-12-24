@@ -60,6 +60,35 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
         assertEquals("\"menu\":\n  \"home\": \"[Ĥöɱé ··]\"\n", textAt("locales/en-XA/common.yaml"))
     }
 
+    @Test
+    fun aResourceBundleKeepsItsLayout() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("src/main/resources/messages_en.properties", "# Menu\nmenu.home = Home\nhi=Hi {0}\nempty=\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "menu.home=Accueil\n")
+
+        generate()
+
+        val text = textAt("src/main/resources/messages_en_XA.properties")
+        assertTrue(text.all { it.code < 0x7F }, text)
+        assertEquals(listOf("# Menu", "hi=[\\u0124\\u00ee {0} \\u00b7]", "empty="), text.lines().filterIndexed { i, _ -> i in setOf(0, 2, 3) })
+        val read = java.util.Properties().apply { load(text.reader()) }
+        assertEquals("[Ĥöɱé ··]", read["menu.home"])
+    }
+
+    @Test
+    fun aPhpArrayKeepsItsLayoutAndItsCode() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("composer.json", """{"require": {"laravel/framework": "^11.0"}}""")
+        myFixture.addFileToProject(
+            "lang/en/messages.php", "<?php\n// Menu\nreturn [\n    'menu' => ['home' => 'Home'],\n    'own' => \"It's :name\",\n    'max' => 3,\n];\n"
+        )
+
+        generate()
+
+        assertEquals(
+            "<?php\n// Menu\nreturn [\n    'menu' => ['home' => '[Ĥöɱé ··]'],\n    'own' => '[Îţ\\'š :name ·]',\n    'max' => 3,\n];\n",
+            textAt("lang/en-XA/messages.php")
+        )
+    }
+
     /**
      * `a` holding a value and `a.b` below it, whichever comes first: the nested file cannot hold
      * both, so `a` becomes the object. It used to write `b` at the root, or lose it.

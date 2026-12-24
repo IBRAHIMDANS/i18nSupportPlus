@@ -223,6 +223,9 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
                     if (ref.unresolved.isEmpty() && element != null) {
                         // Key exists — update value in place
                         result = when {
+                            // Written whole, `user` stands next to `user.name`.
+                            element.isTree() && TranslationPsi.isProperties(element.value()) ->
+                                generator.generate(element.value(), fullKey, fullKey.compositeKey.takeLast(1), value)
                             element.isTree() -> WriteResult.CONFLICT
                             overwrite -> TranslationPsi.replaceValue(element.value(), value, project)
                             else -> WriteResult.KEPT
