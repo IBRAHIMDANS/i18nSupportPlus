@@ -136,15 +136,19 @@ class RenameKeyFromConstantCallTest : PlatformBaseTest() {
     fun `this rename comes first in the choice in every language the plugin ships`() {
         fun sorted(title: String) = StringUtil.capitalize(StringUtil.toLowerCase(title))
         // A titled entry is shown in sentence case; an untitled one by its toString(), as it is.
-        val others = listOf(
-            "Rename in a Dialog", "Renommer dans une boîte de dialogue", "In einem Dialog umbenennen",
-            "在对话框中重命名", "ダイアログで名前変更", "대화상자에서 이름 변경",
-        ).map(::sorted) + "com.intellij.lang.javascript.refactoring.rename.JSRenameWrongRefHandler@2185441c"
-        val shipped = listOf("fr", "zh-CN", "ja", "ko", "de", "es", "pt").map(Locale::forLanguageTag)
-        for (locale in listOf(Locale.ROOT) + shipped) {
-            val bundle = ResourceBundle.getBundle("messages.I18nBundle", locale)
+        val untitled = "com.intellij.lang.javascript.refactoring.rename.JSRenameWrongRefHandler@2185441c"
+        // WebStorm's title in the language pack known for that language; null where none was read.
+        val webStorm = mapOf(
+            "" to null, "fr" to "Renommer dans une boîte de dialogue", "de" to "In einem Dialog umbenennen",
+            "zh-CN" to "在对话框中重命名", "ja" to "ダイアログで名前変更", "ko" to "대화상자에서 이름 변경",
+            "es" to null, "pt" to null,
+        )
+        for ((tag, translated) in webStorm) {
+            val bundle = ResourceBundle.getBundle("messages.I18nBundle", Locale.forLanguageTag(tag))
             val ours = sorted(bundle.getString("action.rename.chooser.title"))
-            for (other in others) Assertions.assertTrue(ours < other, "$locale: '$ours' sorts after '$other'")
+            for (other in listOfNotNull("Rename in a Dialog", translated).map(::sorted) + untitled) {
+                Assertions.assertTrue(ours < other, "'$tag': '$ours' sorts after '$other'")
+            }
         }
     }
 }
