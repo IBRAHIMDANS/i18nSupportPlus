@@ -7,6 +7,8 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.StatusFilter
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationStatsAnalyzer
+import com.ibrahimdans.i18n.plugin.mcp.TranslationAgentTools
+import com.ibrahimdans.i18n.plugin.mcp.readOffEdt
 import com.intellij.ide.plugins.PluginManagerCore
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.extensions.PluginId
@@ -56,6 +58,28 @@ class PoFuzzyEntryTest : PlatformBaseTest() {
         val written = viewModel.loadRows(project).single { it.key == "hello" }
         Assertions.assertEquals("Bonjour \"toi\"", written.values["fr"])
         Assertions.assertTrue(written.fuzzy.isEmpty())
+    }
+
+    @Test
+    fun anAgentIsOfferedADraftAndWritesOverIt() = withCatalogue(
+        "#, fuzzy\nmsgid \"hello\"\nmsgstr \"Bonjour\"\n\nmsgid \"bye\"\nmsgstr \"Salut\"\n"
+    ) {
+        addFileToProject(
+            "src/locales/en/messages.po",
+            "msgid \"\"\nmsgstr \"\"\n\"Language: en\\n\"\n\nmsgid \"hello\"\nmsgstr \"Hello\"\n\nmsgid \"bye\"\nmsgstr \"Bye\"\n"
+        )
+        val tools = TranslationAgentTools(project).apply { reviewRootOf = { null } }
+
+        val item = tools.missing(null, "fr", 100).items.single()
+        Assertions.assertEquals("hello", item.key.substringAfter(':'))
+        Assertions.assertEquals("Hello", item.source)
+        Assertions.assertEquals("Bonjour", item.draft)
+
+        val result = tools.applyWrite(readOffEdt { tools.planWrite(null, "fr", mapOf(item.key to "Coucou"), "agent") })
+
+        Assertions.assertEquals(listOf(item.key), result.written, "${result.rejected}")
+        Assertions.assertTrue("msgid \"hello\"\nmsgstr \"Coucou\"" in catalogue(), catalogue())
+        Assertions.assertFalse("fuzzy" in catalogue(), catalogue())
     }
 
     @Test

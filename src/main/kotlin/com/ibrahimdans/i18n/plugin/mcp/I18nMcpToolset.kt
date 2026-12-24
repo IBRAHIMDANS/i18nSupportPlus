@@ -42,7 +42,8 @@ class I18nMcpToolset : McpToolset {
         description = "Use this instead of reading the translation files to find what a locale lacks. " +
             "Lists the keys a locale lacks, with the reference text to translate, sorted by key. Plural forms " +
             "the locale needs are listed one by one; 'pluralFromOther' means the source has no form of that category " +
-            "and gives its 'other'. An ICU message ({count, plural, …}, select, selectordinal) is listed whole: write it " +
+            "and gives its 'other'. 'draft' is a fuzzy draft the file already holds: not a translation yet, check it " +
+            "against the source and write it back as it is or corrected. An ICU message ({count, plural, …}, select, selectordinal) is listed whole: write it " +
             "with the branches the locale needs. Items with 'skipped' (an ICU form the plugin does not handle) cannot " +
             "be written by i18n_write_translations. 'glossary' (term → translation, a term mapped to itself stays as " +
             "it is) and 'examples' (reference text → translation already in the locale) give the terminology in " +

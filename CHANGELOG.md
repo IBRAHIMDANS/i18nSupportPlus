@@ -30,6 +30,7 @@
 
 ### Fixes
 
+- [MCP] An AI agent filling a locale is offered its fuzzy PO drafts, with the text of each, as *Fill Missing Translations* does.
 - A `null` value in a JSON or YAML file now reads as not translated: empty in the table, hover, folding, hints and exports, never the word "null".
 - [Tool window] **Accept a fuzzy draft as it is**: right-click the selected cells in the Table and choose *Accept Fuzzy Translation*; the flag is removed, and one Ctrl+Z brings it back.
 - [Translate] ***Fill Missing Translations* offers fuzzy PO drafts**, and the translation you accept replaces the draft.
