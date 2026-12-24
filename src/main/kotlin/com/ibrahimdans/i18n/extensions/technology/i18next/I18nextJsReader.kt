@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.CodeSettingsReader
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.I18nextCliConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.settings.filesOfTypes
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
 import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.vfs.VfsUtilCore
@@ -32,7 +33,6 @@ import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiReference
-import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.PsiSearchHelper
 import com.intellij.psi.search.TextOccurenceProcessor
 import com.intellij.psi.search.UsageSearchContext
@@ -176,8 +176,8 @@ class I18nextJsReader : I18nextCodeReader, CodeSettingsReader {
                 .distinct()
         }
         val tsFileType = FileTypeManager.getInstance().findFileTypeByName("TypeScript") ?: return discoveredFiles(project)
-        val searchScope = config.searchScope(project)
-        val found = cfgNamespaces.mapNotNull { cfgFile -> FileTypeIndex.getFiles(tsFileType, searchScope).find { it.name == cfgFile } }
+        val tsFiles by lazy { config.filesOfTypes(project, listOf(tsFileType)) }
+        val found = cfgNamespaces.mapNotNull { cfgFile -> tsFiles.find { it.name == cfgFile } }
         return (discoveredFiles(project) + found).distinct()
     }
 

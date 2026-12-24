@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.inspection.IndirectKeyUsages
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.settings.filesOfTypes
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.DynamicKeyUsages
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
@@ -605,10 +606,8 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     }
 
     /** The JSON and YAML files: where a value linking to a key lives. */
-    private fun translationValueFiles(config: Config): List<VirtualFile> {
-        val scope = config.searchScope(project)
-        return translationValueTypes().flatMap { FileTypeIndex.getFiles(it, scope) }
-    }
+    private fun translationValueFiles(config: Config): Collection<VirtualFile> =
+        config.filesOfTypes(project, translationValueTypes())
 
     override fun dispose() {}
 
