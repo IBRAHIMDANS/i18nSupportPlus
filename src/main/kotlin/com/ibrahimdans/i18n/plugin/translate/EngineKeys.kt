@@ -59,12 +59,19 @@ private fun originsEntry(engineId: String) = "@origins $engineId"
 /** The entry of the versions that stored one key per engine, whatever its URL. */
 private fun legacyEntry(engineId: String): String? = engineId.takeUnless { it.startsWith("@") }
 
+/** DeepL's address for Pro accounts; the preset has the one for Free accounts. */
+private const val DEEPL_PRO = "https://api.deepl.com"
+
+/** The addresses of the vendor a preset is for: the only ones known for a key stored without its address. */
+private fun presetOrigins(presetId: String): List<String> =
+    listOfNotNull(TranslationEngines.preset(presetId)?.let { originOf(it.url) }, DEEPL_PRO.takeIf { presetId == "deepl" })
+
 private fun ApiKeyStore.origins(engineId: String): List<String> = get(originsEntry(engineId)).lines().filter { it.isNotEmpty() }
 
 /**
  * The key [keys] holds for this engine at the address its URL gives. The URL is the project file's, so a key
  * entered for another address is withheld until the user enters or confirms it in the settings. A key stored
- * by an earlier version, with no address, counts as entered for the one of the engine's preset.
+ * by an earlier version, with no address, counts as entered for the engine's preset: see [presetOrigins].
  *
  * Reads the keychain: never on the EDT.
  */
@@ -77,7 +84,7 @@ internal fun EngineState.keyAccess(keys: ApiKeyStore): KeyAccess {
     // Entered as empty for this address: a server that asks for no key.
     if (origin in origins) return KeyAccess.Granted("")
     val legacy = legacyEntry(id)?.let(keys::get).orEmpty()
-    if (legacy.isNotEmpty() && origin != null && origin == TranslationEngines.preset(preset)?.let { originOf(it.url) }) {
+    if (legacy.isNotEmpty() && origin != null && origin in presetOrigins(preset)) {
         return KeyAccess.Granted(legacy)
     }
     val elsewhere = origins.map { keys.get(boundEntry(it, id)) }.firstOrNull { it.isNotEmpty() } ?: legacy

@@ -52,6 +52,18 @@ class EngineKeyHostTest {
     }
 
     @Test
+    fun `a key stored by an earlier version works at both of DeepL's addresses, for a DeepL engine only`() {
+        val pro = deepl.copy(url = "https://api.deepl.com/v2/translate")
+        val keys = MemoryKeys(deepl.id to "secret")
+        val transport = Recorder()
+
+        assertEquals(Translation.Done("Bonjour"), translate(pro, keys, transport))
+        assertTrue("DeepL-Auth-Key secret" in transport.sent.single())
+        assertTrue(pro.copy(url = "http://api.deepl.com/v2/translate").keyAccess(keys) is KeyAccess.Withheld)
+        assertTrue(pro.copy(preset = "openai-compatible").keyAccess(keys) is KeyAccess.Withheld)
+    }
+
+    @Test
     fun `no way of writing another address gets the key`() {
         val keys = MemoryKeys(deepl.id to "legacy").also { deepl.bindKey(it, "secret") }
         val others = listOf(
