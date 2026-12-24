@@ -149,6 +149,16 @@ class ProjectFileLookupTest : PlatformBaseTest() {
     }
 
     @Test
+    fun theFilesOfAnExtensionAreFoundOutsideThePackages() {
+        addFileToProject("app/resources/messages_fr.properties", "a=b")
+        addFileToProject("node_modules/acme/gradle.properties", "a=b")
+        assertEquals(listOf("app/resources/messages_fr.properties"), ProjectFileLookup.withExtension(project, "properties").map { it.relative() })
+
+        addFileToProject("app/resources/messages_de.PROPERTIES", "a=b")
+        assertEquals(2, ProjectFileLookup.withExtension(project, "properties").size)
+    }
+
+    @Test
     fun theFilesAreFoundWhileTheIdeIndexes() {
         addFileToProject("package.json", transloco)
         DumbModeTestUtils.runInDumbModeSynchronously(project, ThrowableRunnable<Throwable> {

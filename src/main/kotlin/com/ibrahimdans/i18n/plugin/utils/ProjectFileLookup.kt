@@ -96,12 +96,21 @@ internal class ProjectFileLookup(private val project: Project) : ModificationTra
             ".typesafe-i18n.json", "i18n-types.ts", "i18n-util.ts", "i18n-util.js",
         )
 
+        /** Java's resource bundles and Flutter's catalogues, known by their extension alone. */
+        private val EXTENSIONS = setOf("properties", "arb")
+
         fun getInstance(project: Project): ProjectFileLookup = project.service()
 
         /** The files and folders of [project] named [name], one of [NAMES]. */
         fun named(project: Project, name: String): List<VirtualFile> {
             require(name in NAMES) { "$name is not looked for" }
             return kept(project).filter { it.name == name }
+        }
+
+        /** The files of [project] with [extension], one of [EXTENSIONS], in any case. */
+        fun withExtension(project: Project, extension: String): List<VirtualFile> {
+            require(extension in EXTENSIONS) { "*.$extension is not looked for" }
+            return kept(project).filter { !it.isDirectory && extensionOf(it.name) == extension }
         }
 
         /** The JSON files of [project] named after a locale: `en.json`. */
@@ -147,7 +156,9 @@ internal class ProjectFileLookup(private val project: Project) : ModificationTra
             }.filter { it.isValid }
         }
 
-        private fun isKept(name: String): Boolean = name in NAMES || isLocaleJson(name)
+        private fun isKept(name: String): Boolean = name in NAMES || extensionOf(name) in EXTENSIONS || isLocaleJson(name)
+
+        private fun extensionOf(name: String): String = name.substringAfterLast('.', "").lowercase()
 
         private fun isLocaleJson(name: String): Boolean =
             name.endsWith(".json") && LocaleNames.looksLikeLocale(name.removeSuffix(".json"))
