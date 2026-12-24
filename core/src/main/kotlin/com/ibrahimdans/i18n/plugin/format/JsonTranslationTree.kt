@@ -17,8 +17,7 @@ import java.io.IOException
  * `greeting`'s placeholders — are metadata the same way.
  *
  * A `.json5` file is read with the JSON5 leniencies Jackson knows — comments, unquoted keys, single
- * quotes, trailing commas, JSON5 numbers — and keeps exact spans. Only reading: [JsonTranslationEditor]
- * writes plain JSON and parses strictly.
+ * quotes, trailing commas, JSON5 numbers — and keeps exact spans.
  */
 class JsonTranslationTree private constructor(
     node: ParsedNode,
