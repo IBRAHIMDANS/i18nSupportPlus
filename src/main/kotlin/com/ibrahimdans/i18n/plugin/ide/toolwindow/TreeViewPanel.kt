@@ -24,6 +24,7 @@ import com.intellij.ui.ColoredTreeCellRenderer
 import com.intellij.ui.JBColor
 import com.intellij.ui.SimpleTextAttributes
 import com.intellij.ui.TreeSpeedSearch
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.treeStructure.Tree
 import com.intellij.util.ui.JBFont
@@ -31,6 +32,7 @@ import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.FlowLayout
+import java.awt.Point
 import java.awt.datatransfer.StringSelection
 import java.awt.event.ActionEvent
 import java.awt.event.KeyEvent
@@ -289,6 +291,13 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
             val text = (data.namespace as? NamespaceFilter.Named)?.name ?: data.fullPath
             isEnabled = data.namespace !is NamespaceFilter.Default
             addActionListener { CopyPasteManager.getInstance().setContents(StringSelection(text)) }
+        })
+        menu.add(JMenuItem(PluginBundle.message("toolwindow.table.show.usages")).apply {
+            isEnabled = data.namespace == null && data.isLeaf
+            addActionListener {
+                val bounds = tree.getPathBounds(tree.selectionPath) ?: return@addActionListener
+                keyActions.showUsages(data.fullPath, RelativePoint(tree, Point(bounds.x, bounds.y + bounds.height)))
+            }
         })
         menu.addSeparator()
         keyMenuItems(data).forEach(menu::add)

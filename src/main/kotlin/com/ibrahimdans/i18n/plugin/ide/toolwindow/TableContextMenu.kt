@@ -22,7 +22,9 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.util.concurrency.AppExecutorUtil
+import java.awt.Point
 import java.awt.event.MouseEvent
 import javax.swing.JCheckBoxMenuItem
 import javax.swing.JMenuItem
@@ -122,6 +124,7 @@ internal class TableContextMenu(
         menu.add(JMenuItem(PluginBundle.message("toolwindow.table.open.file")).apply {
             addActionListener { openSelectedRowFile() }
         })
+        menu.add(showUsagesMenuItem(keys))
         acceptDraftsMenuItem()?.let(menu::add)
         menu.addSeparator()
         keyMenuItems(keys).forEach(menu::add)
@@ -149,6 +152,21 @@ internal class TableContextMenu(
             machineItems.forEach(menu::add)
         }
         menu.show(table, x, y)
+    }
+
+    /** *Show Usages*, on one selected key: the calls of the code, listed under the selected row. */
+    internal fun showUsagesMenuItem(keys: List<String>): JMenuItem {
+        val single = keys.singleOrNull()
+        return JMenuItem(PluginBundle.message("toolwindow.table.show.usages")).apply {
+            name = "toolwindow.table.show.usages"
+            isEnabled = single != null
+            if (single == null) toolTipText = PluginBundle.message("toolwindow.table.one.key")
+            addActionListener {
+                val table = host.table
+                val cell = table.getCellRect(table.selectedRow, host.keyColumn, true)
+                single?.let { keyActions.showUsages(it, RelativePoint(table, Point(cell.x, cell.y + cell.height))) }
+            }
+        }
     }
 
     /** *Accept Fuzzy Translation*, the selected PO drafts taken as they are; null when none is selected. */

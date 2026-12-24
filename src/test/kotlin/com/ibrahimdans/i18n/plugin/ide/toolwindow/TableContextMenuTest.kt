@@ -172,4 +172,12 @@ class TableContextMenuTest : PlatformBaseTest() {
         Assertions.assertEquals(listOf(true, true, true), menu.keyMenuItems(listOf("a")).map { it.isEnabled })
         Assertions.assertEquals(listOf(true, false, false), menu.keyMenuItems(listOf("a", "b")).map { it.isEnabled })
     }
+
+    @Test
+    fun `the usages of a key are shown for one key only`() {
+        val menu = menu(host())
+
+        Assertions.assertTrue(menu.showUsagesMenuItem(listOf("a")).isEnabled)
+        Assertions.assertFalse(menu.showUsagesMenuItem(listOf("a", "b")).isEnabled)
+    }
 }

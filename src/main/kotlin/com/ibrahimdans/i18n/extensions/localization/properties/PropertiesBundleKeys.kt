@@ -32,10 +32,17 @@ object PropertiesBundleKeys {
      * of places in the code referring to it — zero for a key nothing reads. In a monorepo, only the code
      * of the module owning the bundle counts ([ModuleSources.usageScope]).
      */
-    fun usageCounts(project: Project): Map<String, Int> = runReadAction {
+    fun usageCounts(project: Project): Map<String, Int> =
+        runReadAction { referring(project, only = null).mapValues { it.value.size } }
+
+    /** The places [usageCounts] counts for [key], for a list of them; needs no read action of the caller. */
+    fun usagesOf(project: Project, key: String): Collection<PsiElement> =
+        runReadAction { referring(project, only = key)[key].orEmpty() }
+
+    private fun referring(project: Project, only: String?): Map<String, Set<PsiElement>> {
         val sources = project.service<LocalizationSourceService>().findAllSources(project)
             .filter { it.tree?.value()?.containingFile?.virtualFile?.extension == PropertiesBundle.EXTENSION }
-        if (sources.isEmpty()) return@runReadAction emptyMap()
+        if (sources.isEmpty()) return emptyMap()
         val defaultNamespaces = Settings.getInstance(project).config().defaultNamespaces()
         val referring = LinkedHashMap<String, MutableSet<PsiElement>>()
         for (source in sources) {
@@ -46,11 +53,12 @@ object PropertiesBundleKeys {
             val scope = ModuleSources.usageScope(project, file.virtualFile)
             for (property in PropertiesElementTree.propertiesOf(file)) {
                 val key = property.unescapedKey ?: continue
+                if (only != null && prefix + key != only) continue
                 // A concurrent set: the search calls the processor from several threads at once.
                 val found = referring.getOrPut(prefix + key) { ConcurrentHashMap.newKeySet() }
                 ReferencesSearch.search(property.psiElement, scope).forEach(Processor { found += it.element; true })
             }
         }
-        referring.mapValues { it.value.size }
+        return referring
     }
 }
