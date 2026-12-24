@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.utils.IcuMessageRenderer
 import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
 
 /**
@@ -145,8 +146,14 @@ object PlaceholderMask {
         return close + 1
     }
 
-    /** The index of the `}` closing the `{` at [open], before [end]; -1 when it does not close. */
+    /**
+     * The index of the `}` closing the `{` at [open], before [end]; -1 when it does not close. ICU's quotes
+     * are read only when the braces of [text] do not close without them: elsewhere an apostrophe is an elision.
+     */
     private fun matchingBrace(text: String, open: Int, end: Int): Int {
+        if ('\'' in text && !MessagePlaceholders.bracesClose(text)) {
+            IcuMessageRenderer.matchingBrace(text, open, end)?.let { return it }
+        }
         var depth = 0
         for (j in open until end) {
             when (text[j]) {

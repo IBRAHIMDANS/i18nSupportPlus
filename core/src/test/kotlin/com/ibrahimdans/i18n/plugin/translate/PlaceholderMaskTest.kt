@@ -65,6 +65,16 @@ class PlaceholderMaskTest {
     }
 
     @Test
+    fun `an ICU block whose text quotes a brace is still masked`() {
+        val text = "{count, plural, one {Press '{'} other {Press '{' # times}}"
+        val masked = PlaceholderMask.mask(text)
+
+        listOf("plural", "one", "other", "#").forEach { assertFalse(it in masked.text, "'$it' leaked: ${masked.text}") }
+        assertTrue("times" in masked.text, masked.text)
+        assertEquals(Unmasked.Restored(text), PlaceholderMask.unmask(masked.text, masked))
+    }
+
+    @Test
     fun `a translation that moves a variable is accepted`() {
         val masked = PlaceholderMask.mask("{{count}} messages from {{name}}")
 

@@ -93,6 +93,7 @@
 - [Translate] **A machine translation keeps the spaces around a text**: `"Price: "` lost its last space, and the amount shown after it stuck to the colon.
 - [Translate] **A translation reused from another key follows the spaces of the text it is given to**, instead of those of the key it comes from.
 - [Checks] **A brace quoted in an ICU message is no longer reported as unbalanced**: `Type '{' to open` is a valid value, in the editor and in `i18n-check`.
+- [Translate] **A plural or select message quoting a brace is protected during a machine translation**: its syntax was sent as text to translate.
 
 ## 1.24.0 - 2026-12-21
 
