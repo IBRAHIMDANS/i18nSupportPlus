@@ -12,8 +12,14 @@ import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.roots.ProjectRootManager
+import com.intellij.openapi.util.Key
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiManager
+import com.intellij.psi.util.PsiModificationTracker
+import java.lang.ref.SoftReference
 
 /**
  * The hard-coded texts of the code, for an agent internationalizing an application: what *Internationalize…*
@@ -47,17 +53,32 @@ internal class HardcodedTexts(private val project: Project) {
     fun list(path: String?, limit: Int, offset: Int): Page {
         if (DumbService.isDumb(project)) throw Refused(KeyMaintenanceTools.INDEXING)
         val paths = ProjectPaths(project)
-        val psiManager = PsiManager.getInstance(project)
-        val files = I18nizeAction.sourceFiles(project, listOf(paths.find(path)), EmptyProgressIndicator())
-            // A symbolic link in the folder may lead out of the project.
-            .filter(paths::holds)
-            .mapNotNull { psiManager.findFile(it) }
-        val found = I18nizePlan.of(files).files.flatMap { plan -> plan.entries.map { plan to it } }
+        val found = foundIn(paths.find(path), paths)
         val texts = found.filter { (_, entry) -> entry.uncheckedReason == null }
         val start = offset.coerceAtLeast(0)
         val page = texts.drop(start).take(limit.coerceAtLeast(1)).map { (plan, entry) -> itemOf(plan, entry, paths) }
         return Page(texts.size, start, found.size - texts.size, page)
     }
+
+    /** Every text of [root], kept until a file or a setting changes: an agent asks for them page by page. */
+    private fun foundIn(root: VirtualFile, paths: ProjectPaths): List<Pair<I18nizePlan.FilePlan, I18nizePlan.Entry>> {
+        val state = listOf(
+            root, Settings.getInstance(project).config(),
+            PsiModificationTracker.getInstance(project).modificationCount,
+            VirtualFileManager.getInstance().structureModificationCount,
+            ProjectRootManager.getInstance(project).modificationCount,
+        )
+        project.getUserData(LAST_FOUND)?.get()?.takeIf { it.state == state }?.let { return it.texts }
+        val psiManager = PsiManager.getInstance(project)
+        val files = I18nizeAction.sourceFiles(project, listOf(root), EmptyProgressIndicator())
+            // A symbolic link in the folder may lead out of the project.
+            .filter(paths::holds)
+            .mapNotNull { psiManager.findFile(it) }
+        return I18nizePlan.of(files).files.flatMap { plan -> plan.entries.map { plan to it } }
+            .also { project.putUserData(LAST_FOUND, SoftReference(Found(state, it))) }
+    }
+
+    private class Found(val state: List<Any?>, val texts: List<Pair<I18nizePlan.FilePlan, I18nizePlan.Entry>>)
 
     private fun itemOf(plan: I18nizePlan.FilePlan, entry: I18nizePlan.Entry, paths: ProjectPaths): Item {
         val file = plan.file.virtualFile
@@ -76,5 +97,9 @@ internal class HardcodedTexts(private val project: Project) {
     private fun toolKeyOf(entry: I18nizePlan.Entry, config: Config): String {
         val written = ExistingKeyFinder.spell(entry.namespace, emptyList(), config)
         return ReviewKey(entry.namespace, entry.key.removePrefix(written)).spelling(config.defaultNamespaces())
+    }
+
+    private companion object {
+        val LAST_FOUND = Key.create<SoftReference<Found>>("i18n.mcp.hardcodedTexts")
     }
 }

@@ -171,6 +171,8 @@
 - [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
 - [Laravel] **A group or a file read whole is no longer underlined as a mistake**: `__('messages.auth')` and `__('messages')` return an array, as Laravel means them to.
 - [CLI] **`i18n-check --code` counts the keys of an object read whole as used**: i18next's `returnObjects`, next-intl's `t.raw` and Laravel's `__('courier::mail')`. A Laravel file read whole, `__('messages')`, is no longer an unknown key.
+- [AI agents] **`i18n_hardcoded_texts` answers the next pages at once**: the whole folder was read again for each page.
+- [CLI] **`i18n-check --code` counts the keys read by vue-i18n's `tm('nav')` / `$tm('nav')` and svelte-i18n's `$json('nav')`**: every key under `nav` was reported unused.
 
 ## 1.24.0 - 2026-12-21
 

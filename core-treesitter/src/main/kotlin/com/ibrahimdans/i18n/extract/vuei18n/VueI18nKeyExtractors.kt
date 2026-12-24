@@ -28,7 +28,18 @@ fun vueI18nExtractors(): List<CodeKeyExtractor> = listOf(
     VueI18nComposableKeyExtractor(),
     TranslationCallKeyExtractor(VUE_I18N_FUNCTIONS),
     TemplateCallKeyExtractor(VUE_I18N_FUNCTIONS),
+    ObjectKeyExtractor(TranslationCallKeyExtractor(OBJECT_FUNCTIONS)),
+    ObjectKeyExtractor(TemplateCallKeyExtractor(OBJECT_FUNCTIONS)),
 )
+
+/** The global function returning the messages under a key, those of the plugin's `JsLang`; `useI18n()` names it `tm`. */
+private val OBJECT_FUNCTIONS = setOf("\$tm")
+
+/** The keys [calls] reads, each a group whose every key the call uses. */
+private class ObjectKeyExtractor(private val calls: CodeKeyExtractor) : CodeKeyExtractor {
+    override fun canExtract(node: CodeNode): Boolean = calls.canExtract(node)
+    override fun extract(node: CodeNode): RawKey? = calls.extract(node)?.copy(readsObject = true)
+}
 
 /**
  * vue-i18n's markup, rewritten by [VueSfc] into a call of [VueSfc.MARKUP_CALL]: `v-t="'home.title'"`,
@@ -62,7 +73,7 @@ class VueI18nMarkupKeyExtractor : CodeKeyExtractor {
 }
 
 /**
- * The Composition API's `t('key')` and `te('key')`, in a file destructuring that name from
+ * The Composition API's `t('key')`, `te('key')` and `tm('key')`, which returns the messages under the key, in a file destructuring that name from
  * `useI18n()` — the plugin's `VueI18nComposableExtractor`: a `t` of another origin stays out.
  */
 class VueI18nComposableKeyExtractor : CodeKeyExtractor {
@@ -82,11 +93,13 @@ class VueI18nComposableKeyExtractor : CodeKeyExtractor {
             ?: FUNCTIONS.filterTo(mutableSetOf()) { DESTRUCTURING.getValue(it).containsMatchIn(root.text) }.also { composables = root to it }
         if (call.calleeText() !in names) return null
         // A key built at runtime, `t(`order.status.${s}`)`, is read as the template of `$t`.
-        return if (template) TEMPLATES.extract(node) else RawKey(listOf(KeyElement.literal(node.unquoted())))
+        val key = if (template) TEMPLATES.extract(node) else RawKey(listOf(KeyElement.literal(node.unquoted())))
+        return key?.copy(readsObject = call.calleeText() == MESSAGES)
     }
 
     private companion object {
-        val FUNCTIONS = setOf("t", "te")
+        const val MESSAGES = "tm"
+        val FUNCTIONS = setOf("t", "te", MESSAGES)
         val TEMPLATES = TemplateCallKeyExtractor(FUNCTIONS)
 
         /** The composables of the vue-i18n preset, `useI18n`, as one regex alternative. */

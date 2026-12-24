@@ -50,6 +50,7 @@ class RuleKeyExtractor(private val rules: FrameworkRules, private val grammar: C
                 listOf(KeyElement.literal(grammar.stringValue(node))),
                 rule.namespaceOption?.let { grammar.strings(grammar.property(options, it)) }.orEmpty(),
                 context = rule.contextOption?.let { contextOf(grammar.property(options, it)) },
+                readsObject = rule.readsObject,
             )
         }
         return null

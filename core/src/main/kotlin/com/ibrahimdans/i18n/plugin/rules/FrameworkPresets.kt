@@ -68,7 +68,8 @@ object FrameworkPresets {
         id = "svelte-i18n",
         calls = listOf("_", "\$_", "\$t", "\$format", "\$json").flatMap { name ->
             val gate = if (name in SVELTE_IMPORT_GATED) listOf(SVELTE_I18N_PACKAGE) else emptyList()
-            listOf(CallRule(name, importedFrom = gate), CallRule(name, key = KeyLocation.Descriptor("id"), importedFrom = gate))
+            listOf(KeyLocation.Argument(), KeyLocation.Descriptor("id"))
+                .map { CallRule(name, key = it, importedFrom = gate, readsObject = name == "\$json") }
         },
     )
 
