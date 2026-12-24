@@ -98,6 +98,24 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
         )
     }
 
+    private fun laravel(translations: String, code: String): List<String> {
+        addFileToProject("composer.json", """{"require": {"laravel/framework": "^11.0"}}""")
+        return unused(translations, "<?php $code", file = "src/a.php")
+    }
+
+    @Test
+    fun `a PHP concatenation reaches the keys starting with its literal head`() {
+        assertEquals(listOf("away"), laravel("""{"errors": {"notFound": "a"}, "away": "c"}""", "echo __('errors.' . \$code);"))
+    }
+
+    @Test
+    fun `a PHP key in double quotes is used, computed or not`() {
+        assertEquals(
+            listOf("away"),
+            laravel("""{"errors": {"notFound": "a"}, "menu": {"home": "b"}, "away": "c"}""", "echo __(\"errors.\$code\") . __(\"menu.home\");"),
+        )
+    }
+
     // ── A call reading an object ──────────────────────────────────────────────
 
     @Test
@@ -194,6 +212,12 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     fun `a key beside a concatenation is still checked`() {
         val code = "export const m = (c: string, on: boolean) => [i18n.t(on ? 'status_' + c : 'nope'), 'x' + i18n.t('nada')];"
         assertEquals(listOf("nope", "nada"), unresolved(code))
+    }
+
+    @Test
+    fun `the literals of a PHP concatenation are no keys to resolve`() {
+        addFileToProject("composer.json", """{"require": {"laravel/framework": "^11.0"}}""")
+        assertEquals(listOf("nada"), unresolved("<?php echo __('status_' . \$c) . __('nada');", "a.php"))
     }
 
     @Test

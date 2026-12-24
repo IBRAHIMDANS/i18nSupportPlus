@@ -1,7 +1,9 @@
 package com.ibrahimdans.i18n.extensions.lang.php
 
+import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.Lang
 import com.ibrahimdans.i18n.isOfLanguage
+import com.ibrahimdans.i18n.extensions.lang.php.extractors.PhpComputedKeys
 import com.ibrahimdans.i18n.extensions.lang.php.extractors.PhpStringLiteralKeyExtractor
 import com.ibrahimdans.i18n.extensions.localization.php.LaravelJsonPhrases
 import com.ibrahimdans.i18n.plugin.factory.FoldingProvider
@@ -26,7 +28,19 @@ class PhpLang: Lang {
     /** The unresolved key inspection reads PHP and the PHP a Blade view injects with this language, as the annotator declared on PHP does. */
     override fun inspectionLangOf(element: PsiElement): Lang? = this.takeIf { element.isOfLanguage("PHP") }
 
-    override fun canExtractKey(element: PsiElement, translationFunctionNames: List<String>): Boolean {
+    override fun canExtractKey(element: PsiElement, translationFunctionNames: List<String>): Boolean =
+        // `'errors.'` of `__('errors.' . $code)` is a piece of a key: checked alone, it was reported missing.
+        readsKeyAt(element, translationFunctionNames) && !PhpComputedKeys.isPiece(element)
+
+    override fun computedKeyOf(element: PsiElement): RawKey? {
+        if (!KEY_EXTRACTOR.canExtract(element)) return null
+        val key = PhpComputedKeys.startedBy(element) ?: return null
+        if (!readsKeyAt(element, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() })) return null
+        return extractRawKey(element)?.copy(keyElements = key, unsplit = false)
+    }
+
+    /** Whether a string at [element]'s place is a key, whole or the piece of one. */
+    private fun readsKeyAt(element: PsiElement, translationFunctionNames: List<String>): Boolean {
         // The one test only a PHP quoted-string token passes, so it goes first: every Lang is asked of
         // every element of every file, and on a JS element the rest allocated a Config, walked up to
         // the file root and built a pattern per name before this answered no.
@@ -58,7 +72,7 @@ class PhpLang: Lang {
 
     override fun resolveLiteral(entry: PsiElement): PsiElement? {
         val typeName = entry.node.elementType.toString()
-        return if (typeName == "single quoted string") entry else null
+        return if (typeName == "single quoted string" || typeName == "double quoted string") entry else null
     }
 
     private companion object {

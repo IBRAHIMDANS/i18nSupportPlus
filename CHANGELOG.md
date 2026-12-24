@@ -57,6 +57,7 @@
 - [Usages] **Keys built at runtime are no longer offered for deletion**: `t('errors.' + code)` now counts for every key starting with `errors.`, as a template does, and so does a head cut inside a name (`status_`). The pieces of such a key are no longer reported as unresolved.
 - [Usages] **The keys under an object your code reads whole are no longer shown as unused**: `t('menu', { returnObjects: true })`, next-intl's `t.raw`, vue-i18n's `tm` and svelte-i18n's `$json` count for every key under theirs.
 - [Usages] **A key only another translation links to (`@:key`, `$t(key)`) stays used** when the IDE starts indexing while the links are read; it was shown as unused until the next edit of a translation file.
+- [PHP] **PHP keys in double quotes or built at runtime count as used**: `__("menu.home")`, `__("errors.$code")` and `__('errors.' . $code)` left their keys shown as unused.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
 - [Settings] **The Machine Translation page no longer freezes** while the API key is read from the system keychain.
 - [Tool window] **The Table's right-click menu no longer waits for the system keychain** when machine translation is on.

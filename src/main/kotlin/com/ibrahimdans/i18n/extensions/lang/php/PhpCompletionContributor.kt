@@ -40,7 +40,8 @@ class PhpCompletionContributor : CompositeKeyCompletionContributor(PhpLang()) {
         // Past the file part (`messages.wel`), the keys of the file are what is offered.
         if (keySeparator.isEmpty() || keySeparator in typed) return
         val lang = PhpLang()
-        if (!lang.canExtractKey(position, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() })) return
+        val names = Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }
+        if (!lang.canExtractKey(position, names) && lang.computedKeyOf(position) == null) return
         val scopes = Extensions.TECHNOLOGY.extensionList.filterIsInstance<LaravelTranslationFiles>()
             .flatMap { it.keyScopes(IdeWorkspace(project)) }
             .distinct()
