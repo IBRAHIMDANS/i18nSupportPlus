@@ -3,8 +3,13 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.ui.TestDialogManager
+import com.intellij.openapi.ui.TestInputDialog
+import com.intellij.testFramework.TestActionEvent
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 
@@ -90,5 +95,65 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
         generate(GeneratePseudoLocaleAction.RIGHT_TO_LEFT_LOCALE)
 
         assertEquals("{\n  \"hi\": \"\\u200f\\u202eHi\\u202c\\u200f {{name}}\"\n}\n", textAt("locales/ar-XB/common.json"))
+    }
+
+    /** The name typed in the dialog, through the action itself. */
+    private fun perform(typed: String) {
+        TestDialogManager.setTestInputDialog { typed }
+        try {
+            val action = GeneratePseudoLocaleAction()
+            action.actionPerformed(TestActionEvent.createTestEvent(action) { if (CommonDataKeys.PROJECT.`is`(it)) project else null })
+        } finally {
+            TestDialogManager.setTestInputDialog(TestInputDialog.DEFAULT)
+        }
+    }
+
+    @Test
+    fun aLocaleTheProjectHasIsLeftAlone() = myFixture.runWithConfig(Config()) {
+        val french = """{"days": ["lundi"], "count": 3}"""
+        myFixture.addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+        myFixture.addFileToProject("locales/fr/common.json", french)
+        myFixture.addFileToProject("locales/pt-BR/common.json", french)
+
+        // The reference locale too, and any spelling of one.
+        listOf("fr", "FR", "pt_BR", "en").forEach(::perform)
+
+        assertEquals(french, textAt("locales/fr/common.json"))
+        assertEquals(french, textAt("locales/pt-BR/common.json"))
+        assertEquals("""{"save": "Save"}""", textAt("locales/en/common.json"))
+        assertNull(myFixture.findFileInTempDir("locales/FR"))
+        assertNull(myFixture.findFileInTempDir("locales/pt_BR"))
+    }
+
+    /** `qps` is taken for no locale by the plugin: its files are in the way all the same. */
+    @Test
+    fun filesUnderANameThatIsNoLocaleAreLeftAlone() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("locales/en.json", """{"save": "Save"}""")
+        myFixture.addFileToProject("locales/qps.json", """{"save": "mine"}""")
+
+        perform("qps")
+
+        assertEquals("""{"save": "mine"}""", textAt("locales/qps.json"))
+    }
+
+    @Test
+    fun thePseudoLocaleIsRegenerated() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+        myFixture.addFileToProject("locales/en-XA/common.json", """{"save": "old"}""")
+
+        perform(GeneratePseudoLocaleAction.DEFAULT_LOCALE)
+
+        assertEquals("{\n  \"save\": \"[Šáṽé ··]\"\n}\n", textAt("locales/en-XA/common.json"))
+    }
+
+    /** A separator would be refused by the file system, as an exception out of the write command. */
+    @Test
+    fun aNameThatIsNoFileNameWritesNothing() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+
+        listOf("en/XA", "..").forEach(::perform)
+
+        assertNull(myFixture.findFileInTempDir("locales/en/XA"))
+        assertNull(myFixture.findFileInTempDir("common.json"))
     }
 }
