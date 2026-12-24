@@ -1,9 +1,8 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
-import com.ibrahimdans.i18n.extensions.localization.xliff.XliffDocument
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIdRename
-import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PlainObjectTextTree
+import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
@@ -85,9 +84,15 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
 
     /**
      * What a rename writes: the text [edits], and the [reviews] following the renamed keys. Nothing
-     * when the new name is taken next to the key ([conflict]): two keys are never merged.
+     * when the new name is taken next to the key ([conflict]): two keys are never merged. [platformCalls] are
+     * the calls of a resource bundle's key that are not rewritten.
      */
-    private data class Collected(val edits: List<KeyEdits.Edit>, val reviews: List<ReviewMove>, val conflict: Boolean = false)
+    private data class Collected(
+        val edits: List<KeyEdits.Edit>,
+        val reviews: List<ReviewMove>,
+        val conflict: Boolean = false,
+        val platformCalls: List<String> = emptyList(),
+    )
 
     override fun isAvailableOnDataContext(dataContext: DataContext): Boolean {
         val editor = CommonDataKeys.EDITOR.getData(dataContext) ?: return false
@@ -146,9 +151,18 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
             return Messages.showErrorDialog(project, PluginBundle.message("action.rename.key.conflict", newSegment, lastSegment), title)
         }
         if (refusedChar(project, newSegment, collected.edits.map { it.document.getText(it.range) }, title)) return
+        if (collected.platformCalls.isNotEmpty() && !confirmsPlatformCalls(project, collected.platformCalls, title)) return
 
         KeyEdits.apply(project, collected.edits, title, collected.reviews)
     }
+
+    /** Whether to rename a resource bundle's key although [calls] are not rewritten. */
+    private fun confirmsPlatformCalls(project: Project, calls: List<String>, title: String): Boolean = Messages.showYesNoDialog(
+        project, platformCallsMessage(calls), title, PluginBundle.message("action.rename.anyway"), Messages.getCancelButton(), Messages.getWarningIcon(),
+    ) == Messages.YES
+
+    private fun platformCallsMessage(calls: List<String>): String =
+        PluginBundle.message("action.rename.platform.calls", calls.joinToString("\n") { "  $it" })
 
     /** The files where the key [ref] names is written under another one: renaming it there would rename it for every key inheriting it. */
     private fun inheritingFiles(ref: I18nReference): List<String> = ReadAction.compute<List<String>, RuntimeException> {
@@ -278,6 +292,8 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         )
         when {
             plan.conflict -> return Messages.showErrorDialog(project, PluginBundle.message("action.rename.level.conflict", newName, level.levelName), title)
+            plan.unsupported.isNotEmpty() ->
+                return Messages.showErrorDialog(project, PluginBundle.message("action.key.format.unsupported", plan.unsupported.joinToString()), title)
             plan.files == 0 -> {
                 val name = level.path.joinToString(".")
                 val inheriting = ReadAction.compute<List<String>, RuntimeException> { level.inheritingFiles() }
@@ -291,9 +307,10 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
             else "\n\n" + PluginBundle.message("action.rename.level.dynamic", plan.dynamicUsages.joinToString("\n") { "  $it" })
         val split = if (plan.splitPrefixes.isEmpty()) ""
             else "\n\n" + PluginBundle.message("action.rename.level.splitPrefix", level.path.joinToString("."), plan.splitPrefixes.joinToString("\n") { "  $it" })
+        val platform = if (plan.platformCalls.isEmpty()) "" else "\n\n" + platformCallsMessage(plan.platformCalls)
         val confirmed = Messages.showYesNoDialog(
             project,
-            PluginBundle.message("action.rename.level.confirm", level.levelName, newName, plan.files, plan.callSites) + dynamic + split,
+            PluginBundle.message("action.rename.level.confirm", level.levelName, newName, plan.files, plan.callSites) + dynamic + split + platform,
             title,
             Messages.getQuestionIcon()
         ) == Messages.YES
@@ -324,7 +341,8 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
                 if (renamed == null) path else path.dropLast(1) + renamed
             }
         }
-        return Collected((codeEdits + translationEdits).distinct(), reviews.distinct())
+        val properties = translations.filter(TranslationPsi::isProperties).mapNotNull(TranslationPsi::deletableOf)
+        return Collected((codeEdits + translationEdits).distinct(), reviews.distinct(), platformCalls = KeyCallSites.platformCallsOf(properties))
     }
 
     /**
@@ -381,13 +399,17 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
     /**
      * The edits renaming the property holding [translation] (a value node), plural suffix kept; none
      * when that property is not named after [lastSegment]. A Symfony XLIFF unit names its key twice,
-     * in its `resname` and its `<source>`: both are renamed.
+     * in its `resname` and its `<source>`: both are renamed, as is every line of a resource bundle writing the key.
      */
     private fun renamedProperties(translation: PsiElement, lastSegment: String, newSegment: String, config: Config): List<KeyEdits.Edit> {
-        // A PO catalogue is no key-value tree: its key is the msgid of the entry.
-        val names = (TranslationPsi.keyElementOf(translation) ?: PlainObjectTextTree.msgidOf(translation))?.let(::listOf)
-            ?: XliffDocument.symfonyKeyElementsOf(translation)
-        return names.mapNotNull { renamedKeyElement(it, lastSegment, newSegment, config) }
+        if (TranslationPsi.isProperties(translation)) {
+            return PropertiesTranslationPsi.namesOf(translation).mapNotNull { (name, key) ->
+                val document = documentOf(name) ?: return@mapNotNull null
+                renamedName(key, lastSegment, newSegment, config)
+                    ?.let { KeyEdits.Edit(document, name.textRange, PropertiesTranslationPsi.spelled(it, name.text)) }
+            }
+        }
+        return TranslationPsi.nameElementsOf(translation).mapNotNull { renamedKeyElement(it, lastSegment, newSegment, config) }
     }
 
     /** The edit renaming the key [nameElement] writes, or null when it is not named after [lastSegment]. */

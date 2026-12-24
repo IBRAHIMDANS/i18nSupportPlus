@@ -71,6 +71,52 @@ class TableKeyActionsTest : PlatformBaseTest() {
         Assertions.assertEquals(2, refreshed)
     }
 
+    /** Both lines of a key written twice follow, however they spell it, and its neighbour does not. */
+    @Test
+    fun `a key of a resource bundle is renamed in every locale and call`() = myFixture.runWithConfig(Config()) {
+        val default = addFileToProject("src/main/resources/messages.properties", "user.name=Name\nuser.na\\u006de : Again\nuser.names=Names\n")
+        val fr = addFileToProject("src/main/resources/messages_fr.properties", "user.name=Nom\n")
+        val app = addFileToProject("src/App.ts", "const a = t('user.name');")
+
+        answer("label")
+        actions().rename("user.name")
+
+        Assertions.assertEquals("user.label=Name\nuser.label : Again\nuser.names=Names\n", textOf(default))
+        Assertions.assertEquals("user.label=Nom\n", textOf(fr))
+        Assertions.assertEquals("const a = t('user.label');", textOf(app))
+    }
+
+    @Test
+    fun `a group of a resource bundle is renamed in each of its keys`() = myFixture.runWithConfig(Config()) {
+        val default = addFileToProject("src/main/resources/messages.properties", "user.name=Name\nusername=Login\nuser.city=City\n")
+        val fr = addFileToProject("src/main/resources/messages_fr.properties", "user.city=Ville\n")
+        val app = addFileToProject("src/App.ts", "const a = t('user.name');")
+
+        answer("my account")
+        actions().renameGroup("user")
+
+        Assertions.assertEquals("my\\ account.name=Name\nusername=Login\nmy\\ account.city=City\n", textOf(default))
+        Assertions.assertEquals("my\\ account.city=Ville\n", textOf(fr))
+        Assertions.assertEquals("const a = t('my account.name');", textOf(app))
+    }
+
+    @Test
+    fun `a Laravel key and its group are renamed in every locale and call`() = myFixture.runWithConfig(Config()) {
+        addFileToProject("composer.json", """{"require": {"laravel/framework": "^11.0"}}""")
+        val en = addFileToProject("lang/en/messages.php", "<?php\nreturn ['title' => 'Title', 'auth' => ['failed' => 'Failed']];\n")
+        val fr = addFileToProject("lang/fr/messages.php", "<?php\nreturn ['title' => 'Titre', 'auth' => ['failed' => 'Raté']];\n")
+        val app = addFileToProject("app/Home.php", "<?php echo __('messages.title') . __('messages.auth.failed');")
+
+        answer("heading")
+        actions().rename("messages:title")
+        answer("login")
+        actions().renameGroup("messages:auth")
+
+        Assertions.assertEquals("<?php\nreturn ['heading' => 'Title', 'login' => ['failed' => 'Failed']];\n", textOf(en))
+        Assertions.assertEquals("<?php\nreturn ['heading' => 'Titre', 'login' => ['failed' => 'Raté']];\n", textOf(fr))
+        Assertions.assertEquals("<?php echo __('messages.heading') . __('messages.login.failed');", textOf(app))
+    }
+
     @Test
     fun `a used key is deleted once its uses are confirmed, and kept otherwise`() = myFixture.runWithConfig(config) {
         val en = addFileToProject("locales/en/common.json", """{"save": "Save", "ok": "OK"}""")

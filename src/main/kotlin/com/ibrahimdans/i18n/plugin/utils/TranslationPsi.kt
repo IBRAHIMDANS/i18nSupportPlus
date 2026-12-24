@@ -3,8 +3,10 @@ package com.ibrahimdans.i18n.plugin.utils
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.TranslationValues
 import com.ibrahimdans.i18n.WriteResult
+import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PlainObjectTextTree
 import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PoTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
+import com.ibrahimdans.i18n.extensions.localization.xliff.XliffDocument
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
 import com.intellij.json.psi.JsonElementGenerator
@@ -162,6 +164,14 @@ object TranslationPsi {
         val property = propertyOf(value, strict = false) ?: value.parent ?: return null
         return entryOf(property)?.keyElement
     }
+
+    /**
+     * The elements naming the key whose value is [value], which renaming it rewrites: [keyElementOf], the msgid of a
+     * PO entry, or both names of a Symfony XLIFF unit. None in a format whose keys are not renamed. For a
+     * `.properties` file, whose keys are written whole, see [PropertiesTranslationPsi.namesOf].
+     */
+    fun nameElementsOf(value: PsiElement): List<PsiElement> =
+        (keyElementOf(value) ?: PlainObjectTextTree.msgidOf(value))?.let(::listOf) ?: XliffDocument.symfonyKeyElementsOf(value)
 
     /** The name of [element] when it is a key-value, else null. */
     fun nameOf(element: PsiElement): String? = when {

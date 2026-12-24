@@ -3,11 +3,15 @@ package com.ibrahimdans.i18n.extensions.technology.angulari18n
 import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyEdits
 import com.ibrahimdans.i18n.Extensions
+import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffDocument
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTree
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.review.ReviewMove
@@ -56,6 +60,10 @@ internal object AngularI18nIdRename {
         val leaf = InjectedLanguageManager.getInstance(file.project).findInjectedElementAt(file, offset) ?: file.findElementAt(offset)
         return leaf?.let(::idAround)
     }
+
+    /** Whether [key], as the table spells it, is the id of a message in an XLIFF file of [sources]. Needs a read action. */
+    fun isId(sources: List<LocalizationSource>, key: String, config: Config): Boolean =
+        TranslationFileRouting.filesOf(key, sources, config).any { (it.tree as? XliffTree)?.findChild(KeySpelling.pathOf(key)) != null }
 
     /** Asks for [id]'s new name, then renames it everywhere. */
     fun rename(project: Project, id: String) {

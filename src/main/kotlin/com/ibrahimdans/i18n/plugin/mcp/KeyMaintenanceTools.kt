@@ -4,6 +4,9 @@ import com.ibrahimdans.i18n.plugin.ide.actions.KeyEdits
 import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.extensions.localization.xliff.XliffDocument
+import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIdRename
+import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIds
 import com.ibrahimdans.i18n.plugin.check.LocaleCheck
 import com.ibrahimdans.i18n.plugin.check.LocaleProblems
 import com.ibrahimdans.i18n.plugin.check.ValueCheck
@@ -80,8 +83,17 @@ class KeyMaintenanceTools(private val project: Project) {
     /**
      * [dynamicUsages]: the keys built at runtime that may still spell the old key, not rewritten.
      * [splitPrefixes]: the hooks' key prefixes some calls of which no longer find their key ([KeyLevelRename.Plan.splitPrefixes]).
+     * [notRewritten]: the calls of a resource bundle's key left as they were ([KeyLevelRename.Plan.platformCalls]).
      */
-    data class RenameResult(val key: String, val newKey: String, val files: Int, val callSites: Int, val dynamicUsages: List<String>, val splitPrefixes: List<String>)
+    data class RenameResult(
+        val key: String,
+        val newKey: String,
+        val files: Int,
+        val callSites: Int,
+        val dynamicUsages: List<String>,
+        val splitPrefixes: List<String>,
+        val notRewritten: List<String> = emptyList(),
+    )
 
     /**
      * [usages] is null when the code was not searched (the IDE indexing) or cannot be; [usageNote] then
@@ -293,10 +305,11 @@ class KeyMaintenanceTools(private val project: Project) {
         if (form != key && key in translations && translations.keys.count { PluralKey.stripSuffix(it, config.pluralSeparator) == form } > 1) {
             throw Refused("'$key' is a plural form: rename its group, '$form', and every form follows")
         }
-        val (property, plural) = propertyOf(module, key, translations) ?: throw Refused(nothingToRename(module, key, translations))
-        val level = KeyLevelRename.inTranslationFile(property, plural) ?: throw Refused("'$key' is not in a translation file of this module")
-        val plan = level.plan(newName)
+        val sources = ModuleSources.sourcesOf(project, module)
+        val plan = if (AngularI18nIdRename.isId(sources, key, config)) idPlan(KeySpelling.pathOf(key), KeySpelling.pathOf(newKey))
+            else KeyLevelRename.ofKey(project, sources, key)?.plan(newName) ?: throw Refused(nothingToRename(module, key, translations))
         if (plan.conflict) throw Refused("'$newKey' already exists: a key is never merged into another")
+        if (plan.unsupported.isNotEmpty()) throw Refused("Not renamed: keys cannot be renamed in ${plan.unsupported.joinToString()} yet, rename it there by hand")
         if (plan.files == 0) throw Refused(nothingToRename(module, key, translations))
         KeyLevelRename.unwritableChar(newName, plan.edits.map { it.document.getText(it.range) })?.let { char ->
             throw Refused(
@@ -305,7 +318,7 @@ class KeyMaintenanceTools(private val project: Project) {
             )
         }
         val stamps = DocumentStamps.of(plan.edits.map { it.document })
-        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes), plan, stamps)
+        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes, plan.platformCalls), plan, stamps)
     }
 
     /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned or is read-only. Runs on the EDT. */
@@ -324,12 +337,16 @@ class KeyMaintenanceTools(private val project: Project) {
         return "'$key' is inherited in ${files.joinToString()} through a YAML merge or alias: rename the key it comes from, or write its own value"
     }
 
-    /** The property of [key] in [module], and whether it stands for a plural group rather than itself. */
-    private fun propertyOf(module: ModuleConfig?, key: String, translations: Map<String, Map<String, String>>): Pair<PsiElement, Boolean>? {
-        val sources = namespaceSources(ModuleSources.sourcesOf(project, module), key)
-        TranslationKeyDeletion.leafProperties(sources, key, config).firstOrNull()?.let { return it to false }
-        val form = translations.keys.sorted().firstOrNull { it != key && PluralKey.stripSuffix(it, config.pluralSeparator) == key } ?: return null
-        return TranslationKeyDeletion.leafProperties(sources, form, config).firstOrNull()?.let { it to true }
+    /** The rename of an Angular message [id], one key whatever it holds, in the XLIFF files and the markers naming it. */
+    private fun idPlan(id: String, newId: String): KeyLevelRename.Plan {
+        if (AngularI18nIds.idOf("@@$newId") != newId) throw Refused("'$newId' is not an id an Angular marker can write")
+        val edits = AngularI18nIdRename.editsOf(project, id, newId) ?: return KeyLevelRename.Plan(emptyList(), 0, 0, emptyList(), conflict = true)
+        val documents = PsiDocumentManager.getInstance(project)
+        val (units, markers) = edits.partition { XliffDocument.rootOf(documents.getPsiFile(it.document)) != null }
+        return KeyLevelRename.Plan(
+            edits.map { KeyLevelRename.Edit(it.document, it.range, it.text) }, units.distinctBy { it.document }.size, markers.size, emptyList(),
+            conflict = false, reviews = AngularI18nIdRename.reviewMovesOf(project, id, newId),
+        )
     }
 
     // ── Create ──────────────────────────────────────────────────────────────

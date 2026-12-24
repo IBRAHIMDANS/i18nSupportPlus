@@ -5,15 +5,19 @@ import com.ibrahimdans.i18n.IdeI18nRegistry
 import com.ibrahimdans.i18n.Lang
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.arb.ArbMetadata
+import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
 import com.ibrahimdans.i18n.extensions.technology.paraglide.ParaglideOutdir
 import com.ibrahimdans.i18n.extensions.technology.paraglide.ParaglideTechnology
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
+import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
@@ -31,12 +35,14 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.TextRange
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.search.PsiSearchHelper
 import com.intellij.psi.search.UsageSearchContext
 import com.intellij.psi.util.PsiTreeUtil
+import com.intellij.psi.xml.XmlElement
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -45,7 +51,9 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * A level is [path] in [namespaces] (the key's own, or the default ones for a key naming none). What
  * changes:
- *  - the property at [path] in every translation file of those namespaces (JSON and YAML alike);
+ *  - the property at [path] in every translation file of those namespaces — in a `.properties` file, whose
+ *    keys are written whole, every key below it. When the format of one of them has no name to rewrite,
+ *    nothing is renamed ([Plan.unsupported]);
  *  - each code literal whose key resolves under that property, rewritten at that one segment, however
  *    it is written: `common:button.save`, `button.save` under `useTranslation('common')`;
  *  - a hook's `keyPrefix` going through the level (`useTranslation('common', { keyPrefix: 'button' })`),
@@ -69,6 +77,8 @@ internal class KeyLevelRename(
     val path: List<String>,
     private val config: Config,
     private val caller: PsiElement,
+    /** The files to rename the level in, when the caller has them; else those of [namespaces] as [caller] reads them. */
+    given: List<LocalizationSource>? = null,
 ) {
 
     /** One text replacement, gathered under a read action and applied in the write action. */
@@ -78,6 +88,8 @@ internal class KeyLevelRename(
      * What renaming the level to a new name does, or why it cannot. [reviews] moves the reviews of
      * the keys under the level, to be applied in the same command as [edits]. [splitPrefixes] are the
      * key prefixes whose calls read the level from several namespaces: some of them lose their key.
+     * [unsupported]: the files holding the level in a format that cannot rename it, for which there are no edits.
+     * [platformCalls]: the calls of a resource bundle's keys that are not rewritten ([KeyCallSites.platformCallsOf]).
      */
     data class Plan(
         val edits: List<Edit>,
@@ -87,11 +99,13 @@ internal class KeyLevelRename(
         val conflict: Boolean,
         val reviews: List<ReviewMove> = emptyList(),
         val splitPrefixes: List<String> = emptyList(),
+        val unsupported: List<String> = emptyList(),
+        val platformCalls: List<String> = emptyList(),
     )
 
     val levelName: String get() = path.last()
 
-    private val sources: List<LocalizationSource> by lazy { project.service<LocalizationSourceService>().findSources(namespaces, caller) }
+    private val sources: List<LocalizationSource> by lazy { given ?: project.service<LocalizationSourceService>().findSources(namespaces, caller) }
 
     /**
      * The level's property value in each source holding it: the nodes the rename moves. None when a source
@@ -99,6 +113,20 @@ internal class KeyLevelRename(
      */
     private val levelNodes: List<PsiElement> by lazy {
         if (levelTrees.any { it.isInherited() }) emptyList() else levelTrees.map { it.value() }
+    }
+
+    /** The names of each `.properties` key the rename moves, with the key: the whole of it, see [PropertiesTranslationPsi.namesOf]. */
+    private val propertyNames: Map<PsiElement, List<Pair<PsiElement, String>>> by lazy {
+        levelNodes.filter(TranslationPsi::isProperties)
+            .associateWith { PropertiesTranslationPsi.namesOf(it, path.joinToString(separator.orEmpty()), separator.orEmpty()) }
+    }
+
+    private val renamedProperties: Set<PsiElement> by lazy {
+        propertyNames.values.flatten().mapNotNullTo(mutableSetOf()) { (name, _) -> name.parent }
+    }
+
+    private val parentNodes: Set<PsiElement> by lazy {
+        if (path.size < 2) emptySet() else sources.flatMap { treesAt(it, path.dropLast(1)) }.mapTo(mutableSetOf()) { it.value() }
     }
 
     private val levelTrees: List<Tree<PsiElement>> by lazy { sources.flatMap { source -> treesAt(source, path) } }
@@ -119,10 +147,15 @@ internal class KeyLevelRename(
     fun plan(newName: String): Plan {
         val conflict = isTaken(newName)
         if (conflict || levelNodes.isEmpty()) return Plan(emptyList(), levelNodes.size, 0, emptyList(), conflict)
-        val fileEdits = levelNodes.mapNotNull { renamedProperty(it, newName) } + levelNodes.mapNotNull { renamedArbBlock(it, newName) }
+        val editsByNode = levelNodes.associateWith { renamedNames(it, newName) }
+        val unsupported = TranslationPsi.fileNames(editsByNode.filterValues { it.isEmpty() }.keys)
+        if (unsupported.isNotEmpty()) return Plan(emptyList(), 0, 0, emptyList(), false, unsupported = unsupported)
+        val fileEdits = editsByNode.values.flatten() + levelNodes.mapNotNull { renamedArbBlock(it, newName) }
         val found = codeEdits(newName)
-        val reviews = levelNodes.mapNotNull { node -> ReviewMigration.moveOf(node) { it.dropLast(1) + renamed(it.last(), newName) } }.distinct()
-        return Plan((fileEdits + found.edits).distinct(), fileEdits.map { it.document }.distinct().size, found.edits.size, found.dynamic, false, reviews, found.splitPrefixes)
+        return Plan(
+            (fileEdits + found.edits).distinct(), fileEdits.map { it.document }.distinct().size, found.edits.size, found.dynamic, false,
+            reviewMoves(newName), found.splitPrefixes, platformCalls = KeyCallSites.platformCallsOf(renamedProperties),
+        )
     }
 
     /** The node at [keyPath] in [source], or the forms of the plural group it names. */
@@ -131,16 +164,56 @@ internal class KeyLevelRename(
             .filter { it.unresolved.isEmpty() }
             .mapNotNull { it.element }
 
-    /** A property [name] of the level renamed: the level's own, or one of its plural forms, suffix kept. */
-    private fun renamed(name: String, newName: String): String =
-        if (name != levelName && name.startsWith(levelName)) newName + name.removePrefix(levelName) else newName
+    /** The moves of the reviews of the renamed keys; a `.properties` key is filed whole. */
+    private fun reviewMoves(newName: String): List<ReviewMove> {
+        val (bundles, others) = levelNodes.partition(TranslationPsi::isProperties)
+        val nested = others.mapNotNull { node ->
+            ReviewMigration.moveOf(node) { it.dropLast(1) + (renamed(it.last(), newName) ?: it.last()) }
+        }
+        val whole = bundles.flatMap { propertyNames[it].orEmpty() }.mapNotNull { (name, key) ->
+            ReviewMigration.moveOf(name) { it.dropLast(1) + (renamed(key, newName) ?: key) }
+        }
+        return (nested + whole).distinct()
+    }
 
-    private fun renamedProperty(node: PsiElement, newName: String): Edit? {
-        val nameElement = TranslationPsi.keyElementOf(node) ?: return null
+    /**
+     * The key [name] of the level renamed: the level's own, or one of its plural forms, suffix kept, after the
+     * levels it is written with where keys are whole (`flat.key`). Null when it is not named after the level.
+     */
+    private fun renamed(name: String, newName: String): String? {
+        val levels = path.dropLast(1)
+        val start = levels.indices.map { levels.drop(it).joinToString("") { level -> level + separator.orEmpty() } }
+            .firstOrNull { name.startsWith(it + levelName) }.orEmpty()
+        if (!name.startsWith(start + levelName)) return null
+        return start + newName + name.substring(start.length + levelName.length)
+    }
+
+    /**
+     * The edits renaming the level where [node], its value in one file, is named; none when its format has no
+     * name to rewrite, or writes the level inside whole keys, which are not all known here.
+     */
+    private fun renamedNames(node: PsiElement, newName: String): List<Edit> {
+        if (TranslationPsi.isProperties(node)) {
+            return propertyNames[node].orEmpty().mapNotNull { (name, key) ->
+                val document = documentOf(name) ?: return@mapNotNull null
+                renamed(key, newName)?.let { Edit(document, name.textRange, PropertiesTranslationPsi.spelled(it, name.text)) }
+            }
+        }
+        // A level written inside whole keys (`home.title: …`) has the value of the level above it, whose name is not its own.
+        if (node in parentNodes) return emptyList()
+        return TranslationPsi.nameElementsOf(node).mapNotNull { renamedName(it, newName) }
+    }
+
+    private fun renamedName(nameElement: PsiElement, newName: String): Edit? {
         val document = documentOf(nameElement) ?: return null
         val raw = nameElement.text
         val quote = raw.firstOrNull()?.takeIf { it in QUOTES && raw.length > 1 && raw.last() == it }
-        val renamed = renamed(if (quote != null) raw.substring(1, raw.length - 1) else raw, newName)
+        val name = if (quote != null) raw.substring(1, raw.length - 1) else raw
+        val written = if (nameElement is XmlElement) StringUtil.escapeXmlEntities(newName) else newName
+        // An escape spells the name another way: the level is known to be this one.
+        val renamed = (if ('\\' in name) written else renamed(name, written)) ?: return null
+        // `home.title` is one key of the level `home`: renaming it alone would split the level.
+        if (separator != null && renamed.substringAfterLast(written, "").startsWith(separator)) return null
         return Edit(document, nameElement.textRange, if (quote != null) "$quote$renamed$quote" else renamed)
     }
 
@@ -149,7 +222,7 @@ internal class KeyLevelRename(
         val key = TranslationPsi.propertyOf(node, strict = false) ?: return null
         val block = ArbMetadata.blockOf(key) ?: return null
         val document = documentOf(block.nameElement) ?: return null
-        val renamed = renamed(TranslationPsi.nameOf(key) ?: return null, newName)
+        val renamed = renamed(TranslationPsi.nameOf(key) ?: return null, newName) ?: return null
         return Edit(document, block.nameElement.textRange, "\"${ArbMetadata.renamedBlock(renamed)}\"")
     }
 
@@ -190,6 +263,8 @@ internal class KeyLevelRename(
                 if (literal != null) {
                     val reference = listOfNotNull(literal, literal.parent)
                         .firstNotNullOfOrNull { candidate -> candidate.keyReference() }
+                        // A key whose token asks no reference contributor (Twig): the language gives its reference.
+                        ?: languages.firstNotNullOfOrNull { it.references(literal).filterIsInstance<I18nReference>().firstOrNull() }
                     if (reference != null) {
                         if (reference.element.text.contains(DYNAMIC)) {
                             if (writesLevel(reference.element.text.unQuote())) dynamic += locationOf(reference.element)
@@ -219,7 +294,9 @@ internal class KeyLevelRename(
         project.service<LocalizationSourceService>().findSources(listOf(namespace), caller)
             .any { source -> treesAt(source, path).any { it.value() !in levelNodes } }
 
-    private fun underLevel(element: PsiElement): Boolean = levelNodes.any { PsiTreeUtil.isAncestor(it, element, false) }
+    private fun underLevel(element: PsiElement): Boolean =
+        if (TranslationPsi.isProperties(element)) element in renamedProperties || element.parent in renamedProperties
+        else levelNodes.any { PsiTreeUtil.isAncestor(it, element, false) }
 
     /** True when a dynamic key's static text spells the level at its place: `button.${action}`. */
     private fun writesLevel(key: String): Boolean {
@@ -247,7 +324,9 @@ internal class KeyLevelRename(
         val nsPart = if (fullKey.ns != null && config.nsSeparator.isNotEmpty() && key.contains(config.nsSeparator)) key.substringBefore(config.nsSeparator) + config.nsSeparator else ""
         val written = key.removePrefix(nsPart)
         val segments = (separator?.let { written.split(it) } ?: listOf(written)).toMutableList()
-        val writtenIndex = levelIndex - prefixSize
+        // Laravel's `messages.title` writes its namespace as a first segment, which the parsed path does not hold.
+        val lead = (segments.size - (fullPath.size - prefixSize)).coerceAtLeast(0)
+        val writtenIndex = lead + levelIndex - prefixSize
         if (segments.getOrNull(writtenIndex) != levelName) return null
         segments[writtenIndex] = newName
         val renamed = nsPart + segments.joinToString(separator ?: "")
@@ -341,6 +420,27 @@ internal class KeyLevelRename(
             if (isParaglideProject(file)) return KeyLevelRename(file.project, emptyList(), path, config, file)
             val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
             return KeyLevelRename(file.project, listOf(namespace), path, config, file)
+        }
+
+        /**
+         * The level [key] names, a key or a group of keys as the table spells it, in the files of its namespace
+         * among [sources]; null when none writes it. [plural] names the group of a plural form instead.
+         */
+        fun ofKey(project: Project, sources: List<LocalizationSource>, key: String, plural: Boolean = false): KeyLevelRename? {
+            val config = Settings.getInstance(project).config()
+            val path = KeySpelling.segmentsOf(key, config)
+                .let { if (plural) it.dropLast(1) + PluralKey.stripSuffix(it.last(), config.pluralSeparator) else it }
+            val candidates = TranslationFileRouting.filesOf(key, sources, config)
+            val (source, file) = candidates.firstNotNullOfOrNull { source ->
+                Resolver.resolve(path.map { Literal(it) }, source, config.pluralSeparator)
+                    .firstOrNull { it.unresolved.isEmpty() && it.element?.isInherited() == false }
+                    ?.element?.value()?.containingFile?.let { source to it }
+            } ?: return null
+            if (isParaglideProject(file)) return KeyLevelRename(project, emptyList(), path, config, file)
+            val default = config.defaultNamespaces().first()
+            val namespace = TranslationDataLoader.extractNamespace(source, default)
+            val given = candidates.filter { TranslationDataLoader.extractNamespace(it, default) == namespace }
+            return KeyLevelRename(project, listOf(namespace), path, config, file, given)
         }
     }
 }

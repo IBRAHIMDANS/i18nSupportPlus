@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.check.ValueProblem
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
@@ -340,6 +341,32 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
 
         Assertions.assertEquals(KeyMaintenanceTools.DELETE_CHANGED, refused.message)
         Assertions.assertTrue("\"unused\": \"Unused still\"" in text(en), text(en))
+    }
+
+    @Test
+    fun `a key of a resource bundle is renamed in its files and calls`() = myFixture.runWithConfig(Config()) {
+        val default = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\nmenu=Menu\n")
+        val fr = myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val app = myFixture.addFileToProject("src/App.js", "export const a = (t) => t('home');")
+
+        val result = tools().applyRename(readOffEdt { tools().planRename(null, "home", "start") })
+
+        Assertions.assertEquals(listOf(2, 1), listOf(result.files, result.callSites))
+        Assertions.assertEquals("start=Home\nmenu=Menu\n", text(default))
+        Assertions.assertEquals("start=Accueil\n", text(fr))
+        Assertions.assertEquals("export const a = (t) => t('start');", text(app))
+    }
+
+    @Test
+    fun `a rename is refused in a format whose keys are not renamed`() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        val key = readOffEdt { TranslationDataLoader.loadAllTranslations(project, null) }.keys.single()
+
+        val refused = Assertions.assertThrows(TranslationAgentTools.Refused::class.java) {
+            readOffEdt { tools().planRename(null, key, key.replace("home", "start")) }
+        }
+
+        Assertions.assertTrue("translations.ts" in refused.message.orEmpty(), refused.message)
     }
 
     private fun edit(file: PsiFile, replacement: Pair<String, String>) = WriteCommandAction.runWriteCommandAction(project) {

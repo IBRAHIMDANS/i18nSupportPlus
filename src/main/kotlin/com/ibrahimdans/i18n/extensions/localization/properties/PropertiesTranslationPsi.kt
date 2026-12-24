@@ -82,6 +82,32 @@ internal object PropertiesTranslationPsi {
         return PropertiesElementTree.propertyOf(fallback, key)?.psiElement
     }
 
+    /**
+     * The names to rewrite when the key of [value] is renamed, each with the key it spells: every line of its
+     * file writing that key or, when [value] stands for the level [level], every key below it.
+     */
+    fun namesOf(value: PsiElement, level: String = "", separator: String = ""): List<Pair<PsiElement, String>> {
+        val file = value.containingFile as? PropertiesFile ?: return emptyList()
+        val key = (propertyWithValue(value) as? Property)?.unescapedKey
+        return PropertiesElementTree.propertiesOf(file).mapNotNull { property ->
+            val own = property.unescapedKey ?: return@mapNotNull null
+            val renamed = if (key != null) own == key else own == level || separator.isNotEmpty() && own.startsWith(level + separator)
+            if (!renamed) null else property.psiElement.node.findChildByType(PropertiesTokenTypes.KEY_CHARACTERS)?.psi?.let { it to own }
+        }
+    }
+
+    /** [key] as a file writes it: what would end it or start a comment is escaped, and the other scripts too where [written], the name it replaces, does so. */
+    fun spelled(key: String, written: String): String = buildString {
+        val unicode = "\\u" in written
+        key.forEachIndexed { index, char ->
+            when {
+                char == '\\' || char == '=' || char == ':' || char == ' ' || index == 0 && char in "#!" -> append('\\').append(char)
+                unicode && char.code > LAST_ASCII -> append("\\u%04x".format(char.code))
+                else -> append(char)
+            }
+        }
+    }
+
     /** Every key of [file] with its value, each key whole: one level, as `.`-joined paths spell it. */
     fun collectLeaves(file: PsiFile, result: MutableMap<List<String>, String>) {
         (file as? PropertiesFile)?.let(PropertiesElementTree::propertiesOf)?.forEach { property ->
@@ -104,6 +130,8 @@ internal object PropertiesTranslationPsi {
         property.setValue(newValue, PropertyKeyValueFormat.MEMORY)
         return WriteResult.WRITTEN
     }
+
+    private const val LAST_ASCII = 0x7E
 
     private fun propertyOf(element: PsiElement): Property? = PsiTreeUtil.getParentOfType(element, Property::class.java, false)
 }

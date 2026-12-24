@@ -147,7 +147,8 @@ class I18nMcpToolset : McpToolset {
             "keys ('common:button') or a plural group ('common:item' for item_one, item_other) moves whole. Refused when " +
             "the new key exists. 'dynamicUsages' lists keys built at runtime that may spell the old key: they are not " +
             "rewritten, fix them by hand. 'splitPrefixes' lists hooks' key prefixes whose calls read the old key from " +
-            "several namespaces: check those calls, some no longer find their key."
+            "several namespaces: check those calls, some no longer find their key. 'notRewritten' lists the calls of a " +
+            "resource bundle's key left as they were: fix them by hand."
     )
     suspend fun i18n_rename_key(
         @McpDescription(description = "Key to rename, e.g. 'common:button.save'") key: String,
