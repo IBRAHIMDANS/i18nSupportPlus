@@ -30,6 +30,7 @@
 
 ### Fixes
 
+- [Extraction] **Internationalize says why a text stays in the code** when its key cannot be written, instead of blaming a missing translation file.
 - [Reviews] **A review or note that cannot be read follows its key** when it is renamed, moved or deleted, its content untouched.
 - [Reviews] **What a later version wrote at the top of a review or key notes file is kept** when the file is rewritten.
 - [Editor] **A text can be typed over a JSON `null`**, from the table or the translation dialog. A number or `true`/`false` is still left as it is.

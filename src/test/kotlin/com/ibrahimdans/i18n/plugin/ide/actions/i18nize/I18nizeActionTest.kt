@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions.i18nize
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.impl.SimpleDataContext
@@ -176,6 +177,20 @@ class I18nizeActionTest : PlatformBaseTest() {
         val outcome = write(plan)
 
         Assertions.assertEquals(I18nizeAction.Summary(created = 1, reused = 1, files = 1, skipped = 0, createdFiles = 0), I18nizeAction.Summary.of(plan, emptyList(), outcome))
+    }
+
+    @Test
+    fun aBlockedKeyIsNotReportedAsAMissingTranslationFile() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.json", "{}")
+        val menu = myFixture.addFileToProject("src/Menu.tsx", "export function Menu() { return <nav><p>Home</p></nav>; }")
+        val plan = compute(menu.virtualFile).plan
+        val outcome = I18nizeApply.Outcome(replaced = 0, createdFiles = emptyList(), keptValues = 0, blocked = plan.files.single().entries)
+
+        val summary = I18nizeAction.Summary.of(plan, emptyList(), outcome)
+
+        Assertions.assertEquals(I18nizeAction.Summary(created = 0, reused = 0, files = 0, skipped = 0, createdFiles = 0, blocked = 1), summary)
+        Assertions.assertTrue(PluginBundle.message("action.i18nize.summary.blocked", 1) in summary.message(), summary.message())
+        Assertions.assertFalse(PluginBundle.message("action.i18nize.summary.skipped", 1) in summary.message(), summary.message())
     }
 
     /** The hook's `t` reads `account`: the default namespace's key says its own, and is not written again. */
