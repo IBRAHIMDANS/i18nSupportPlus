@@ -24,6 +24,7 @@ private const val PAIR = "pair"
 private const val SHORTHAND_PROPERTY = "shorthand_property_identifier"
 private const val JSX_EXPRESSION = "jsx_expression"
 private const val CONTEXT = "context"
+private const val RETURN_OBJECTS = "returnObjects"
 private const val VARIABLE_DECLARATOR = "variable_declarator"
 private const val OBJECT_PATTERN = "object_pattern"
 private const val SHORTHAND_PATTERN = "shorthand_property_identifier_pattern"
@@ -117,6 +118,16 @@ internal fun contextOption(call: CodeNode): ContextOption? {
     val options = call.arguments().getOrNull(1)?.takeIf { it.type == OBJECT } ?: return null
     if (options.items().any { it.type == SHORTHAND_PROPERTY && it.text == CONTEXT }) return ContextOption.Dynamic
     return propertyOf(options, CONTEXT)?.let(::contextOf)
+}
+
+/**
+ * Whether [call] may return the object under its key, as the plugin's `OptionsExtractor` reads it:
+ * i18next's `returnObjects`, unless it is the literal `false`.
+ */
+internal fun mayReturnObjects(call: CodeNode): Boolean {
+    val options = call.arguments().getOrNull(1)?.takeIf { it.type == OBJECT } ?: return false
+    if (options.items().any { it.type == SHORTHAND_PROPERTY && it.text == RETURN_OBJECTS }) return true
+    return propertyOf(options, RETURN_OBJECTS)?.let { it.text != "false" } ?: false
 }
 
 /**

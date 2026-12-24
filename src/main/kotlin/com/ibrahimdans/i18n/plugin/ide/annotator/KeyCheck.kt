@@ -71,7 +71,7 @@ class KeyCheck(private val lang: Lang) : CompositeKeyResolver<PsiElement> {
         val files = sourceService.findReadSources(fullKey, element)
         val ns = fullKey.ns
         if (files.isEmpty()) {
-            if (anotherKeyResolves(element, config)) return
+            if (anotherKeyResolves(element, config) || namesFile(fullKey, element)) return
             if (ns == null) {
                 annotationHelper.unresolvedDefaultNs(fullKey)
             } else {
@@ -139,7 +139,7 @@ class KeyCheck(private val lang: Lang) : CompositeKeyResolver<PsiElement> {
                 // Once resolution has passed through it, the remaining static segments depend on
                 // the runtime value and cannot be verified statically — so don't report them.
                 val resolvedViaDynamicWildcard = mostResolvedReference.path.any { it.text == "*" }
-                if (!onlyTemplateUnresolved && !resolvedViaDynamicWildcard && !anotherKeyResolves(element, config)) {
+                if (!onlyTemplateUnresolved && !resolvedViaDynamicWildcard && !anotherKeyResolves(element, config) && !namesFile(fullKey, element)) {
                     // i18next shows a default value while the key is missing: not a broken screen,
                     // a key still to create — with that text.
                     annotationHelper.unresolvedKey(
@@ -149,6 +149,13 @@ class KeyCheck(private val lang: Lang) : CompositeKeyResolver<PsiElement> {
                 }
             }
         }
+    }
+
+    /** Whether [fullKey] is the name of a translation file the call reads whole: Laravel's `__('messages')`. */
+    private fun namesFile(fullKey: FullKey, element: PsiElement): Boolean {
+        val name = fullKey.compositeKey.singleOrNull()?.text?.takeIf { fullKey.ns == null } ?: return false
+        return lang.mayNameFile(element) &&
+            element.project.service<LocalizationSourceService>().findNamespaceFiles(listOf(name), element.project).isNotEmpty()
     }
 
     /**

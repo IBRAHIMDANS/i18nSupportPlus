@@ -31,10 +31,10 @@ object LaravelSource {
         ).joinToString("|", "(?:", """)\s*\(\s*(?=['"])"""),
     )
     private val COMMENT = Regex("""\{\{--.*?--}}|/\*.*?\*/|(?m)^[ \t]*(?://|#(?!\[))[^\n]*""", RegexOption.DOT_MATCHES_ALL)
-    private const val PACKAGE_SEPARATOR = "::"
+    internal const val PACKAGE_SEPARATOR = "::"
 
     /** Laravel's separator between a file and its key: `courier::messages.sent`. */
-    private const val KEY_SEPARATOR = "."
+    internal const val KEY_SEPARATOR = "."
 
     /** The code of [text], as long as [text]; a package's key is kept for one of [packageScopes] only. */
     fun codeOf(text: String, packageScopes: Set<String> = emptySet()): String {
@@ -46,7 +46,7 @@ object LaravelSource {
             val close = closingQuote(text, open) ?: continue
             val literal = text.substring(open + 1, close)
             if (text[open] == '"' && '$' in literal) continue
-            if (PACKAGE_SEPARATOR in literal && packageScopes.none { literal.startsWith(it + KEY_SEPARATOR) }) continue
+            if (PACKAGE_SEPARATOR in literal && packageScopes.none { literal == it || literal.startsWith(it + KEY_SEPARATOR) }) continue
             // The head is at least as long as `__(`: the call opens over its last characters.
             "$CALL(".forEachIndexed { index, c -> code[open - CALL.length - 1 + index] = c }
             (open..close).forEach { code[it] = text[it] }

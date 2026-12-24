@@ -218,6 +218,45 @@ class CodeUsagesTest {
         assertEquals(listOf("messages:author.dead"), report["unused"].asJsonArray.map { it.asString })
     }
 
+    /** A file read whole names no key: neither is it an unknown one, nor are its keys unused, a package's included. */
+    @Test
+    fun `code - a Laravel file read whole is known and uses its keys`(@TempDir project: Path) {
+        fun write(path: String, text: String) = project.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, text) }
+        write("composer.json", """{"require": {"laravel/framework": "^13.0"}}""")
+        write("lang/en/pages.php", "<?php\nreturn ['title' => 'Title', 'menu' => ['home' => 'Home']];\n")
+        write("lang/en/dead.php", "<?php\nreturn ['key' => 'Dead'];\n")
+        write("lang/vendor/courier/en/mail.php", "<?php\nreturn ['sent' => 'Sent', 'deep' => ['one' => 'One']];\n")
+        write("app/page.php", "<?php\n\$a = [__('pages'), trans('courier::mail'), __('nowhere'), __('mailer::mail')];\n")
+
+        val report = JsonParser.parseString(check(project.toString(), "--code", "--format", "json").out).asJsonObject
+        assertEquals(listOf("dead:key"), report["unused"].asJsonArray.map { it.asString })
+        assertEquals(listOf("nowhere"), report["unknown"].asJsonArray.map { it.asJsonObject["key"].asString })
+    }
+
+    /** `returnObjects` reads the object under the key, known to the IDE; `false` reads a text. */
+    @Test
+    fun `code - i18next returnObjects uses the keys under its own`(@TempDir project: Path) {
+        fun write(path: String, text: String) = project.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, text) }
+        write("package.json", """{"dependencies": {"i18next": "^25.0.0"}}""")
+        write(
+            "locales/en/common.json",
+            """{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}, "nav": {"up": "d"}, "tabs": {"one": {"a": "e"}}, "off": {"y": "f"}, "steps": {"z": "g"}}""",
+        )
+        write(
+            "src/app.ts",
+            """
+            const KEY = 'common:steps';
+            export const a = (t, id, returnObjects) => [
+              t('common:menu', { returnObjects: true }), t('common:nav', { returnObjects }), t(KEY, { returnObjects: true }),
+              t(`common:tabs.${'$'}{id}`, { returnObjects: true }), t('common:off', { returnObjects: false }),
+            ];
+            """.trimIndent(),
+        )
+
+        val report = JsonParser.parseString(check(project.toString(), "--code", "--format", "json").out).asJsonObject
+        assertEquals(listOf("common:menus.x", "common:off.y"), report["unused"].asJsonArray.map { it.asString })
+    }
+
     @Test
     fun `code - php files are read in a Laravel project only`(@TempDir project: Path) {
         fun write(path: String, text: String) = project.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, text) }
@@ -451,6 +490,15 @@ class CodeUsagesTest {
         val unknown = JsonParser.parseString(check(project.toString(), "--code", "--format", "json").out).asJsonObject["unknown"].asJsonArray
         assertEquals(listOf("beta"), unknown.map { it.asJsonObject["key"].asString })
         assertEquals(1, unknown.single().asJsonObject["line"].asInt)
+    }
+
+    @Test
+    fun `code - next-intl's raw uses the keys under its own`(@TempDir project: Path) {
+        Files.writeString(project.resolve("en.json"), """{"Nav": {"links": {"home": "Home"}, "other": {"dead": "Dead"}}}""")
+        Files.writeString(project.resolve("Nav.tsx"), "export function Nav() { const t = useTranslations('Nav'); return t.raw('links'); }")
+
+        val unused = JsonParser.parseString(check(project.toString(), "--code", "--format", "json").out).asJsonObject["unused"].asJsonArray
+        assertEquals(listOf("Nav.other.dead"), unused.map { it.asString })
     }
 
     @Test

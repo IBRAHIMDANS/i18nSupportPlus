@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.rules.EditorRuleState
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.unQuote
+import com.intellij.lang.annotation.HighlightSeverity
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -78,5 +79,26 @@ class LaravelCallsTest : PlatformBaseTest() {
         myFixture.configureByText("view.php", "<?php echo 'Hel<caret>lo';")
         val element = myFixture.file.findElementAt(myFixture.caretOffset)!!
         assertEquals("__('welcome')", PhpTranslationExtractor().template(element)("'welcome'"))
+    }
+
+    /** `__('messages.auth')` returns the array of the group, `__('messages')` that of the file: neither is a mistake. */
+    @Test
+    fun aGroupOrAFileReadWholeIsNotReported() = myFixture.runWithConfig(Config()) {
+        laravelProject()
+        addFileToProject("lang/en/messages.php", "<?php\nreturn ['auth' => ['failed' => 'Failed'], 'title' => 'Title'];\n")
+        addFileToProject("lang/vendor/courier/en/mail.php", "<?php\nreturn ['sent' => 'Sent'];\n")
+        fun problemsIn(name: String, key: String): List<String?> {
+            myFixture.configureFromExistingVirtualFile(addFileToProject("app/$name.php", "<?php \$a = __('$key');").virtualFile)
+            val start = myFixture.file.text.indexOf(key)
+            return myFixture.doHighlighting()
+                .filter { it.severity >= HighlightSeverity.WEAK_WARNING && it.startOffset >= start && it.endOffset <= start + key.length }
+                .map { it.description }
+        }
+        val problems = mapOf("Group" to "messages.auth", "Whole" to "messages", "Package" to "courier::mail", "Missing" to "messages.nothing")
+            .map { (name, key) -> key to problemsIn(name, key) }.toMap()
+        assertEquals(
+            mapOf("messages.auth" to emptyList(), "messages" to emptyList(), "courier::mail" to emptyList(), "messages.nothing" to listOf<String?>(unresolved)),
+            problems,
+        )
     }
 }

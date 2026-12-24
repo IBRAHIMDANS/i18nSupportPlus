@@ -13,7 +13,8 @@ import com.ibrahimdans.i18n.plugin.utils.KeyElement
  * Laravel's files: `lang/en/messages.php` holds the namespace `messages`, so the code's
  * `messages.auth.failed` is read as `messages` + [nsSeparator] + `auth.failed`. A JSON phrase —
  * `Log in`, `Saved.`, `Hello, :name` — is left as written: no file name leads it. One with an empty
- * level once cut at [keySeparator], `Saved.`, is read unsplit, as the plugin reads it.
+ * level once cut at [keySeparator], `Saved.`, is read unsplit, as the plugin reads it; so is a package's
+ * file read whole, `courier::mail`, which names no key.
  */
 class LaravelKeyExtractor(private val nsSeparator: String, private val keySeparator: String) : CodeKeyExtractor {
 
@@ -27,7 +28,8 @@ class LaravelKeyExtractor(private val nsSeparator: String, private val keySepara
         val group = GROUP_KEY.matchEntire(text)?.takeUnless { nsSeparator.isEmpty() || nsSeparator in text }
         if (group == null) {
             val emptyLevel = keySeparator.isNotEmpty() && keySeparator in text && text.split(keySeparator).any { it.isEmpty() }
-            return if (emptyLevel) key.copy(unsplit = true) else key
+            val packageFile = LaravelSource.PACKAGE_SEPARATOR in text && LaravelSource.KEY_SEPARATOR !in text
+            return if (emptyLevel || packageFile) key.copy(unsplit = true) else key
         }
         return key.copy(keyElements = listOf(KeyElement.literal(group.groupValues[1] + nsSeparator + group.groupValues[2])))
     }
