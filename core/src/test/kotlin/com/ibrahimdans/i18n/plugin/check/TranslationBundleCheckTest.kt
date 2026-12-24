@@ -91,6 +91,21 @@ class TranslationBundleCheckTest {
     }
 
     @Test
+    fun `a value made only of variables is the same in every language`() {
+        write("fr_FR.json", """{"user": ":name", "date": "%date%", "sum": "%sum% / %total%", "mail": ":count Email"}""")
+        val project = mapOf(
+            "user" to mapOf("en" to ":name"),
+            "date" to mapOf("en" to "%date%"),
+            "sum" to mapOf("en" to "%sum% / %total%"),
+            "mail" to mapOf("en" to ":count Email"),
+        )
+
+        val problem = TranslationBundleCheck.run(read(), project, "en", usedByCode = { emptySet() }).problems.single()
+
+        assertEquals(BundleProblemKind.TO_REVIEW to "mail", problem.kind to problem.key)
+    }
+
+    @Test
     fun `a new key says whether the code uses it yet`() {
         export()
 

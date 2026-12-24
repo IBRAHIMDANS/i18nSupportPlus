@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.CoreMessages
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
+import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
 
 /**
  * What an export says about a key, in the order a report lists it: first what is wrong with a translation
@@ -104,6 +105,9 @@ object TranslationBundleCheck {
     private const val REFERENCE = "\u0000reference"
 
     private val VARIABLE = Regex("""\{+[^{}]*\}+|%[0-9]*\$?[sd]""")
+
+    /** What holds no word to translate: a variable, `:name` and `%name%` included. */
+    private val WORDLESS = Regex("""\{+[^{}]*\}+|""" + MessagePlaceholders.UNBRACED)
 
     /** The variables [text] holds, as written: `{{count}}`, `{name}`, `%s`. */
     fun variablesOf(text: String): Set<String> = VARIABLE.findAll(text).mapTo(LinkedHashSet()) { it.value }
@@ -214,9 +218,9 @@ object TranslationBundleCheck {
             .toMap()
     }
 
-    /** What a [value] left as the source is, or null without a word to translate: `{{name}}` or `12 %` is the same everywhere. */
+    /** What a [value] left as the source is, or null without a word to translate: `{{name}}`, `:name` or `12 %` is the same everywhere. */
     private fun sameTextKind(value: String): BundleProblemKind? {
-        val text = value.replace(VARIABLE, " ")
+        val text = value.replace(WORDLESS, " ")
         return when {
             isSentence(text) -> BundleProblemKind.UNTRANSLATED
             text.any { it.isLetter() } -> BundleProblemKind.TO_REVIEW
