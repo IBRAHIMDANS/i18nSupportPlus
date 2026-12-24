@@ -57,6 +57,18 @@ object MessagePlaceholders {
     fun protectedRanges(text: String): List<IntRange> =
         PROTECTED_REGEX.findAll(text).map { it.range }.toList()
 
+    /** Whether each `{` of [text] closes, on any line, quoted or not. */
+    internal fun bracesClose(text: String): Boolean {
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '{' -> depth++
+                '}' -> if (--depth < 0) return false
+            }
+        }
+        return depth == 0
+    }
+
     /** Whether [variable] is one of Laravel's. */
     fun isLaravel(variable: String): Boolean = variable.startsWith(":")
 

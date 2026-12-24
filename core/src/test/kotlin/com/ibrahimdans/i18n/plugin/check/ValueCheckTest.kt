@@ -16,6 +16,17 @@ class ValueCheckTest {
     }
 
     @Test
+    fun `a brace ICU quotes is text`() {
+        assertTrue(ValueCheck.balanced("Type '{' to open"))
+        assertTrue(ValueCheck.balanced("{n, plural, one {'}'} other {Type '{' # times}}"))
+        assertFalse(ValueCheck.balanced("Type '{' for {name"), "the other brace is still open")
+        assertFalse(ValueCheck.balanced("Bonjour l'{name"), "an elision quotes nothing")
+        assertTrue(ValueCheck.balanced("l'{{name}} d'{{city}}"))
+        assertEquals(emptyList<IcuIssue>(), ValueCheck.icuIssues("{n, plural, one {'}'} other {# items}}"))
+        assertEquals(setOf("{name}"), ValueCheck.missingPlaceholders("Tapez '{' {nom}", "Type '{' {name}"))
+    }
+
+    @Test
     fun `a value with no placeholder lacks none`() {
         assertEquals(emptySet<String>(), ValueCheck.missingPlaceholders("Bonjour", "Hello {name}"))
         assertEquals(setOf("{age}"), ValueCheck.missingPlaceholders("Bonjour {name}", "Hello {name} {age}"))
