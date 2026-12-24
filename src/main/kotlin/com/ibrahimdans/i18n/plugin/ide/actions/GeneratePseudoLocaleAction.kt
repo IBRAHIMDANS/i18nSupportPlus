@@ -2,7 +2,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.json.JsonElementTree
-import com.ibrahimdans.i18n.extensions.localization.yaml.YamlScalars
+import com.ibrahimdans.i18n.extensions.localization.yaml.PseudoYaml
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
@@ -32,11 +32,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
-import com.intellij.psi.PsiElement
 import com.intellij.util.PathUtil
-import org.jetbrains.yaml.psi.YAMLMapping
-import org.jetbrains.yaml.psi.YAMLScalar
-import org.jetbrains.yaml.psi.YAMLSequence
 
 /**
  * Writes a pseudo-locale next to the reference locale: every translation of it run through
@@ -322,23 +318,4 @@ class GeneratePseudoLocaleAction : AnAction() {
 }
 
 /** A value the pseudo-locale does not translate — number, boolean, null — as the reference file writes it. */
-private class Verbatim(val text: String)
-
-/**
- * The YAML half of the tree to write, apart so that its classes are loaded for a YAML file only:
- * the YAML plugin is optional.
- */
-private object PseudoYaml {
-
-    /** [element], a YAML value or null for an empty one, as a node; null for an alias, whose anchor is not written. */
-    fun node(element: PsiElement?, localize: (String) -> String): Any? = when (element) {
-        null -> Verbatim("null")
-        is YAMLMapping -> GeneratePseudoLocaleAction.objectOf(
-            element.keyValues.mapNotNull { keyValue -> node(keyValue.value, localize)?.let { keyValue.keyText to it } }
-        )
-        is YAMLSequence -> element.items.mapNotNull { node(it.value, localize) }
-        // Only a plain scalar is written as a number or a boolean: quotes and block markers never match.
-        is YAMLScalar -> if (YamlScalars.isImplicitlyTyped(element.text)) Verbatim(element.text) else localize(element.textValue)
-        else -> null
-    }
-}
+internal class Verbatim(val text: String)
