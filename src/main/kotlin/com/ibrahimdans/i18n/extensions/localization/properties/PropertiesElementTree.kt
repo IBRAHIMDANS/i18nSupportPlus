@@ -18,19 +18,26 @@ import com.intellij.psi.util.CachedValuesManager
  * longer key extends. The root's value is the file; a level's, the name of the first key below it, where
  * the IDE navigates — never its property, which is the value of a leaf left empty; a leaf's, the value of
  * its key — the property itself when that value is empty.
- * A key both written and extended (`user=…` beside `user.name=…`) reads as a level.
+ * A key both written and extended (`user=…` beside `user.name=…`) reads as a level, its value being [own]: a
+ * leaf, [ownValue], that still finds the keys below it.
  */
 class PropertiesElementTree private constructor(
     private val file: PsiFile,
     private val separator: String,
     private val path: String?,
+    private val ownValue: Boolean = false,
 ) : Tree<PsiElement> {
 
     private fun keys(): Map<String, IProperty> = keysOf(file)
 
     private fun below(path: String): Sequence<String> = keys().keys.asSequence().filter { it.startsWith(path + separator) }
 
-    override fun isTree(): Boolean = path == null || (separator.isNotEmpty() && below(path).any())
+    override fun isTree(): Boolean = !ownValue && isLevel()
+
+    private fun isLevel(): Boolean = path == null || (separator.isNotEmpty() && below(path).any())
+
+    override fun own(): Tree<PsiElement>? =
+        if (path != null && path in keys() && isTree()) PropertiesElementTree(file, separator, path, ownValue = true) else null
 
     override fun value(): PsiElement {
         if (path == null) return file
@@ -42,7 +49,7 @@ class PropertiesElementTree private constructor(
     }
 
     override fun findChild(name: String): Tree<PsiElement>? {
-        if (!isTree()) return null
+        if (!isLevel()) return null
         val child = childPath(name)
         val exists = child in keys() || (separator.isNotEmpty() && below(child).any())
         return if (exists) PropertiesElementTree(file, separator, child) else null
@@ -56,7 +63,7 @@ class PropertiesElementTree private constructor(
 
     /** The names of the level's children, in the order the file first writes them. */
     private fun segments(): List<String> {
-        if (!isTree()) return emptyList()
+        if (!isLevel()) return emptyList()
         val start = path?.let { it + separator }.orEmpty()
         return keys().keys.asSequence()
             .filter { it.startsWith(start) && it.length > start.length }

@@ -42,6 +42,12 @@ interface Tree<T> {
     fun entries(): List<Pair<String, Tree<T>>>? = null
 
     /**
+     * The text written at this level itself, as a leaf, in a format whose keys are written whole: `user=…` beside
+     * `user.name=…`. Null for a leaf, for a level without one, and in the formats that nest their keys.
+     */
+    fun own(): Tree<T>? = null
+
+    /**
      * The path a key missing below this node is written under, in this node's value, given what is
      * [unresolved] of it: [unresolved] itself, unless the node stands for keys written whole sharing a
      * prefix — a Symfony catalogue read flattened, where `flat.other` is one more key written whole

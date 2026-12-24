@@ -40,6 +40,7 @@
 ### Fixes
 
 - [Resource bundles] A key written twice in a `.properties` file is read as Java reads it: the last line wins.
+- [Resource bundles] A key such as `user` next to `user.name` is no longer hidden: it is shown, edited, moved and deleted like any other.
 - [Git] A reference text filled in where the file held `null` no longer marks its translations as out of date.
 - [Laravel] **The calls of a key are counted**: `__('messages.title')` was not seen as using `title` of `messages.php`, while the strings of the translation files were, so *Clean Up*, *Delete* and *Merge* could not tell whether a key is used.
 - [Laravel] **Shift+F6 renames a group of keys from the code**: with the caret on `auth` in `__('messages.auth.failed')`, it was not found.

@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.intellij.codeInsight.hint.HintManager
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
@@ -193,11 +194,13 @@ class CreateKeyQuickFix internal constructor(
         internal fun writeKey(source: LocalizationSource, fullKey: FullKey, value: String): WriteResult {
             val reference = resolveCompositeKey(fullKey.compositeKey, source)
             val element = reference?.element ?: return WriteResult.UNSUPPORTED
-            if (reference.unresolved.isEmpty()) return if (element.isTree()) WriteResult.CONFLICT else WriteResult.KEPT
+            // Written whole in a `.properties` file, `user` stands next to `user.name`.
+            val besideLevel = reference.unresolved.isEmpty() && element.isTree() && TranslationPsi.isProperties(element.value())
+            if (reference.unresolved.isEmpty() && !besideLevel) return if (element.isTree()) WriteResult.CONFLICT else WriteResult.KEPT
             val generator = source.localization.contentGenerator()
             if (!generator.isSuitable(element.value())) return WriteResult.CONFLICT
             val file = element.value().containingFile
-            val result = generator.generate(element.value(), fullKey, element.pathToCreate(reference.unresolved), value)
+            val result = generator.generate(element.value(), fullKey, if (besideLevel) fullKey.compositeKey.takeLast(1) else element.pathToCreate(reference.unresolved), value)
             if (!result.written) return result
             // The next key of a batch must find this one: the first key of an empty YAML file only
             // becomes a mapping once parsed again. A block of a component is left to its host file.
