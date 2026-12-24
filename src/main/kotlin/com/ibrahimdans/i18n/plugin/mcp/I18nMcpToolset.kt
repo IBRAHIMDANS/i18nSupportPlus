@@ -2,25 +2,19 @@
 
 package com.ibrahimdans.i18n.plugin.mcp
 
-import com.google.gson.GsonBuilder
-import com.intellij.mcpserver.McpExpectedError
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
-import com.intellij.mcpserver.mcpCallInfoOrNull
-import com.intellij.mcpserver.project
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
-import com.intellij.openapi.project.Project
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
 /**
  * The plugin's tools on the IDE's MCP server, for an agent — Codex or Claude in AI Assistant (with
  * *Pass IntelliJ MCP server* checked), Codex CLI, Claude Code — to translate through the plugin
  * rather than by rewriting files. [TranslationAgentTools] and [KeyMaintenanceTools] do the work; this
- * class only adapts the protocol, and is the one class loaded with the MCP server plugin.
+ * class only adapts the protocol. With `McpCalls.kt`, it is all that names the MCP server's classes.
  *
  * Built against 2025.3, whose API 2025.2.6 already has: in the first 2025.2 builds the server keeps the
  * calling project elsewhere and its error has another constructor, so a tool there answers that the IDE
@@ -200,38 +194,11 @@ class I18nMcpToolset : McpToolset {
         withContext(Dispatchers.EDT) { tools.applyDelete(plan) }
     }
 
-    /** [block] run for the calling project and MCP client, its result as JSON; a refusal as the MCP error the agent reads. */
+    /** [respond] for the translation tools. */
     private suspend fun call(block: suspend (TranslationAgentTools, String) -> Any): String =
         respond { project, client -> block(TranslationAgentTools(project), client) }
 
     /** [call] for the key maintenance tools; [readsCode] for those counting or rewriting call sites. */
     private suspend fun maintain(readsCode: Boolean = false, block: suspend (KeyMaintenanceTools, String) -> Any): String =
         respond(readsCode) { project, client -> block(KeyMaintenanceTools(project), client) }
-
-    private suspend fun respond(readsCode: Boolean = false, block: suspend (Project, String) -> Any): String {
-        val (project, client) = caller() ?: return REQUIRES_UPDATE
-        TranslationFilesRefresh.refresh(project)
-        if (readsCode) TranslationFilesRefresh.refreshCode(project)
-        val result = try {
-            block(project, client)
-        } catch (refused: TranslationAgentTools.Refused) {
-            throw McpExpectedError(refused.message.orEmpty())
-        }
-        return GSON.toJson(result)
-    }
-
-    /** The calling project and client name; null in the first 2025.2 builds, where neither is found where this was built to look. */
-    private suspend fun caller(): Pair<Project, String>? {
-        val context = currentCoroutineContext()
-        return try {
-            context.project to context.mcpCallInfoOrNull?.clientInfo?.name.orEmpty()
-        } catch (_: LinkageError) {
-            null
-        }
-    }
-
-    private companion object {
-        val GSON = GsonBuilder().disableHtmlEscaping().create()
-        const val REQUIRES_UPDATE = "The i18n Support Plus tools need a more recent IDE: 2025.2.6 or later."
-    }
 }
