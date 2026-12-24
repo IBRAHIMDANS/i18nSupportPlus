@@ -33,6 +33,7 @@
 - [MCP] **An AI agent can internationalize your application**: `i18n_hardcoded_texts` lists the hard-coded texts of a file, a folder or the project, with the key *Internationalize…* would give each.
 - [MCP] **An AI agent can move a key to another namespace**: `i18n_move_key` follows it in every locale and call, never over an existing key, and lists the calls to fix by hand.
 - [MCP] **An AI agent can describe a key**: `i18n_describe_key` writes its description and maximum length in `.i18n-context.json`, for the next translations.
+- [Interface] **The plugin speaks your IDE's language**: next to English and French, its interface now follows the IDE in Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese, once the language pack is installed. These translations are machine-made: report a mistake in a [GitHub issue](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
 
 ### Fixes
 
@@ -145,6 +146,7 @@
 - [YAML] **Keys shared with a YAML merge or alias are read** (`<<: *defaults`, `home: *home`): they were reported as missing, and *Sync Keys* offered to add them. An anchor (`&title`) is no longer shown as part of the text, nor lost by an edit. Editing an inherited key changes the shared value, and deleting, moving or renaming it is refused, which would change the key for all that share it.
 - [Tool window] **An edit goes to the file whose value you see** when two files of a project hold the same namespace and language: the table, *Replace in Translation Values…* and the import could change the other one, or add the key there a second time.
 - [Git] **Translation files saved with a UTF-8 byte order mark are read in the git history**: a translation whose source had changed was not reported as stale. `i18n-check` reads them too.
+- [Interface] Eight French texts no longer show a doubled or a missing apostrophe.
 
 ## 1.24.0 - 2026-12-21
 

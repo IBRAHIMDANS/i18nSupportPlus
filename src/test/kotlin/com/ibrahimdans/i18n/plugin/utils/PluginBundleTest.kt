@@ -110,6 +110,19 @@ class PluginBundleTest {
         )
     }
 
+    /** The tags are those the language packs declare: the Portuguese one is `pt-PT`, so the file has no country. */
+    @Test
+    fun `each language pack finds its translation`() {
+        val refresh = mapOf(
+            "zh-CN" to "刷新", "ja" to "更新", "ko" to "새로고침", "fr-FR" to "Actualiser",
+            "de-DE" to "Aktualisieren", "es-ES" to "Actualizar", "pt-PT" to "Atualizar", "pt-BR" to "Atualizar",
+        )
+
+        assertEquals(refresh, refresh.mapValues { (tag, _) ->
+            bundle(Locale.forLanguageTag(tag)).getString("toolwindow.action.refresh")
+        })
+    }
+
     @Test
     fun `no value came back mangled`() {
         assertNoProblem("mojibake — the file was not saved as UTF-8") { _, value ->
