@@ -205,6 +205,19 @@ class CodeUsagesTest {
         assertEquals(mapOf("de" to emptyList(), "en" to emptyList(), "fr" to listOf("courier::messages:late")), missing)
     }
 
+    /** `__('messages.auth')` returns the array of the group, `__('pages')` that of the file. */
+    @Test
+    fun `code - the keys of a Laravel group read whole are used`(@TempDir project: Path) {
+        fun write(path: String, text: String) = project.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, text) }
+        write("composer.json", """{"require": {"laravel/framework": "^13.0"}}""")
+        write("lang/en/messages.php", "<?php\nreturn ['auth' => ['failed' => 'Failed'], 'author' => ['dead' => 'Dead']];\n")
+        write("lang/en/pages.php", "<?php\nreturn ['title' => 'Title', 'menu' => ['home' => 'Home']];\n")
+        write("app/page.php", "<?php\n\$a = [__('messages.auth'), trans('pages')];\n")
+
+        val report = JsonParser.parseString(check(project.toString(), "--code", "--format", "json").out).asJsonObject
+        assertEquals(listOf("messages:author.dead"), report["unused"].asJsonArray.map { it.asString })
+    }
+
     @Test
     fun `code - php files are read in a Laravel project only`(@TempDir project: Path) {
         fun write(path: String, text: String) = project.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, text) }

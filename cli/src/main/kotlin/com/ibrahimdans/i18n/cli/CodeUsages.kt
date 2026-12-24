@@ -174,7 +174,7 @@ class CodeUsages(project: Path, private val config: Config, warn: (String) -> Un
      */
     private fun indexesOf(holds: (String) -> Boolean): List<TreeSitterKeyUsageIndex> {
         val laravelIndex = php.filterKeys(holds).takeIf { it.isNotEmpty() }?.let { files ->
-            TreeSitterKeyUsageIndex(config, extractors = laravelExtractors(config.nsSeparator, config.keySeparator), keyScopes = packageScopes).apply {
+            TreeSitterKeyUsageIndex(config, extractors = laravelExtractors(config.nsSeparator, config.keySeparator), keyScopes = packageScopes, readsGroups = true).apply {
                 files.forEach { (path, text) -> update(path, LaravelSource.codeOf(text, packageScopes)) }
             }
         }

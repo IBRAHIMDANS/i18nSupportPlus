@@ -39,7 +39,7 @@
 
 ### Fixes
 
-- [Laravel] **The calls of a key are counted**: `__('messages.title')` was not seen as using `title` of `messages.php`, while the strings of the translation files were, so *Clean Up*, *Delete* and *Merge* could not tell whether a key is used.
+- [Laravel] **The calls of a key are counted**: `__('messages.title')` was not seen as using `title` of `messages.php`, while the strings of the translation files were, so *Clean Up*, *Delete* and *Merge* could not tell whether a key is used. The keys of a group read whole, `__('messages.auth')`, now count as used too, in `i18n-check` as well.
 - [Laravel] **Shift+F6 renames a group of keys from the code**: with the caret on `auth` in `__('messages.auth.failed')`, it was not found.
 - [Reviews] **The review of a PO or Symfony XLIFF key follows it when it is renamed**, as in the other formats.
 - [Rename] **Renaming a key of a resource bundle tells you when its default file still holds the old name**, as deleting and moving do.

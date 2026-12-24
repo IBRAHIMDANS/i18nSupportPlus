@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationRow
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
+import com.ibrahimdans.i18n.plugin.mcp.KeyMaintenanceTools
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.CommonDataKeys
@@ -196,6 +197,22 @@ class FormatWritesTest : PlatformBaseTest() {
         val counts = KeyUsageCounts.count(project, keys.map { TranslationRow(it, mapOf("en" to "x")) }).map { it.usageCount }
 
         Assertions.assertEquals(listOf(1, 1, KeyUsageCounts.DYNAMIC_USAGE, 0, 1, 0), counts)
+    }
+
+    /** `__('messages.auth')` returns the array of the group: its keys were told unused, and *Clean Up* deleted them. */
+    @Test
+    fun `the keys of a Laravel group read whole are used`() = myFixture.runWithConfig(Config()) {
+        laravel("<?php\nreturn ['auth' => ['failed' => 'Failed', 'deep' => ['one' => 'One']], 'author' => ['dead' => 'Dead']];\n")
+        addFileToProject("lang/en/pages.php", "<?php\nreturn ['title' => 'Title', 'menu' => ['home' => 'Home']];\n")
+        addFileToProject("lang/vendor/courier/en/mail.php", "<?php\nreturn ['sent' => 'Sent'];\n")
+        addFileToProject("app/Home.php", "<?php \$a = [__('messages.auth'), trans('pages'), __('courier::mail')];")
+
+        val used = listOf("messages:auth.failed", "messages:auth.deep.one", "pages:title", "pages:menu.home", "courier::mail:sent")
+        val counts = KeyUsageCounts.count(project, (used + "messages:author.dead").map { TranslationRow(it, mapOf("en" to "x")) })
+
+        Assertions.assertEquals(used.map { it to KeyUsageCounts.DYNAMIC_USAGE } + ("messages:author.dead" to 0), counts.map { it.key to it.usageCount })
+        Assertions.assertEquals(listOf("messages:author.dead"), CleanupUnusedKeysAction().orphans(project).map { it.second.key })
+        Assertions.assertEquals(listOf("messages:author.dead"), KeyMaintenanceTools(project).planDelete(null, used + "messages:author.dead").keys)
     }
 
     // ── Actions ───────────────────────────────────────────────────────────────

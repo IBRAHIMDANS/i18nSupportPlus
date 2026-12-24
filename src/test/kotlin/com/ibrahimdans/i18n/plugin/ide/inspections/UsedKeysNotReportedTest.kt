@@ -221,6 +221,11 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
         )
     }
 
+    @Test
+    fun `a PHP call naming a group uses the keys under it`() {
+        assertEquals(listOf("away"), laravel("""{"errors": {"notFound": "a"}, "away": "c"}""", "\$all = __('errors');"))
+    }
+
     // ── A call reading an object ──────────────────────────────────────────────
 
     @Test

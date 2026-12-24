@@ -32,6 +32,11 @@ class PhpLang: Lang {
         // `'errors.'` of `__('errors.' . $code)` is a piece of a key: checked alone, it was reported missing.
         readsKeyAt(element, translationFunctionNames) && !PhpComputedKeys.isPiece(element)
 
+    /** Laravel returns the array of a group, `__('messages.auth')`, or of a file, `__('messages')`: the call does not say so. */
+    override fun mayReadObject(element: PsiElement): Boolean =
+        KEY_EXTRACTOR.canExtract(element) && LaravelProject.isLaravel(element.project) &&
+            canExtractKey(element, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() })
+
     override fun computedKeyOf(element: PsiElement): RawKey? {
         if (!KEY_EXTRACTOR.canExtract(element)) return null
         val key = PhpComputedKeys.startedBy(element) ?: return null
