@@ -26,6 +26,9 @@ class RuleKeyExtractor(private val rules: FrameworkRules, private val grammar: C
 
     override fun extract(node: CodeNode): RawKey? = callKey(node) ?: componentKey(node)
 
+    /** Whether a call reads the key [node] gives, whatever the expression there: `'errors.' + code` of `formatMessage({ id: 'errors.' + code })`. */
+    fun readsKeyAt(node: CodeNode): Boolean = rules.calls.any { callReading(node, it) != null }
+
     /**
      * True for a string literal held by a descriptor one of the rules reads — `formatMessage({ id,
      * defaultMessage })` — whichever property it is: the key is the `id`, and the other strings of

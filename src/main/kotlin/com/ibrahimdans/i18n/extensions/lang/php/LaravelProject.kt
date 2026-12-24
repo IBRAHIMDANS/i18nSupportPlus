@@ -1,12 +1,9 @@
 package com.ibrahimdans.i18n.extensions.lang.php
 
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.vfs.VfsUtilCore
-import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiElement
-import com.intellij.psi.search.FilenameIndex
-import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.util.CachedValueProvider
 import com.intellij.psi.util.CachedValuesManager
 import com.jetbrains.php.lang.psi.elements.MethodReference
@@ -26,18 +23,18 @@ internal object LaravelProject {
 
     /**
      * Whether a `composer.json` of the project, outside `vendor/`, names Laravel or its translation
-     * component. Kept until a `composer.json` changes or a file is added, removed or moved.
+     * component. Kept until a `composer.json` changes, is added, removed or moved.
      */
     fun isLaravel(project: Project): Boolean {
         if (DumbService.isDumb(project)) return false
         return CachedValuesManager.getManager(project).getCachedValue(project) {
-            val manifests = FilenameIndex.getVirtualFilesByName("composer.json", GlobalSearchScope.projectScope(project))
+            val manifests = ProjectFileLookup.named(project, "composer.json")
                 .filter { "/vendor/" !in it.path }
             val laravel = manifests.any { manifest ->
-                val text = runCatching { VfsUtilCore.loadText(manifest) }.getOrDefault("")
+                val text = ProjectFileLookup.textOf(manifest).orEmpty()
                 LARAVEL_PACKAGES.any { it in text }
             }
-            CachedValueProvider.Result.create(laravel, *manifests.toTypedArray(), VirtualFileManager.VFS_STRUCTURE_MODIFICATIONS)
+            CachedValueProvider.Result.create(laravel, *manifests.toTypedArray(), ProjectFileLookup.getInstance(project))
         }
     }
 }

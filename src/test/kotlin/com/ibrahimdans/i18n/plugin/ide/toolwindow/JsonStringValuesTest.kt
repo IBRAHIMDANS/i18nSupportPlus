@@ -1,8 +1,11 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.hint.HintProvider
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec
+import com.intellij.openapi.application.ReadAction
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -63,5 +66,59 @@ class JsonStringValuesTest : PlatformBaseTest() {
 
         Assertions.assertEquals(true, saved)
         Assertions.assertEquals("Say \"hi\" here", shown("title"), "an edit must not escape the value a second time")
+    }
+
+    @Test
+    fun aTextTypedOverNullReplacesIt() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{ "title": null }""")
+
+        val saved = TableViewModel().saveValue(project, "common:title", "en", "Home")
+
+        Assertions.assertEquals(true, saved)
+        Assertions.assertEquals("Home", shown("title"))
+    }
+
+    @Test
+    fun aNumberOrABooleanKeepsItsType() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{ "count": 3, "on": true }""")
+
+        Assertions.assertEquals(false, TableViewModel().saveValue(project, "common:count", "en", "three"))
+        Assertions.assertEquals(false, TableViewModel().saveValue(project, "common:on", "en", "yes"))
+        Assertions.assertEquals("3", shown("count"))
+        Assertions.assertEquals("true", shown("on"))
+    }
+
+    @Test
+    fun aNullShowsAsEmptyAndCountsAsMissing() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{ "title": null, "word": "null" }""")
+
+        Assertions.assertEquals("", shown("title"))
+        Assertions.assertEquals("null", shown("word"), "a text written \"null\" stays a text")
+        Assertions.assertEquals("", TranslationDataLoader.loadTranslatedValues(project)["common:title"]?.get("en"))
+    }
+
+    @Test
+    fun aNullIsExportedEmptyAndAnEmptyCellLeavesIt() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{ "title": null }""")
+        val translations = TranslationDataLoader.loadAllTranslations(project)
+
+        val csv = CsvTranslationCodec.encode(listOf("en"), translations)
+        val plan = CsvTranslationCodec.computeImportPlan(translations, listOf("en"), CsvTranslationCodec.parse(csv))
+
+        Assertions.assertFalse(csv.contains("null"), csv)
+        Assertions.assertTrue(plan.entries.isEmpty(), "${plan.entries}")
+    }
+
+    @Test
+    fun theHoverOfANullShowsNoText() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{ "title": null }""")
+        myFixture.configureByText("home.ts", "t('common:ti<caret>tle')")
+
+        val hint = ReadAction.compute<String?, RuntimeException> {
+            HintProvider().generateDoc(null, myFixture.file.findElementAt(myFixture.caretOffset))
+        }
+
+        Assertions.assertNotNull(hint)
+        Assertions.assertFalse(hint!!.contains(">null<"), hint)
     }
 }

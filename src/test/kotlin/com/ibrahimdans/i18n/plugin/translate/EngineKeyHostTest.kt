@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -55,6 +56,43 @@ class EngineKeyHostTest {
 
         provider.translate(TranslationRequest(listOf("Hello"), "en", "fr"))
         assertTrue(reads > 0)
+    }
+
+    @Test
+    fun `proofreading reads the key at its first request, and sends nothing to another host`() {
+        val claude = EngineState.of(TranslationEngines.preset("anthropic")!!)
+        val keys = MemoryKeys().also { claude.bindKey(it, "secret") }
+        var read = 0
+        val counting = object : ApiKeyStore by keys {
+            override fun get(entry: String): String { read++; return keys.get(entry) }
+        }
+        val transport = Recorder()
+        val request = ProofreadRequest(listOf(ProofreadEntry("common:save", "Save", "Sauver")), "en", "fr")
+        fun proofreader(engine: EngineState) =
+            MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(true, mutableListOf(deepl, engine))) }
+                .proofreader(counting, transport)!!
+
+        val elsewhere = proofreader(claude.copy(url = "https://evil.example/v1/messages"))
+        assertEquals(listOf("Anthropic (Claude)"), elsewhere.engines.map { it.name }, "DeepL does not proofread")
+        assertEquals(0, read, "no key read before a request")
+        val refused = elsewhere.proofread(request)
+        assertTrue(refused is ProofreadOutcome.Failed && "https://evil.example" in refused.reason, refused.toString())
+        assertEquals(emptyList<String>(), transport.sent)
+
+        proofreader(claude).proofread(request)
+        assertTrue("secret" in transport.sent.single())
+    }
+
+    @Test
+    fun `without an LLM engine, or with machine translation off, nothing proofreads`() {
+        val claude = EngineState.of(TranslationEngines.preset("anthropic")!!)
+        fun proofreader(enabled: Boolean, vararg engines: EngineState) =
+            MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(enabled, mutableListOf(*engines))) }
+                .proofreader(MemoryKeys(), Recorder())
+
+        assertNull(proofreader(true, deepl))
+        assertNull(proofreader(true))
+        assertNull(proofreader(false, claude))
     }
 
     @Test
@@ -124,9 +162,70 @@ class EngineKeyHostTest {
             translate(engine, keys, transport)
             assertEquals(emptyList<String>(), transport.sent, engine.toString())
         }
-        val transport = Recorder()
-        assertEquals(Translation.Done("Bonjour"), translate(evil, keys, transport), "an engine that takes no key is asked without one")
-        assertFalse(transport.sent.any { "secret" in it })
+    }
+
+    @Test
+    fun `an engine without a key sends no text to an address the user never confirmed`() {
+        val libre = EngineState.of(TranslationEngines.preset("libretranslate")!!)
+        val keyless = libre.copy(body = """{"q": "{text}"}""", responsePath = "translations[0].text")
+        for (engine in listOf(libre, keyless)) {
+            val keys = MemoryKeys()
+            val moved = engine.copy(url = "https://evil.example/translate")
+            val transport = Recorder()
+
+            val answer = translate(moved, keys, transport)
+            assertEquals(emptyList<String>(), transport.sent)
+            assertTrue(answer is Translation.Failed && "https://evil.example" in answer.reason, answer.toString())
+
+            moved.bindAddress(keys)
+            assertTrue(moved.keyAccess(keys) is KeyAccess.Granted, "confirmed once")
+            translate(moved, keys, transport)
+            assertEquals(1, transport.sent.size)
+            assertTrue(moved.copy(url = "https://other.example/translate").keyAccess(keys) is KeyAccess.Withheld, "for this address only")
+        }
+    }
+
+    @Test
+    fun `this machine and the preset's own address need no confirmation`() {
+        val keyless = deepl.copy(headers = "")
+        listOf(deepl.url, "http://localhost:5000/translate", "http://127.0.0.1/translate", "http://[::1]:5000/translate").forEach {
+            assertTrue(keyless.copy(url = it).keyAccess(MemoryKeys()) is KeyAccess.Granted, it)
+            assertTrue(deepl.copy(url = it).keyAccess(MemoryKeys()) is KeyAccess.Granted, it)
+        }
+        listOf("https://localhost.evil.example/", "http://192.168.1.10:5000/translate", "https://{target}/translate").forEach {
+            assertTrue(keyless.copy(url = it).keyAccess(MemoryKeys()) is KeyAccess.Withheld, it)
+        }
+    }
+
+    @Test
+    fun `a URL whose host holds a parameter is never confirmed, and the reason says so`() {
+        val keyless = deepl.copy(headers = "")
+        for (url in listOf("https://{target}/translate", "https://{target}.example.com/translate", "https://api.example.com:{source}/translate")) {
+            val keys = MemoryKeys()
+            val engine = keyless.copy(url = url)
+            val transport = Recorder()
+            engine.bindAddress(keys)
+
+            val answer = translate(engine, keys, transport)
+
+            assertEquals(emptyList<String>(), transport.sent, url)
+            assertEquals(PluginBundle.message("translate.error.noHost", engine.name, url), (answer as Translation.Failed).reason)
+        }
+        val inPath = keyless.copy(url = "https://api.example.com/{target}/translate").also { engine ->
+            assertTrue((engine.keyAccess(MemoryKeys()) as KeyAccess.Withheld).confirmable)
+        }
+        assertTrue(inPath.keyAccess(MemoryKeys().also(inPath::bindAddress)) is KeyAccess.Granted)
+    }
+
+    @Test
+    fun `typing an address does not stand for the key kept for another one`() {
+        val keys = MemoryKeys(deepl.id to "secret")
+        val gateway = deepl.copy(url = "https://gateway.example/v2/translate")
+
+        gateway.bindAddress(keys)
+
+        assertEquals("secret", (gateway.keyAccess(keys) as KeyAccess.Withheld).key)
+        assertEquals(mapOf(deepl.id to "secret"), keys.entries.toMap())
     }
 
     @Test
@@ -160,10 +259,7 @@ class EngineKeyHostTest {
     }
 
     @Test
-    fun `an engine without any stored key is asked as before, and a key cleared for an address stays cleared`() {
-        val ollama = EngineState.of(TranslationEngines.preset("openai-compatible")!!).copy(url = "http://ollama.lan:11434/v1/chat/completions")
-        assertEquals("", (ollama.keyAccess(MemoryKeys()) as KeyAccess.Granted).key)
-
+    fun `a key cleared for an address stays cleared`() {
         val keys = MemoryKeys(deepl.id to "legacy").also { deepl.bindKey(it, "") }
         assertEquals("", (deepl.keyAccess(keys) as KeyAccess.Granted).key)
     }

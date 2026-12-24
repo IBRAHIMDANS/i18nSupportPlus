@@ -1,0 +1,7 @@
+<idea-plugin>
+    <!-- Loaded from jsConfig.xml when the MCP server is there too: reading the hard-coded texts needs both,
+         and an optional dependency cannot require another one by itself. -->
+    <extensions defaultExtensionNs="com.intellij">
+        <mcpServer.mcpToolset implementation="com.ibrahimdans.i18n.plugin.mcp.I18nHardcodedTextToolset"/>
+    </extensions>
+</idea-plugin>

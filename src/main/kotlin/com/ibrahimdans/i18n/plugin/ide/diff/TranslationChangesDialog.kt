@@ -12,6 +12,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.translate.KeyNote
+import com.ibrahimdans.i18n.plugin.translate.MachineTranslationSettings
 import com.ibrahimdans.i18n.plugin.translate.PluralTranslationPlan
 import com.ibrahimdans.i18n.plugin.translate.SendEstimate
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
@@ -269,7 +270,8 @@ internal object LaggingRetranslation {
         val title = PluginBundle.message("diff.translation.retranslate.title")
         return PluginCoroutineScope.of(project).launch(ModalityState.current().asContextElement()) {
             val planned = withModalProgress(project, title) { coroutineToIndicator { planOf(project, found) } }
-            if (!withContext(Dispatchers.EDT) { MachineFill.maySend(project, title, estimateOf(planned.batches, reference)) }) return@launch
+            val estimate = estimateOf(planned.batches, reference, MachineTranslationSettings.getInstance(project).masksLineBreaks())
+            if (!withContext(Dispatchers.EDT) { MachineFill.maySend(project, title, estimate) }) return@launch
             val previews = withModalProgress(project, title) {
                 coroutineToIndicator { indicator -> translating(planned.batches, provider, reference, indicator) }
             }
@@ -291,12 +293,12 @@ internal object LaggingRetranslation {
     }
 
     /** What [translate] sends for [batches], a text the project already translates left out. */
-    private fun estimateOf(batches: List<Batch>, reference: String): SendEstimate {
+    private fun estimateOf(batches: List<Batch>, reference: String, lineBreaks: Boolean): SendEstimate {
         val sent = mutableMapOf<String, List<String>>()
         for (batch in batches) for ((target, items) in batch.itemsByLocale) {
             sent[target] = sent[target].orEmpty() + MachineFill.sentOf(items, batch.translations, reference, target).map { it.sent }
         }
-        return SendEstimate.of(sent)
+        return SendEstimate.of(sent, lineBreaks)
     }
 
     /** Each batch translated, in the order given; null when the user cancelled. */

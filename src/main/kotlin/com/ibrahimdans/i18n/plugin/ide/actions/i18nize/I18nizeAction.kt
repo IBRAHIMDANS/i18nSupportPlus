@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.translate.MachineTranslationSettings
 import com.ibrahimdans.i18n.plugin.translate.SendEstimate
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
@@ -132,7 +133,7 @@ class I18nizeAction : AnAction() {
                             .executeSynchronously()
                     }
                 }
-                if (!withContext(Dispatchers.EDT) { MachineFill.maySend(project, title, estimateOf(items)) }) {
+                if (!withContext(Dispatchers.EDT) { MachineFill.maySend(project, title, estimateOf(items, MachineTranslationSettings.getInstance(project).masksLineBreaks())) }) {
                     withContext(Dispatchers.EDT) { apply(project, plan) }
                     return@launch
                 }
@@ -247,11 +248,12 @@ class I18nizeAction : AnAction() {
         }
 
         /** What sending [items] would send, per target locale: the texts [MachineFill.translate] passes to the engine. */
-        fun estimateOf(items: Map<Pair<String, String>, List<MachineFill.Item>>): SendEstimate =
+        fun estimateOf(items: Map<Pair<String, String>, List<MachineFill.Item>>, lineBreaks: Boolean): SendEstimate =
             SendEstimate.of(
                 items.entries
                     .groupBy({ it.key.second }) { (pair, list) -> MachineFill.sentOf(list, emptyMap(), pair.first, pair.second) }
-                    .mapValues { (_, sent) -> sent.flatten().map { it.sent } }
+                    .mapValues { (_, sent) -> sent.flatten().map { it.sent } },
+                lineBreaks,
             )
 
         /** [items] translated by [provider], locale pair after locale pair; null when the user cancelled. */
@@ -276,8 +278,8 @@ class I18nizeAction : AnAction() {
                 .expireWith(project)
                 .finishOnUiThread(ModalityState.nonModal()) { prepared ->
                     val outcome = prepared.write(PluginBundle.message("action.i18nize.title"), reviewOrigins)
-                    val summary = Summary.of(plan, prepared.skipped + outcome.blocked, outcome)
-                    notify(project, summary.message(), if (summary.skipped > 0) NotificationType.WARNING else NotificationType.INFORMATION)
+                    val summary = Summary.of(plan, prepared.skipped, outcome)
+                    notify(project, summary.message(), if (summary.skipped + summary.blocked > 0) NotificationType.WARNING else NotificationType.INFORMATION)
                 }
                 .submit(AppExecutorUtil.getAppExecutorService())
         }
@@ -291,19 +293,20 @@ class I18nizeAction : AnAction() {
     /**
      * What a write did, as the notification says it: [created] new keys, [reused] existing ones
      * (each key counted once), [files] code files changed, [skipped] texts left for lack of a
-     * reference translation file.
+     * reference translation file, [blocked] those whose key could not be written.
      */
-    internal data class Summary(val created: Int, val reused: Int, val files: Int, val skipped: Int, val createdFiles: Int) {
+    internal data class Summary(val created: Int, val reused: Int, val files: Int, val skipped: Int, val createdFiles: Int, val blocked: Int = 0) {
 
         fun message(): String = buildString {
             append(PluginBundle.message("action.i18nize.summary", created, reused, files))
             if (createdFiles > 0) append(' ').append(PluginBundle.message("action.i18nize.summary.files", createdFiles))
             if (skipped > 0) append(' ').append(PluginBundle.message("action.i18nize.summary.skipped", skipped))
+            if (blocked > 0) append(' ').append(PluginBundle.message("action.i18nize.summary.blocked", blocked))
         }
 
         companion object {
             fun of(plan: I18nizePlan, skipped: List<I18nizePlan.Entry>, outcome: I18nizeApply.Outcome): Summary {
-                val left = skipped.toSet()
+                val left = (skipped + outcome.blocked).toSet()
                 val written = plan.files.map { file -> file to file.entries.filterNot { it in left } }.filter { it.second.isNotEmpty() }
                 val entries = written.flatMap { it.second }
                 val (reused, created) = entries.partition { it.reused }
@@ -312,7 +315,8 @@ class I18nizeAction : AnAction() {
                     reused = reused.map { it.namespace to it.key }.distinct().size,
                     files = if (outcome.replaced == 0) 0 else written.size,
                     skipped = skipped.size,
-                    createdFiles = outcome.createdFiles.size
+                    createdFiles = outcome.createdFiles.size,
+                    blocked = outcome.blocked.size
                 )
             }
         }

@@ -1,6 +1,8 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.runWithConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.ui.InputValidator
@@ -81,6 +83,93 @@ class RenameKeyLevelTest : PlatformBaseTest() {
         assertTrue(text("src/Hook.tsx").contains("t('actions.save')"), text("src/Hook.tsx"))
         assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
         assertTrue(text("src/Prefix.tsx").contains("t('save')"), "a key under the prefix is left as written: ${text("src/Prefix.tsx")}")
+    }
+
+    /** Under `useTranslation('admin')`, `shared` is a level of the fallback namespace `common`. */
+    @Test
+    fun aLevelOfTheFallbackNamespaceMovesThere() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFileToProject("locales/en/admin.json", """{"shared": {"title": "Admin"}}""")
+        addFileToProject("locales/en/common.json", """{"shared": {"ok": "OK"}}""")
+        addFileToProject("src/Explicit.js", "export const b = (t) => t('common:shared.ok');")
+        myFixture.configureByText(
+            "Admin.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const A = () => { const { t } = useTranslation('admin'); return t('sha<caret>red.ok'); };"
+        )
+
+        renameAtCaret("actions")
+
+        assertTrue(text("locales/en/common.json").contains("\"actions\": {\"ok\": \"OK\"}"), text("locales/en/common.json"))
+        assertTrue(text("locales/en/admin.json").contains("\"shared\": {\"title\": \"Admin\"}"), text("locales/en/admin.json"))
+        assertTrue(myFixture.editor.document.text.contains("t('actions.ok')"), myFixture.editor.document.text)
+        assertTrue(text("src/Explicit.js").contains("t('common:actions.ok')"), text("src/Explicit.js"))
+    }
+
+    private fun addFallbackProject(admin: String) {
+        addFileToProject("locales/en/admin.json", admin)
+        addFileToProject("locales/en/common.json", """{"shared": {"ok": "OK"}}""")
+        addFileToProject(
+            "src/Prefix.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const P = () => { const { t } = useTranslation('admin', { keyPrefix: 'shared' }); return t('ok'); };"
+        )
+    }
+
+    /** `admin` has no `shared`: every call under the prefix reads the fallback namespace. */
+    @Test
+    fun aKeyPrefixReadThroughTheFallbackNamespaceFollowsIt() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFallbackProject("""{"title": "Admin"}""")
+        myFixture.configureByText("First.js", "export const a = (t) => t('common:sha<caret>red.ok');")
+
+        renameAtCaret("actions")
+
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
+        assertFalse(shown.any { it.contains("Prefix.tsx") }, "$shown")
+    }
+
+    /** `shared` exists in both: one prefix cannot name the two levels. */
+    @Test
+    fun aKeyPrefixReadingTheLevelFromTwoNamespacesIsNamed() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFallbackProject("""{"shared": {"title": "Admin"}}""")
+        myFixture.configureByText("First.js", "export const a = (t) => t('common:sha<caret>red.ok');")
+
+        renameAtCaret("actions")
+
+        assertTrue(text("locales/en/common.json").contains("\"actions\": {"), text("locales/en/common.json"))
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'shared'"), text("src/Prefix.tsx"))
+        assertTrue(shown.any { it.contains("Prefix.tsx:2") }, "$shown")
+    }
+
+    /** The other way round: the hook's own level is renamed, its calls to the fallback's are named. */
+    @Test
+    fun aKeyPrefixOfTheRenamedNamespaceNamesItsCallsToTheFallback() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFallbackProject("""{"shared": {"title": "Admin"}}""")
+        myFixture.configureByText("First.js", "export const a = (t) => t('admin:sha<caret>red.title');")
+
+        renameAtCaret("actions")
+
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
+        assertTrue(shown.any { it.contains("Prefix.tsx:2") }, "$shown")
+    }
+
+    /** One file per locale, none named after a namespace. */
+    @Test
+    fun aLevelMovesInFilesNamedAfterTheirLocale() {
+        addFileToProject("locales/en.json", """{"button": {"save": "Save"}}""")
+        addFileToProject("locales/fr.json", """{"button": {"save": "Enregistrer"}}""")
+        addFileToProject(
+            "src/Prefix.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const P = () => { const { t } = useTranslation(undefined, { keyPrefix: 'button' }); return t('save'); };"
+        )
+        myFixture.configureByText("First.js", "export const a = (t) => t('but<caret>ton.save');")
+
+        renameAtCaret("actions")
+
+        assertEquals("export const a = (t) => t('actions.save');", myFixture.editor.document.text)
+        assertTrue(text("locales/en.json").contains("\"actions\": {"), text("locales/en.json"))
+        assertTrue(text("locales/fr.json").contains("\"actions\": {"), text("locales/fr.json"))
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.extensions.localization.plain.`object`
 
 import com.ibrahimdans.i18n.plugin.format.PoEntry
 import com.ibrahimdans.i18n.plugin.format.PoTranslationTree
+import com.ibrahimdans.i18n.plugin.utils.TextSpan
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.util.CachedValueProvider
@@ -27,15 +28,25 @@ object PoTranslationPsi {
 
     /** Writes [newValue] as the translation of [element]'s entry, no longer fuzzy ([PoEntry.rewrite]). */
     fun replaceValue(element: PsiElement, newValue: String) {
-        val file = element.containingFile ?: return
-        val entry = entryOf(element) ?: return
+        edit(element) { entry, text -> entry.rewrite(text, newValue) }
+    }
+
+    /** Takes the draft of [element]'s entry as it is ([PoEntry.accept]); false when there was none to take. */
+    fun acceptDraft(element: PsiElement): Boolean = edit(element) { entry, text -> entry.accept(text) }
+
+    /** Applies what [replacements] asks of [element]'s entry; false when that is nothing. */
+    private fun edit(element: PsiElement, replacements: (PoEntry, String) -> List<Pair<TextSpan, String>>): Boolean {
+        val file = element.containingFile ?: return false
+        val entry = entryOf(element) ?: return false
         val manager = PsiDocumentManager.getInstance(element.project)
-        val document = manager.getDocument(file) ?: return
+        val document = manager.getDocument(file) ?: return false
         manager.doPostponedOperationsAndUnblockDocument(document)
-        for ((span, replacement) in entry.rewrite(document.text, newValue)) {
+        val edits = replacements(entry, document.text)
+        for ((span, replacement) in edits) {
             document.replaceString(span.start, span.end, replacement)
         }
         manager.commitDocument(document)
+        return edits.isNotEmpty()
     }
 
     private fun entryOf(element: PsiElement): PoEntry? {

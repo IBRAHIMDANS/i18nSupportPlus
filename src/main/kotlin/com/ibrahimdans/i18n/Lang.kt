@@ -45,6 +45,13 @@ interface Lang : CodeLang {
     fun allowsObjectValue(element: PsiElement): Boolean = false
 
     /**
+     * True when the call holding [element] may use every key under its own: [allowsObjectValue], or a call
+     * whose reading of an object is only known at runtime, i18next's `returnObjects: all`. For the usages,
+     * which must not call a live key unused; such a call still gets its "Reference to object".
+     */
+    fun mayReadObject(element: PsiElement): Boolean = allowsObjectValue(element)
+
+    /**
      * The text the call holding [element] shows while its key is missing — i18next's
      * `t('key', 'Default text')` — or null when it shows none, which is the default.
      */
@@ -95,10 +102,17 @@ interface Lang : CodeLang {
     /**
      * The key a translation call builds at runtime when [element] is the literal it starts with —
      * `'errors.'` of `t('errors.' + code)` — or the template it is, each computed part written as an
-     * empty interpolation; null when [element] starts none, the default. A piece of a concatenation is
+     * empty interpolation; null when [element] starts none, the default. The literal ending such a key counts
+     * when none starts it, `'.title'` of `t(prefix + '.title')`. A piece of a concatenation is
      * no key: [canExtractKey] refuses it.
      */
     fun computedKeyOf(element: PsiElement): RawKey? = null
+
+    /**
+     * The keys the constant [element] passed to a translation call may hold — both of
+     * `const KEY = all ? 'menu' : 'nav'` for `t(KEY)` —, by the literal writing each; empty by default.
+     */
+    fun constantKeysOf(element: PsiElement): Map<PsiElement, RawKey> = emptyMap()
 
     /** Where this language writes a key outside a translation call's literal, for a rename; null when nowhere, the default. */
     fun renameSites(): KeyRenameSites? = null

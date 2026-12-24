@@ -102,7 +102,10 @@ class TableViewPanelReviewTest : PlatformBaseTest() {
     }
 
     private fun viewModelFilters() =
-        listOf(StatusFilter.ALL, StatusFilter.MISSING, StatusFilter.BLANK, StatusFilter.ORPHAN, StatusFilter.DUPLICATE)
+        listOf(
+            StatusFilter.ALL, StatusFilter.MISSING, StatusFilter.BLANK, StatusFilter.ORPHAN, StatusFilter.DUPLICATE,
+            StatusFilter.SAME_AS_REFERENCE,
+        )
 
     @Test
     fun withReviewsTheCellsTheFiltersAndTheMenuShowThem() {

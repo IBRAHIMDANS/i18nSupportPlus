@@ -68,6 +68,19 @@ class PlaceholderConsistencyInspectionTest : PlatformBaseTest() {
     }
 
     @Test
+    fun testLostVariableWithoutBraces() {
+        val warnings = placeholderWarnings(
+            """{"hi": "Hello :name", "user": "Hello %name%", "sum": "Total: %.2f", "kept": "Bye :name", "note": "See below"}""",
+            """{"hi": "Bonjour", "user": "Bonjour", "sum": "Total", "kept": "Au revoir :name", "note": "Voir :ici"}"""
+        )
+        assertEquals(
+            setOf(":name", "%name%", "%.2f").map { "Placeholder '$it' present in reference locale is missing here" }.toSet(),
+            warnings.toSet()
+        )
+        assertEquals(3, warnings.size, warnings.toString())
+    }
+
+    @Test
     fun testExtraPlaceholderInTranslation() {
         val warnings = placeholderWarnings(
             """{"greeting": "Hello {name}!"}""",
@@ -108,6 +121,18 @@ class PlaceholderConsistencyInspectionTest : PlatformBaseTest() {
             """{"items": "{n, plural, =0 {rien} other {# éléments}}", "pronoun": "{g, select, male {il} other {iel}}"}"""
         )
         assertTrue(warnings.isEmpty(), warnings.toString())
+    }
+
+    @Test
+    fun testNameBetweenPercentSignsGivesOneWarning() {
+        val warnings = placeholderWarnings(
+            """{"due": "{n} due %date%", "from": "{n} from %sender%"}""",
+            """{"due": "{n} à payer", "from": "{n} reçus"}"""
+        )
+        assertEquals(
+            listOf("%date%", "%sender%").map { "Placeholder '$it' present in reference locale is missing here" },
+            warnings.sorted()
+        )
     }
 
     @Test

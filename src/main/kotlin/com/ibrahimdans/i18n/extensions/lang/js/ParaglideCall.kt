@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.lang.js
 
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.intellij.lang.javascript.JavascriptLanguage
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.project.Project
@@ -8,7 +9,6 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
-import com.intellij.psi.search.FilenameIndex
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.PsiSearchHelper
 
@@ -79,14 +79,13 @@ internal object ParaglideCall {
         // An alias (`$lib/…`, `@/…`) reads the same from every file; a relative path does not.
         written.firstOrNull { !it.startsWith(".") }?.let { return it }
         val from = file.virtualFile?.parent ?: return DEFAULT_SPECIFIER
-        val compiled = compiledMessages(project, scope) ?: return DEFAULT_SPECIFIER
+        val compiled = compiledMessages(project) ?: return DEFAULT_SPECIFIER
         val relative = VfsUtilCore.findRelativePath(from, compiled, '/') ?: return DEFAULT_SPECIFIER
         return if (relative.startsWith(".")) relative else "./$relative"
     }
 
     /** The `messages.js` Paraglide compiled: the one next to a `runtime.js`, outside `node_modules`. */
-    private fun compiledMessages(project: Project, scope: GlobalSearchScope): VirtualFile? =
-        FilenameIndex.getVirtualFilesByName("runtime.js", scope)
-            .filter { "/node_modules/" !in it.path }
+    private fun compiledMessages(project: Project): VirtualFile? =
+        ProjectFileLookup.named(project, "runtime.js")
             .firstNotNullOfOrNull { it.parent?.findChild("messages.js") }
 }

@@ -4,8 +4,10 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.actions.MoveI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
@@ -15,10 +17,13 @@ import com.intellij.openapi.ui.TestInputDialog
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.ui.awt.RelativePoint
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import java.awt.Point
 import java.awt.datatransfer.DataFlavor
+import javax.swing.JPanel
 
 /** The editor's actions on a key, from a row of the table. */
 class TableKeyActionsTest : PlatformBaseTest() {
@@ -217,5 +222,43 @@ class TableKeyActionsTest : PlatformBaseTest() {
 
         Assertions.assertTrue("common:gone" in said, said)
         Assertions.assertEquals("""{"save": "Save"}""", textOf(en))
+    }
+
+    /** *Show Usages* of [key] run to its end, the calls it listed being returned as their texts. */
+    private fun showUsages(key: String): List<String> {
+        val listed = mutableListOf<String>()
+        val actions = actions()
+        actions.listCalls = { calls, _, _ -> listed += calls.map { it.element!!.containingFile.name + ": " + it.element!!.text } }
+        val job = actions.showUsages(key, RelativePoint(JPanel(), Point()))
+        PlatformTestUtil.waitWithEventsDispatching("usages of $key not shown", { job.isCompleted }, 15)
+        return listed
+    }
+
+    @Test
+    fun `the calls of a key are listed`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+        addFileToProject("src/App.tsx", "const a = t('common:save');")
+        addFileToProject("src/Other.tsx", "const b = t('common:save');")
+
+        Assertions.assertEquals(listOf("App.tsx: 'common:save'", "Other.tsx: 'common:save'"), showUsages("common:save").sorted())
+    }
+
+    @Test
+    fun `the only call of a key is opened without a list`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+        val app = addFileToProject("src/App.tsx", "const a = t('common:save');")
+
+        Assertions.assertEquals(emptyList<String>(), showUsages("common:save"))
+        Assertions.assertTrue(FileEditorManager.getInstance(project).isFileOpen(app.virtualFile))
+    }
+
+    @Test
+    fun `a key without a call says so`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"dead": "Dead"}""")
+        var said = ""
+        TestDialogManager.setTestDialog { said = it; Messages.OK }
+
+        Assertions.assertEquals(emptyList<String>(), showUsages("common:dead"))
+        Assertions.assertEquals(PluginBundle.message("toolwindow.table.show.usages.none"), said)
     }
 }

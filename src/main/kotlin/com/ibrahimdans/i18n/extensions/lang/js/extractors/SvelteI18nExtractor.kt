@@ -21,7 +21,7 @@ import com.intellij.psi.util.PsiTreeUtil
  * The key is the call's first argument, or the `id` of the descriptor passed in its place —
  * `$_({ id: 'key', values: { name } })`. The `values` and `default` of either form hold no key.
  */
-class SvelteI18nExtractor(private val functions: Set<String> = ALL) : KeyExtractor {
+class SvelteI18nExtractor(private val functions: Set<String> = ALL) : KeyExtractor, KeyArgumentReader {
 
     companion object {
         /** `$json(key)` returns the messages under the key: it names an object as well as a leaf. */
@@ -37,8 +37,10 @@ class SvelteI18nExtractor(private val functions: Set<String> = ALL) : KeyExtract
 
     override fun canExtract(element: PsiElement): Boolean {
         if (element !is JSLiteralExpression || !element.isQuotedLiteral) return false
-        return messageCallOf(descriptorOf(element) ?: element) != null
+        return readsKeyAt(element)
     }
+
+    override fun readsKeyAt(argument: PsiElement): Boolean = messageCallOf(descriptorOf(argument) ?: argument) != null
 
     override fun extract(element: PsiElement): RawKey {
         val literal = element as? JSLiteralExpression ?: return RawKey(emptyList())
@@ -58,9 +60,9 @@ class SvelteI18nExtractor(private val functions: Set<String> = ALL) : KeyExtract
         return descriptorOf(literal) !== argument && messageCallOf(argument) != null
     }
 
-    /** The descriptor [literal] is the `id` of, or null. */
-    private fun descriptorOf(literal: JSLiteralExpression): JSObjectLiteralExpression? =
-        (literal.parent as? JSProperty)?.takeIf { it.name == ID }?.parent as? JSObjectLiteralExpression
+    /** The descriptor [value] is the `id` of, or null. */
+    private fun descriptorOf(value: PsiElement): JSObjectLiteralExpression? =
+        (value.parent as? JSProperty)?.takeIf { it.name == ID }?.parent as? JSObjectLiteralExpression
 
     /** The message store call taking [argument] first, or null. */
     private fun messageCallOf(argument: PsiElement): JSCallExpression? {

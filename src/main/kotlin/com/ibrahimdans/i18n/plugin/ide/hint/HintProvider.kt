@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.ellipsis
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
@@ -132,7 +133,7 @@ class HintProvider : DocumentationProvider, CompositeKeyResolver<PsiElement> {
                 ?: return@mapNotNull null
             // Escaping comes last, after rendering and truncation: entities must not be
             // counted in the truncated length, nor have their `&` escaped a second time.
-            val value = displayed.value().text?.let(InlangMessageRenderer::preview)?.unQuote()?.renderIcu()?.ellipsis(MAX_TRANSLATION_LENGTH)
+            val value = displayed.value().let(TranslationPsi::spelled).let(InlangMessageRenderer::preview)?.unQuote()?.renderIcu()?.ellipsis(MAX_TRANSLATION_LENGTH)
                 ?.let { StringUtil.escapeXmlEntities(it) }
                 ?: return@mapNotNull null
             val locale = StringUtil.escapeXmlEntities(source.localeLabel())

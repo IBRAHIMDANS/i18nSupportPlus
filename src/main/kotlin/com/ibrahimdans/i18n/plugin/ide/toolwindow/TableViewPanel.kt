@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
+import com.ibrahimdans.i18n.plugin.ide.inspection.UntranslatedValueInspection
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -12,6 +13,7 @@ import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.review.ShownReview
 import com.ibrahimdans.i18n.plugin.review.ui.ReviewCell
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
@@ -31,6 +33,10 @@ import javax.swing.JScrollPane
 import javax.swing.JTable
 import javax.swing.RowSorter
 import javax.swing.SortOrder
+import javax.swing.event.ChangeEvent
+import javax.swing.event.ListSelectionEvent
+import javax.swing.event.TableColumnModelEvent
+import javax.swing.event.TableColumnModelListener
 import javax.swing.table.TableRowSorter
 
 /**
@@ -123,6 +129,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     /** The configuration the rows were loaded under; what the default group is called depends on it. */
     private var config: Config = Config()
 
+    /** The locale the *Same as reference* filter compares with, resolved at each load. */
+    private var referenceLocale: String? = null
+
     /** The sources the rows were read from; whether the default group has a namespace to name depends on them. */
     private var sources: List<LocalizationSource> = emptyList()
     private var currentFilter: String = ""
@@ -206,8 +215,13 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
     private val scrollPane = JScrollPane(table)
 
+    /** The widths the user dragged, by column name: a reload keeps them over the automatic layout. */
+    private val draggedWidths = mutableMapOf<String, Int>()
+
     private fun stretchLocales() =
-        stretchLocaleColumns(table, leadingColumns, shownLocales.size, scrollPane.viewport.width)
+        stretchLocaleColumns(table, leadingColumns, shownLocales.size, scrollPane.viewport.width) {
+            tableModel.getColumnName(it.modelIndex) in draggedWidths
+        }
 
     init {
         // Not AUTO_RESIZE_ALL_COLUMNS: that split the viewport in equal shares, so the key
@@ -220,6 +234,18 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         // whether to start the in-place editor and F4 which locale's file to open. With row
         // selection alone JTable reports no column at all, and both would have to guess.
         table.cellSelectionEnabled = true
+        table.columnModel.addColumnModelListener(object : TableColumnModelListener {
+            override fun columnMarginChanged(e: ChangeEvent) {
+                // Set only while a header border is dragged: the layout's own widths are not the user's.
+                val column = table.tableHeader.resizingColumn ?: return
+                draggedWidths[tableModel.getColumnName(column.modelIndex)] = column.width
+            }
+
+            override fun columnAdded(e: TableColumnModelEvent) = Unit
+            override fun columnRemoved(e: TableColumnModelEvent) = Unit
+            override fun columnMoved(e: TableColumnModelEvent) = Unit
+            override fun columnSelectionChanged(e: ListSelectionEvent) = Unit
+        })
         table.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 // Only the read-only key column opens the edit dialog: on locale
@@ -345,6 +371,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val discovered = viewModel.getLocales(project, moduleConfig)
         locales = discovered
         val namespaces = viewModel.namespaceFilters(rows)
+        val reference = ReferenceLocale.of(moduleConfig, config, discovered)
         val root = resolveReviewRoot()
         val loadedSources = TranslationDataLoader.findSources(project, moduleConfig)
         val gitStale = GitStaleKeys.cachedStaleByLocale(project, loadedSources)
@@ -356,6 +383,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
             appliedLoad = number
             gitStaleCells = gitStale
             sources = loadedSources
+            referenceLocale = reference
             reviewRoot = root
             reviews = loadedReviews
             filters.updateStatusEntries(reviews)
@@ -388,7 +416,12 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         rebuildPending = table.isEditing
         if (rebuildPending) return
         val shown = viewModel.visibleLocales(locales, hiddenLocales)
-        val filtered = viewModel.visibleRows(allRows, currentFilter, filters.namespace, filters.status, shown, reviews, config::parentLocale)
+        // The inspection profile is read only for the filter that needs it.
+        val same = if (filters.status != StatusFilter.SAME_AS_REFERENCE) SameAsReference()
+        else SameAsReference(referenceLocale, UntranslatedValueInspection.ignoredValuesOf(project))
+        val filtered = viewModel.visibleRows(
+            allRows, currentFilter, filters.namespace, filters.status, shown, reviews, config::parentLocale, same
+        )
         val withNamespace = viewModel.showsNamespaceColumn(filters.namespace, viewModel.namespaceFilters(allRows))
         rebuildTable(filtered, shown, withNamespace)
         updateEmptyText()
@@ -439,6 +472,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
         layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited,
             namespaceNamed = filters.namespace is NamespaceFilter.Named, fuzzy = ::cellFuzzy)
+        table.columnModel.columns.toList().forEach { column ->
+            draggedWidths[tableModel.getColumnName(column.modelIndex)]?.let { column.preferredWidth = it }
+        }
         stretchLocales()
 
         val sorter = TableRowSorter(tableModel)

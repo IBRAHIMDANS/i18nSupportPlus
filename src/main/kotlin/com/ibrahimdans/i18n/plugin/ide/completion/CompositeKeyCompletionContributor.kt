@@ -14,9 +14,11 @@ import com.ibrahimdans.i18n.plugin.tree.ContextOption
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.tree.Tree
+import com.ibrahimdans.i18n.plugin.utils.KeyElementType
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.nullableToList
 import com.ibrahimdans.i18n.plugin.utils.unQuote
@@ -65,8 +67,8 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
 
     private fun isKey(element: PsiElement): Boolean =
         lang.canExtractKey(element, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }) ||
-            // The start of `t('errors.' + code)`.
-            lang.computedKeyOf(element) != null
+            // The start of `t('errors.' + code)`, not the end of `t(prefix + '.title')`.
+            lang.computedKeyOf(element)?.keyElements?.firstOrNull()?.type == KeyElementType.LITERAL
 
     /**
      * Groups plural forms under their base key, so that a plural is offered once.
@@ -181,7 +183,7 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
             ?: parent::findChild
         names.forEach { name ->
             PluralGroup.displayableValue(nodeOf(name))
-                ?.value()?.text?.unQuote()
+                ?.value()?.let(TranslationPsi::spelled)?.unQuote()
                 ?.let { values.putIfAbsent(name, it) }
         }
         return names

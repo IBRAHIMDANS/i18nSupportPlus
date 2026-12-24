@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 import com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
+import com.ibrahimdans.i18n.plugin.ide.actions.ProofreadTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.dialog.Mode
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
@@ -22,7 +23,9 @@ import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.awt.RelativePoint
 import com.intellij.util.concurrency.AppExecutorUtil
+import java.awt.Point
 import java.awt.event.MouseEvent
 import javax.swing.JCheckBoxMenuItem
 import javax.swing.JMenuItem
@@ -71,8 +74,8 @@ internal interface TableMenuHost {
 /**
  * The two menus of the Table View and the row actions behind them: right-clicking a row offers
  * editing the key, opening its file — Enter and F4 too, see [TableKeyboard] —, copying, renaming, moving
- * and deleting it, the review decisions on the selected cells and machine translation of the
- * selected cells or of the column's locale; right-clicking the header picks which locale columns show.
+ * and deleting it, the review decisions on the selected cells, machine translation of the
+ * selected cells or of the column's locale and the proofreading of the selection; right-clicking the header picks which locale columns show.
  */
 internal class TableContextMenu(
     private val project: Project,
@@ -122,6 +125,8 @@ internal class TableContextMenu(
         menu.add(JMenuItem(PluginBundle.message("toolwindow.table.open.file")).apply {
             addActionListener { openSelectedRowFile() }
         })
+        menu.add(showUsagesMenuItem(keys))
+        acceptDraftsMenuItem()?.let(menu::add)
         menu.addSeparator()
         keyMenuItems(keys).forEach(menu::add)
         // Non-orphan rows of the selection are left out, and the label counts only what is deleted.
@@ -142,12 +147,57 @@ internal class TableContextMenu(
             menu.addSeparator()
             reviewItems.forEach(menu::add)
         }
-        val machineItems = listOfNotNull(translateSelectionMenuItem(), fillMenuItem(column), retranslateMenuItem(column))
-        if (machineItems.isNotEmpty()) {
-            menu.addSeparator()
-            machineItems.forEach(menu::add)
-        }
+        val machineItems = listOfNotNull(
+            translateSelectionMenuItem(), fillMenuItem(column), retranslateMenuItem(column), proofreadMenuItem()
+        )
+        menu.addSeparator()
+        machineItems.forEach(menu::add)
         menu.show(table, x, y)
+    }
+
+    /** *Show Usages*, on one selected key: the calls of the code, listed under the selected row. */
+    internal fun showUsagesMenuItem(keys: List<String>): JMenuItem {
+        val single = keys.singleOrNull()
+        return JMenuItem(PluginBundle.message("toolwindow.table.show.usages")).apply {
+            name = "toolwindow.table.show.usages"
+            isEnabled = single != null
+            if (single == null) toolTipText = PluginBundle.message("toolwindow.table.one.key")
+            addActionListener {
+                val table = host.table
+                val cell = table.getCellRect(table.selectedRow, host.keyColumn, true)
+                single?.let { keyActions.showUsages(it, RelativePoint(table, Point(cell.x, cell.y + cell.height))) }
+            }
+        }
+    }
+
+    /** *Accept Fuzzy Translation*, the selected PO drafts taken as they are; null when none is selected. */
+    internal fun acceptDraftsMenuItem(): JMenuItem? {
+        val table = host.table
+        val drafts = host.rows.associate { it.key to it.fuzzy }
+        val locales = table.selectedColumns.toList().mapNotNull(host::localeAt)
+        val cells = table.selectedRows.toList().flatMap { row ->
+            val key = table.getValueAt(row, host.keyColumn) as? String ?: return@flatMap emptyList()
+            locales.filter { it in drafts[key].orEmpty() }.map { key to it }
+        }
+        if (cells.isEmpty()) return null
+        val label = if (cells.size > 1) PluginBundle.message("toolwindow.table.accept.drafts", cells.size)
+        else PluginBundle.message("toolwindow.table.accept.draft")
+        return JMenuItem(label).apply {
+            name = "toolwindow.table.accept.draft"
+            addActionListener { acceptDrafts(cells) }
+        }
+    }
+
+    private fun acceptDrafts(cells: List<Pair<String, String>>) {
+        val left = FuzzyDrafts(viewModel).accept(project, cells, moduleConfig)
+        if (left.isNotEmpty()) {
+            Messages.showErrorDialog(
+                project,
+                PluginBundle.message("toolwindow.table.accept.draft.failed", left.joinToString { "${it.first} (${it.second})" }),
+                PluginBundle.message("toolwindow.table.accept.draft.command"),
+            )
+        }
+        host.refresh()
     }
 
     private val keyActions = TableKeyActions(project, moduleConfig, host::refresh)
@@ -180,7 +230,7 @@ internal class TableContextMenu(
         if (columns.isNotEmpty()) return columns.associateWith { keys }
         val rows = host.rows.filter { it.key in keys }
         return host.shownLocales.filter { it != source }
-            .associateWith { locale -> rows.filter { it.values[locale].isNullOrBlank() }.map { it.key } }
+            .associateWith { locale -> rows.filter { it.values[locale].isNullOrBlank() || locale in it.fuzzy }.map { it.key } }
             .filterValues { it.isNotEmpty() }
     }
 
@@ -198,6 +248,38 @@ internal class TableContextMenu(
             isEnabled = count > 0
             if (count == 0) toolTipText = PluginBundle.message("toolwindow.table.translate.selected.none")
             addActionListener { MachineFill.translateKeys(project, moduleConfig, source, wanted, provider, onWritten = host::refresh) }
+        }
+    }
+
+    /**
+     * What *Proofread Selection…* reads again, `locale -> keys`: the selected keys, in the locales of the selected
+     * cells — the locales shown when the selection has none —, the [reference] left out.
+     */
+    internal fun selectedToProofread(reference: String): Map<String, List<String>> {
+        val table = host.table
+        val keys = table.selectedRows.toList().mapNotNull { table.getValueAt(it, host.keyColumn) as? String }
+        if (keys.isEmpty()) return emptyMap()
+        val locales = table.selectedColumns.toList().mapNotNull(host::localeAt).ifEmpty { host.shownLocales }
+        return locales.filter { it != reference }.associateWith { keys }
+    }
+
+    /**
+     * *Proofread Selection…*, the *Proofread Translations* action on the selected keys. Disabled, saying why, without
+     * an LLM engine or without a locale to read against the reference.
+     */
+    internal fun proofreadMenuItem(): JMenuItem {
+        val reference = ReferenceLocale.of(moduleConfig, Settings.getInstance(project).config(), host.locales)
+        val wanted = reference?.let(::selectedToProofread).orEmpty()
+        val reason = when {
+            ProofreadTranslationsAction.proofreader(project) == null -> "action.proofread.disabled"
+            wanted.isEmpty() -> "toolwindow.table.proofread.selected.none"
+            else -> null
+        }
+        return JMenuItem(PluginBundle.message("toolwindow.table.proofread.selected")).apply {
+            name = "toolwindow.table.proofread.selected"
+            isEnabled = reason == null
+            toolTipText = reason?.let { PluginBundle.message(it) }
+            addActionListener { ProofreadTranslationsAction.proofread(project, moduleConfig, wanted) }
         }
     }
 

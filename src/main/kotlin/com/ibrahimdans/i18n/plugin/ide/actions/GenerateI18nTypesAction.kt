@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.readableFile
@@ -30,9 +31,7 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VfsUtilCore
-import com.intellij.psi.search.FilenameIndex
 import com.intellij.platform.ide.progress.withBackgroundProgress
-import com.intellij.psi.search.GlobalSearchScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -292,9 +291,8 @@ class GenerateI18nTypesAction : AnAction() {
          */
         private fun competingDeclarations(project: Project, target: Target): List<String> {
             val ownPath = targetFileOf(target)
-            return FilenameIndex.getAllFilesByExt(project, "ts", GlobalSearchScope.projectScope(project))
-                .filter { it.name.endsWith(".d.ts") && it.path != ownPath && it.path.startsWith("${target.rootPath}/") }
-                .filter { "/node_modules/" !in it.path }
+            return ProjectFileLookup.find(project) { it.endsWith(".d.ts") }
+                .filter { !it.isDirectory && it.path != ownPath && it.path.startsWith("${target.rootPath}/") }
                 .filter { I18nextTypesGenerator.declaresCustomTypes(VfsUtilCore.loadText(it)) }
                 .map { it.path }
                 .sorted()

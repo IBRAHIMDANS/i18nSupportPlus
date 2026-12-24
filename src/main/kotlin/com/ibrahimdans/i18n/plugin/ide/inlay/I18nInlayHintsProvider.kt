@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.ellipsis
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
@@ -106,7 +107,7 @@ open class I18nInlayHintsProvider : InlayHintsProvider, CompositeKeyResolver<Psi
                     .filter { it.unresolved.isEmpty() }
                     .firstNotNullOfOrNull { PluralGroup.displayableValue(it.element) }
                     // A Paraglide message with variants is a JSON array: shown as its catch-all branch.
-                    ?.value()?.text?.let(InlangMessageRenderer::preview)?.unQuote()
+                    ?.value()?.let(TranslationPsi::spelled)?.let(InlangMessageRenderer::preview)?.unQuote()
                     ?.renderIcu()
                     ?.ellipsis(config.foldingMaxLength)
                     ?: return

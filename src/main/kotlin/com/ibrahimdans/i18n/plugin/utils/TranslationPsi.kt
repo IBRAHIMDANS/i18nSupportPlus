@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
 import com.intellij.json.psi.JsonElementGenerator
 import com.intellij.json.psi.JsonFile
 import com.intellij.json.psi.JsonLiteral
+import com.intellij.json.psi.JsonNullLiteral
 import com.intellij.json.psi.JsonArray
 import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonProperty
@@ -187,12 +188,19 @@ object TranslationPsi {
         else -> null
     }
 
+    /** Whether [value] is a JSON or YAML `null`: a key not translated yet, shown and exported as empty. */
+    fun isNull(value: PsiElement): Boolean = value is JsonNullLiteral || isYaml(value) && YamlTranslationPsi.isNull(value)
+
+    /** [value] as the editor shows it: its spelling, and nothing for a `null`. */
+    fun spelled(value: PsiElement): String = if (isNull(value)) "" else value.text
+
     /**
      * The text of a value element — a JSON string literal, a YAML scalar or key-value — or the
      * element's raw text for anything else.
      */
     fun readValue(element: PsiElement): String? {
         if (element is JsonStringLiteral) return element.value
+        if (element is JsonNullLiteral) return ""
         if (isYaml(element)) return YamlTranslationPsi.readValue(element) ?: element.text
         // A Laravel translation file's value, through the PHP format's own reader.
         valuesOf(element)?.let { return it.readValue(element) ?: element.text }
@@ -206,7 +214,7 @@ object TranslationPsi {
 
     /** Replaces the value [element] stands for with [newValue]; nothing for an unknown element. */
     fun replaceValue(element: PsiElement, newValue: String, project: Project) {
-        if (element is JsonStringLiteral) {
+        if (element is JsonStringLiteral || element is JsonNullLiteral) {
             element.replace(JsonElementGenerator(project).createStringLiteral(newValue))
             return
         }

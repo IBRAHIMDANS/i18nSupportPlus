@@ -56,6 +56,8 @@ class TranslationAgentTools(private val project: Project) {
         /** What the team wrote about the key, and the characters its translation may take; left out of the answer when unsaid. */
         val description: String? = null,
         val maxLength: Int? = null,
+        /** The fuzzy draft the file holds: not a translation yet, a value written replaces it. */
+        val draft: String? = null,
     )
 
     /**
@@ -108,14 +110,16 @@ class TranslationAgentTools(private val project: Project) {
      */
     fun missing(moduleName: String?, locale: String, limit: Int): MissingPage {
         val (name, module) = scopes.named(moduleName)
-        val (source, translations, items) = snapshot(module, locale)
+        val (source, translations, items, drafts) = snapshot(module, locale)
         val notes = KeyNotes.spelled(project, module)
         val pluralSeparator = Settings.getInstance(project).config().pluralSeparator
         val page = items.take(limit.coerceAtLeast(1)).map {
             val note = KeyNotes.noteFor(notes, it.key, pluralSeparator)
-            Missing(it.key, it.sent, it.needsReview, it.skipped, note?.description?.ifBlank { null }, note?.maxLength)
+            val draft = translations[it.key]?.get(locale)?.takeIf { _ -> locale in drafts[it.key].orEmpty() }
+            Missing(it.key, it.sent, it.needsReview, it.skipped, note?.description?.ifBlank { null }, note?.maxLength, draft)
         }
-        val existing = translations.values.mapNotNull { values ->
+        // A draft is no example of the terminology in place: nobody has read it yet.
+        val existing = MachineFill.withoutDrafts(translations, drafts, source).values.mapNotNull { values ->
             val text = values[source]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             values[locale]?.takeIf { it.isNotBlank() }?.let { text to it }
         }
@@ -199,9 +203,10 @@ class TranslationAgentTools(private val project: Project) {
         if (plan.stamps.changed()) {
             // What the write will leave as it is: a value changed since the plan read it.
             val now = TranslationDataLoader.loadAllTranslations(project, plan.module)
+            val drafts = TranslationDataLoader.fuzzyTranslations(project, plan.module)
             val changed = accepted.keys.filter { key ->
                 val value = now[key]?.get(plan.locale)
-                plan.replaced[key]?.let { value != it } ?: !value.isNullOrBlank()
+                plan.replaced[key]?.let { value != it } ?: (!value.isNullOrBlank() && plan.locale !in drafts[key].orEmpty())
             }
             changed.forEach { key -> accepted.remove(key); rejected[key] = CHANGED }
         }
@@ -262,8 +267,16 @@ class TranslationAgentTools(private val project: Project) {
         return GitStaleKeys.staleByLocale(project, TranslationDataLoader.findSources(project, module))
     }
 
-    /** [module]'s source locale and translations (`key -> locale -> value`), and what [locale] lacks, sorted by key. */
-    private data class Snapshot(val source: String, val translations: Map<String, Map<String, String>>, val items: List<MachineFill.Item>)
+    /**
+     * [module]'s source locale and translations (`key -> locale -> value`), and what [locale] lacks, sorted by key —
+     * the fuzzy [drafts] (`key -> locales`) included.
+     */
+    private data class Snapshot(
+        val source: String,
+        val translations: Map<String, Map<String, String>>,
+        val items: List<MachineFill.Item>,
+        val drafts: Map<String, Set<String>>,
+    )
 
     private fun snapshot(module: ModuleConfig?, locale: String): Snapshot {
         val locales = TranslationDataLoader.discoverLocales(project, module)
@@ -272,7 +285,10 @@ class TranslationAgentTools(private val project: Project) {
         if (locale == source) throw Refused("'$locale' is the reference locale: it is translated from, not into")
         val config = Settings.getInstance(project).config()
         val translations = TranslationDataLoader.loadAllTranslations(project, module)
-        return Snapshot(source, translations, MachineFill.itemsOf(translations, source, locale, config.keySeparator, config.parentLocale(locale)))
+        val drafts = TranslationDataLoader.fuzzyTranslations(project, module)
+        val read = MachineFill.withoutDrafts(translations, drafts, source)
+        val items = MachineFill.itemsOf(read, source, locale, config.keySeparator, config.parentLocale(locale))
+        return Snapshot(source, translations, items, drafts)
     }
 
     private fun sourceOf(module: ModuleConfig?, locales: List<String>): String? =

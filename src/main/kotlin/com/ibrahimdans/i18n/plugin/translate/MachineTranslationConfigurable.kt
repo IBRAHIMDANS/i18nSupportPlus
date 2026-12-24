@@ -44,14 +44,16 @@ class MachineTranslationConfigurable(private val project: Project) : SearchableC
         typed.firstOrNull { (engine, key) -> key.isNotEmpty() && originOf(engine.url) == null }?.let { (engine, _) ->
             throw ConfigurationException(PluginBundle.message("settings.translate.key.badUrl", engine.name))
         }
+        val entered = copy.engines.filter { engine -> panel?.entered(engine) == true && typed.none { it.first.id == engine.id } }.map { it.copy() }
         val removed = settings.state.engines.map { it.id } - copy.engines.map { it.id }.toSet() - idsInOtherProjects()
         // Detached: the form stays open on `copy`, and what is typed next waits for the next Apply.
         settings.loadState(copy.detached())
         panel?.keys?.clear()
-        if (typed.isEmpty() && removed.isEmpty()) return
+        if (typed.isEmpty() && removed.isEmpty() && entered.isEmpty()) return
         keyStorage.execute {
             removed.forEach { PasswordSafeApiKeys.forgetEngine(it) }
             typed.forEach { (engine, key) -> engine.bindKey(PasswordSafeApiKeys, key) }
+            entered.forEach { it.bindAddress(PasswordSafeApiKeys) }
         }
     }
 

@@ -97,10 +97,12 @@ internal object ConstantKeyResolver {
     }
 
     /** The key the constant passed as [argument] holds, or null when it is no constant holding exactly one. */
-    fun callKey(argument: PsiElement): RawKey? {
-        if (!isKeyArgument(argument)) return null
-        val literal = literalsOf(argument as JSReferenceExpression).singleOrNull() ?: return null
-        return keyAt(argument, literal)
+    fun callKey(argument: PsiElement): RawKey? = callKeys(argument).values.singleOrNull()
+
+    /** Every key the constant passed as [argument] may hold, one per branch of a conditional, by the literal writing it. */
+    fun callKeys(argument: PsiElement): Map<PsiElement, RawKey> {
+        if (!isKeyArgument(argument)) return emptyMap()
+        return literalsOf(argument as JSReferenceExpression).mapNotNull { literal -> keyAt(argument, literal)?.let { literal to it } }.toMap()
     }
 
     /**

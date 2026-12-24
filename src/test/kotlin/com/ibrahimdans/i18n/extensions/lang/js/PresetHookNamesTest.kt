@@ -61,7 +61,7 @@ class PresetHookNamesTest : PlatformBaseTest() {
                 "const { t } = ${rule.name}('common', { ${rule.keyPrefixOption}: 'button.primary' });",
             )
             val rewrite = ReadAction.compute<String?, RuntimeException> {
-                JsKeyRenameSites.prefixRewrite(literal(file, "button.primary"), listOf("button"), "action", listOf("common"), config)?.text
+                JsKeyRenameSites.keyPrefixAt(literal(file, "button.primary"), listOf("button"), "action", config)?.rewrite?.text
             }
             Assertions.assertEquals("'action.primary'", rewrite, rule.name)
         }

@@ -77,8 +77,11 @@ class KeyMaintenanceTools(private val project: Project) {
     /** [dynamic]: a key built at runtime (`` t(`status.${'$'}{kind}`) ``) may reach it, which no search lists. */
     data class UsagePage(val module: String, val key: String, val defined: Boolean, val total: Int, val dynamic: Boolean, val usages: List<Usage>)
 
-    /** [dynamicUsages]: the keys built at runtime that may still spell the old key, not rewritten. */
-    data class RenameResult(val key: String, val newKey: String, val files: Int, val callSites: Int, val dynamicUsages: List<String>)
+    /**
+     * [dynamicUsages]: the keys built at runtime that may still spell the old key, not rewritten.
+     * [splitPrefixes]: the hooks' key prefixes some calls of which no longer find their key ([KeyLevelRename.Plan.splitPrefixes]).
+     */
+    data class RenameResult(val key: String, val newKey: String, val files: Int, val callSites: Int, val dynamicUsages: List<String>, val splitPrefixes: List<String>)
 
     /**
      * [usages] is null when the code was not searched (the IDE indexing) or cannot be; [usageNote] then
@@ -132,7 +135,8 @@ class KeyMaintenanceTools(private val project: Project) {
     /**
      * The missing, orphan and empty keys of every locale of [moduleName], or of every module when
      * null, compared with each module's reference locale, and what is wrong with each locale's
-     * values, as `i18n-check` reports them; the locales the project does not check are left out.
+     * values, as `i18n-check` reports them, with the lost `:name`, `%name%` or `%.2f` it leaves out: an agent
+     * must learn that it lost one. The locales the project does not check are left out.
      * Needs a read action. The unused keys come from [withUnused].
      */
     fun check(moduleName: String?): List<ModuleCheck> {
@@ -145,7 +149,7 @@ class KeyMaintenanceTools(private val project: Project) {
             val translations = TranslationDataLoader.loadAllTranslations(project, module)
             val problems = LocaleCheck.run(translations, reference, config::aliasedLocale, config::parentLocale)
                 .filter { checked(it.locale) }
-            val values = ValueCheck.run(translations, reference).filter { (locale, found) -> checked(locale) && found.isNotEmpty() }
+            val values = ValueCheck.run(translations, reference, unbraced = true).filter { (locale, found) -> checked(locale) && found.isNotEmpty() }
             ModuleCheck(name, reference, problems.sumOf { it.count } + values.values.sumOf { it.size }, problems, null, values)
         }
     }
@@ -281,7 +285,7 @@ class KeyMaintenanceTools(private val project: Project) {
             newName.isEmpty() || newPath.any { it.isEmpty() } -> throw Refused("Invalid new key '$newKey'")
             key == newKey -> throw Refused("The new key is the key itself")
             namespaceOf(key) != namespaceOf(newKey) || oldPath.size != newPath.size || oldPath.dropLast(1) != newPath.dropLast(1) ->
-                throw Refused("Only the last segment of a key is renamed: '$key' can become '${spell(key, oldPath.dropLast(1) + newName)}'. Moving a key to another level or namespace is done in the IDE")
+                throw Refused("Only the last segment of a key is renamed: '$key' can become '${spell(key, oldPath.dropLast(1) + newName)}'. i18n_move_key moves a key to another namespace; to another level, it is done in the IDE")
         }
         val translations = TranslationDataLoader.loadAllTranslations(project, module)
         val form = PluralKey.stripSuffix(key, config.pluralSeparator)
@@ -300,7 +304,7 @@ class KeyMaintenanceTools(private val project: Project) {
             )
         }
         val stamps = DocumentStamps.of(plan.edits.map { it.document })
-        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages), plan, stamps)
+        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes), plan, stamps)
     }
 
     /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned. Runs on the EDT. */

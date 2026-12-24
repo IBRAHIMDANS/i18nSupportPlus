@@ -14,6 +14,7 @@ import com.ibrahimdans.i18n.plugin.utils.InlangMessageRenderer
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.ellipsis
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
@@ -101,7 +102,7 @@ abstract class FoldingBuilderBase(private val lang: Lang) : FoldingBuilderEx(), 
                             if (!processedRanges.add(foldRange)) return@mapNotNull null
                             FoldingDescriptor(node, foldRange, null,
                                 PluralGroup.displayableValue(resolved.reference.element)
-                                    ?.value()?.text?.let(InlangMessageRenderer::preview)
+                                    ?.value()?.let(TranslationPsi::spelled)?.let(InlangMessageRenderer::preview)
                                     ?.unQuote()?.renderIcu()?.ellipsis(config.foldingMaxLength) ?: "")
                         }
                 }

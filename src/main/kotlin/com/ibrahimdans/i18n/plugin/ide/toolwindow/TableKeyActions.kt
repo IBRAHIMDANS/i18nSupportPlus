@@ -1,5 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesBundleKeys
+import com.ibrahimdans.i18n.plugin.ide.IdeKeyUsageIndex
 import com.ibrahimdans.i18n.plugin.ide.actions.DeleteI18nKeyAction
 import com.ibrahimdans.i18n.plugin.ide.actions.ExistingKeyFinder
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyLevelRename
@@ -8,16 +10,36 @@ import com.ibrahimdans.i18n.plugin.ide.actions.RenameI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
+import com.ibrahimdans.i18n.plugin.ide.usages.usagePresentation
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
+import com.intellij.codeInsight.navigation.PsiTargetNavigator
+import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.progress.ProgressManager
+import com.intellij.openapi.progress.coroutineToIndicator
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.platform.ide.progress.withBackgroundProgress
+import com.intellij.psi.PsiElement
+import com.intellij.psi.SmartPointerManager
+import com.intellij.psi.SmartPsiElementPointer
+import com.intellij.ui.awt.RelativePoint
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.awt.datatransfer.StringSelection
+import java.util.function.Supplier
 
 /**
  * The editor's actions on a key — copy, rename, move, delete — on a row of the table or a node of the
@@ -27,6 +49,67 @@ import java.awt.datatransfer.StringSelection
 internal class TableKeyActions(private val project: Project, private val module: ModuleConfig?, private val refresh: () -> Unit) {
 
     private val config get() = Settings.getInstance(project).config()
+
+    /** Lists several [calls][SmartPsiElementPointer] in the platform's navigation popup; replaced by tests, which show none. */
+    internal var listCalls: (List<SmartPsiElementPointer<PsiElement>>, String, RelativePoint) -> Unit = { calls, title, at ->
+        PsiTargetNavigator(Supplier<Collection<PsiElement>> { calls.mapNotNull { it.element } })
+            .presentationProvider { usagePresentation(it) }
+            .createPopup(project, title)
+            .show(at)
+    }
+
+    /**
+     * Lists the code's calls of [key] at [at], in the platform's navigation popup; a single one is opened at once.
+     * The search runs off the EDT under a progress the user can cancel.
+     */
+    fun showUsages(key: String, at: RelativePoint): Job = PluginCoroutineScope.of(project).launch {
+        val title = PluginBundle.message("toolwindow.table.show.usages.title", key)
+        val found = withBackgroundProgress(project, title, cancellable = true) {
+            coroutineToIndicator {
+                DumbService.getInstance(project).waitForSmartMode()
+                usagesOf(key)
+            }
+        }
+        withContext(Dispatchers.EDT) { present(found, title, at) }
+    }
+
+    /** The [calls] of a key, the [single] one's place when it has only one, and whether a runtime-built key reaches it. */
+    private class Usages(val calls: List<SmartPsiElementPointer<PsiElement>>, val single: Pair<VirtualFile, Int>?, val dynamic: Boolean)
+
+    /** What the *Usage* column counts for [key], as places. Off the EDT. */
+    private fun usagesOf(key: String): Usages {
+        val index = IdeKeyUsageIndex(project, module)
+        val pointers = SmartPointerManager.getInstance(project)
+        val indexed = index.readUsages(key) { pointers.createSmartPsiElementPointer(it) }
+        // A resource bundle's key is read by calls the index does not see, see KeyUsageCounts.
+        val referred = CodeUsageIndexService.readStep {
+            PropertiesBundleKeys.usagesOf(project, key).map { pointers.createSmartPsiElementPointer(it) }
+        }
+        val calls = if (referred.size > indexed.size) referred else indexed
+        val single = calls.singleOrNull()?.let { pointer -> CodeUsageIndexService.readStep { placeOf(pointer) } }
+        val dynamic = calls.isEmpty() && key in index.dynamicallyReached(listOf(key))
+        return Usages(calls, single, dynamic)
+    }
+
+    private fun placeOf(pointer: SmartPsiElementPointer<PsiElement>): Pair<VirtualFile, Int>? {
+        val element = pointer.element ?: return null
+        val injection = InjectedLanguageManager.getInstance(project)
+        val file = injection.getTopLevelFile(element).virtualFile ?: return null
+        return file to injection.injectedToHost(element, element.textRange).startOffset
+    }
+
+    private fun present(found: Usages, title: String, at: RelativePoint) {
+        val single = found.single
+        when {
+            single != null -> OpenFileDescriptor(project, single.first, single.second).navigate(true)
+            found.calls.isEmpty() -> Messages.showInfoMessage(
+                project,
+                PluginBundle.message(if (found.dynamic) "toolwindow.table.show.usages.dynamic" else "toolwindow.table.show.usages.none"),
+                title,
+            )
+            else -> listCalls(found.calls, title, at)
+        }
+    }
 
     /** Puts [keys] in the clipboard, one per line, as the code writes them. */
     fun copy(keys: List<String>) {

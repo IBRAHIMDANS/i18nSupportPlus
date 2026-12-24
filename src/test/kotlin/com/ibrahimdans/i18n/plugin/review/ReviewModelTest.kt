@@ -237,6 +237,43 @@ class ReviewModelTest {
     }
 
     @Test
+    fun `an engine's remark marks the value to review, signed by the engine, the origin kept`() {
+        val remark = EngineRemark("Chariot", "Cart", "en", "Claude", "Unusual word", "Panier")
+        val remarked = ReviewEdits.remark(emptyMap(), key, remark, "Alice", "T1")
+
+        val review = remarked.getValue(key)
+        assertEquals(ShownReview.TO_REVIEW, shown(review, "Chariot", ReviewSource.of("en", "Cart")))
+        assertEquals("Alice", review.by)
+        assertEquals(Review.ORIGIN_MANUAL, review.origin)
+        val event = review.thread.single()
+        assertEquals(listOf("machine:Claude", "Unusual word", "Panier"), listOf(event.by, event.text, event.suggestion))
+        assertEquals(remarked, ReviewCodec.read(ReviewCodec.write(remarked)), "kept by the file")
+    }
+
+    @Test
+    fun `a second remark on the same texts is not added, one on a changed text is`() {
+        val remark = EngineRemark("Chariot", "Cart", "en", "Claude", "Unusual word")
+        val once = ReviewEdits.remark(emptyMap(), key, remark, "Alice", "T1")
+
+        assertEquals(once, ReviewEdits.remark(once, key, remark.copy(text = "Said otherwise", engine = "Gemini"), "Bob", "T2"))
+        val approved = ReviewEdits.decide(once, key, ReviewState.APPROVED, "Chariot", "Alice", "T3")
+        assertEquals(approved, ReviewEdits.remark(approved, key, remark, "Bob", "T4"), "a person answered it")
+        assertEquals(2, ReviewEdits.remark(once, key, remark.copy(value = "Caddie"), "Bob", "T2").getValue(key).thread.size)
+        assertEquals(2, ReviewEdits.remark(once, key, remark.copy(source = "Basket"), "Bob", "T2").getValue(key).thread.size)
+    }
+
+    @Test
+    fun `changes a person requested stay requested when an engine remarks on the same value`() {
+        val requested = ReviewEdits.decide(emptyMap(), key, ReviewState.CHANGES_REQUESTED, "Chariot", "Alice", "T1", "Say Panier")
+
+        val review = ReviewEdits.remark(requested, key, EngineRemark("Chariot", "Cart", "en", "Claude", "Unusual word"), "Bob", "T2").getValue(key)
+
+        assertEquals(ReviewState.CHANGES_REQUESTED, review.state)
+        assertEquals("Alice", review.by)
+        assertEquals(ReviewEventKind.COMMENT, review.thread.last().kind)
+    }
+
+    @Test
     fun `resolving an entry changes nothing else, and it opens again`() {
         val requested = ReviewEdits.decide(emptyMap(), key, ReviewState.CHANGES_REQUESTED, "Chariot", "Alice", "T1", "Say Panier")
         val commented = ReviewEdits.comment(requested, key, "Chariot", "Bob", "T2", "Hm")

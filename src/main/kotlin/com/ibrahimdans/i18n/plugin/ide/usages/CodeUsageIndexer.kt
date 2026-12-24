@@ -63,12 +63,14 @@ internal class PrefixedSite(
 /**
  * A key literal built at runtime, by its [text] unquoted, its hook's namespace and key prefix written in, and the [shape] of the keys it may produce.
  * [isKey] when it is known to stand where a key is read — the first argument of a translation call —, a template being indexed wherever it is.
+ * [source] is the other file the key is written in, when the call names a constant declared there.
  */
 internal class DynamicSite(
     val text: String,
     val shape: DynamicReach.Shape,
     val isKey: Boolean,
     override val host: String,
+    val source: VirtualFile? = null,
 ) : CodeSite {
     override val path: List<String> get() = emptyList()
 }
@@ -116,7 +118,10 @@ internal class CodeUsageIndexer(private val project: Project, private val config
         // An Angular marker names its key inside metadata (`:@@home.title:Welcome`): its id is compared.
         val angularId = languages.firstNotNullOfOrNull { it.metadataKeyOf(element) }
         val literal = languages.firstNotNullOfOrNull { it.resolveLiteral(element) }
-        if (angularId == null && literal == null) return
+        if (angularId == null && literal == null) {
+            if (!generated && readsObject(element)) sites += constantObjectSites(element, host)
+            return
+        }
         // Read once when the element is its own literal, as a JS string is: the hook is resolved for both reads.
         val ownKey = lazy { rawKeyOf(element) }
         if (!generated) {
@@ -136,29 +141,46 @@ internal class CodeUsageIndexer(private val project: Project, private val config
      * The keys [literal] uses without naming them: those a template or a concatenation may produce, and
      * those under the object a call reads whole (`t('menu', { returnObjects: true })`).
      */
-    private fun dynamicSites(literal: PsiElement, literalKey: RawKey?, host: String): List<DynamicSite> {
+    private fun dynamicSites(literal: PsiElement, literalKey: RawKey?, host: String, named: String = literal.text.unQuote(), source: VirtualFile? = null): List<DynamicSite> {
         val computed = languages.firstNotNullOfOrNull { it.computedKeyOf(literal) }
         val rawKey = computed ?: literalKey
         val written = computed?.keyElements?.joinToString("") { it.text }
             // `'menu.' + 'home'` computes nothing: left open, so that its key is reached as any other.
             ?.let { if (Interpolation.isIn(it)) it else it + DynamicReach.COMPUTED }
-            ?: literal.text.unQuote()
-        // With no key separator, no key is under another.
-        val readsObject = config.keySeparator.isNotEmpty() && languages.any { it.allowsObjectValue(literal) }
+            ?: named
+        val readsObject = readsObject(literal)
         val text = if (readsObject) DynamicReach.under(written, config.keySeparator) else written
         val anyNamespace = readsObject && rawKey?.arguments.isNullOrEmpty()
         return dynamicSpellings(text, rawKey).mapNotNull { spelling ->
-            DynamicReach.shapeOf(spelling)?.let { DynamicSite(spelling, it.copy(anyNamespace = anyNamespace), readsObject || computed != null, host) }
+            DynamicReach.shapeOf(spelling)?.let { DynamicSite(spelling, it.copy(anyNamespace = anyNamespace), readsObject || computed != null, host, source) }
         }
     }
 
-    /** [text] as [DynamicReach.spellingsOf] spells it under its hook; as written without one, or when nothing in it is computed. */
+    /**
+     * The keys under the object `t(KEY, { returnObjects: true })` reads: [constant] writes no key, the literals it
+     * stands for do, elsewhere. Resolved for these calls only: a constant naming a leaf is counted from its literal.
+     */
+    private fun constantObjectSites(constant: PsiElement, host: String): List<DynamicSite> {
+        val keys = languages.firstNotNullOfOrNull { lang -> lang.constantKeysOf(constant).ifEmpty { null } }
+            ?: rawKeyOf(constant)?.let { mapOf(constant to it) }.orEmpty()
+        return keys.flatMap { (literal, key) ->
+            val source = literal.containingFile?.viewProvider?.virtualFile?.takeIf { it.path != host }
+            dynamicSites(constant, key, host, key.keyElements.joinToString("") { it.text }, source)
+        }
+    }
+
+    /** Whether the call holding [key] may use every key under its own; with no key separator, no key is under another. */
+    private fun readsObject(key: PsiElement): Boolean = config.keySeparator.isNotEmpty() && languages.any { it.mayReadObject(key) }
+
+    /** [text] as [DynamicReach.spellingsOf] spells it under its hook; as written when no call reads it. */
     private fun dynamicSpellings(text: String, rawKey: RawKey?): List<String> {
-        if (rawKey == null || (rawKey.arguments.isEmpty() && rawKey.keyPrefix.isEmpty())) return listOf(text)
+        if (rawKey == null) return listOf(text)
         // A key of nothing but its variable gets a static head from its hook's prefix.
         if (!Interpolation.isIn(text)) return emptyList()
         val key = parser.parse(rawKey) ?: return listOf(text)
-        return DynamicReach.spellingsOf(text, key, config.nsSeparator, config.keySeparator)
+        // Naming no namespace, it is read from the default one, which its bare text reaches, then from the `fallbackNS`.
+        val read = if (key.allNamespaces().isEmpty()) key.copy(namespaces = key.fallbackNamespaces) else key
+        return DynamicReach.spellingsOf(text, read, config.nsSeparator, config.keySeparator)
     }
 
     private fun rawKeyOf(element: PsiElement): RawKey? = languages.firstNotNullOfOrNull { it.extractRawKey(element) }

@@ -26,14 +26,23 @@ object PasswordSafeApiKeys : ApiKeyStore {
         PasswordSafe.instance.setPassword(attributes(entry), key.ifEmpty { null })
 }
 
-/** Whether an engine may be sent its stored key. Not data classes: `toString` would print the key. */
+/** Whether an engine may be sent the texts, with its stored key. Not data classes: `toString` would print the key. */
 internal sealed interface KeyAccess {
 
     /** [key] may be sent; it is empty for an engine that has none. */
     class Granted(val key: String) : KeyAccess
 
-    /** [key] was entered for another address than [address], the one the engine points to now. */
-    class Withheld(val address: String, val key: String) : KeyAccess
+    /**
+     * [key] was entered for another address than [address], the one the engine points to now. An empty [key]:
+     * the engine has none, and the user never entered nor confirmed [address] on this machine.
+     */
+    class Withheld(val address: String, val key: String) : KeyAccess {
+        /**
+         * Whether [address] names one host the user can confirm. Not `https://{target}/`: a locale is the name of a
+         * project's file, so confirming the URL as written would let the project choose the host.
+         */
+        val confirmable: Boolean get() = originOf(address) != null
+    }
 }
 
 private val AUTHORITY = Regex("""^(https?)://([^/?#]*)""", RegexOption.IGNORE_CASE)
@@ -50,6 +59,11 @@ internal fun originOf(url: String): String? {
     val written = port.toIntOrNull() ?: return origin
     return if (written == (if (scheme.equals("https", ignoreCase = true)) 443 else 80)) origin else "$origin:$written"
 }
+
+private val LOOPBACK = Regex("""https?://(localhost|127(\.\d{1,3}){3}|\[::1])(:\d+)?""")
+
+/** Whether [origin], as [originOf] writes it, is this machine. */
+internal fun isLoopback(origin: String): Boolean = LOOPBACK.matches(origin)
 
 // The engine's id comes from the project file: a space, which no origin holds, keeps it apart from the origin,
 // and [legacyEntry] keeps it from naming one of these entries.
@@ -73,11 +87,17 @@ private fun ApiKeyStore.origins(engineId: String): List<String> = get(originsEnt
  * entered for another address is withheld until the user enters or confirms it in the settings. A key stored
  * by an earlier version, with no address, counts as entered for the engine's preset: see [presetOrigins].
  *
+ * An engine without a key still receives the texts: its address must have been entered or confirmed the same way,
+ * unless it is this machine or the preset's own (an engine asking for a key nobody stored counts as one without a key).
+ *
  * Reads the keychain: never on the EDT.
  */
 internal fun EngineState.keyAccess(keys: ApiKeyStore): KeyAccess {
-    if (listOf(url, headers, body).none { "{apiKey}" in it }) return KeyAccess.Granted("")
     val origin = originOf(url)
+    val known = origin != null && (isLoopback(origin) || origin in presetOrigins(preset))
+    if (listOf(url, headers, body).none { "{apiKey}" in it }) {
+        return if (known || origin in keys.origins(id)) KeyAccess.Granted("") else KeyAccess.Withheld(origin ?: url.trim(), "")
+    }
     val bound = origin?.let { keys.get(boundEntry(it, id)) }.orEmpty()
     if (bound.isNotEmpty()) return KeyAccess.Granted(bound)
     val origins = keys.origins(id)
@@ -88,7 +108,7 @@ internal fun EngineState.keyAccess(keys: ApiKeyStore): KeyAccess {
         return KeyAccess.Granted(legacy)
     }
     val elsewhere = origins.map { keys.get(boundEntry(it, id)) }.firstOrNull { it.isNotEmpty() } ?: legacy
-    return if (elsewhere.isEmpty()) KeyAccess.Granted("") else KeyAccess.Withheld(origin ?: url.trim(), elsewhere)
+    return if (elsewhere.isEmpty() && known) KeyAccess.Granted("") else KeyAccess.Withheld(origin ?: url.trim(), elsewhere)
 }
 
 /** Stores [key], entered by the user, for this engine at the address its URL gives. */
@@ -99,6 +119,14 @@ internal fun EngineState.bindKey(keys: ApiKeyStore, key: String) {
     keys.set(boundEntry(origin, id), key)
 }
 
+/**
+ * Remembers the address the user typed for this engine, without a key. Not when a key entered for another address
+ * exists: it is still to be entered or confirmed.
+ */
+internal fun EngineState.bindAddress(keys: ApiKeyStore) {
+    if ((keyAccess(keys) as? KeyAccess.Withheld)?.key?.isEmpty() == true) bindKey(keys, "")
+}
+
 /** Removes every key stored for the engine [engineId]. */
 internal fun ApiKeyStore.forgetEngine(engineId: String) {
     origins(engineId).forEach { set(boundEntry(it, engineId), "") }
@@ -106,11 +134,15 @@ internal fun ApiKeyStore.forgetEngine(engineId: String) {
     legacyEntry(engineId)?.let { set(it, "") }
 }
 
-/** What the user reads when a key is withheld. */
+/** What the user reads when a key, or the texts of an engine without one, are withheld. */
 internal fun KeyAccess.Withheld.message(engineName: String): String =
-    PluginBundle.message("translate.error.keyAddress", engineName, address)
+    when {
+        !confirmable -> PluginBundle.message("translate.error.noHost", engineName, address)
+        key.isEmpty() -> PluginBundle.message("translate.error.address", engineName, address)
+        else -> PluginBundle.message("translate.error.keyAddress", engineName, address)
+    }
 
-/** [engine] asked with its key, or failing every text, none sent, while the key is withheld. */
+/** [engine] asked with its key, or failing every text, none sent, while the key or the address is withheld. */
 internal class KeyCheckedProvider(
     private val engine: EngineState,
     private val keys: ApiKeyStore,
@@ -125,4 +157,17 @@ internal class KeyCheckedProvider(
     override fun translate(request: TranslationRequest, cancellation: Cancellation?): List<Translation> =
         delegate?.translate(request, cancellation)
             ?: Translation.Failed((access as KeyAccess.Withheld).message(engine.name)).let { failed -> request.texts.map { failed } }
+}
+
+/** [KeyCheckedProvider] for an LLM asked to proofread: nothing is sent while the key is withheld. [access] is read by the first request. */
+internal class KeyCheckedProofreader(
+    private val engineName: String,
+    private val access: Lazy<KeyAccess>,
+    private val delegate: Proofreader
+) : Proofreader {
+
+    override val engines: List<TranslatedBy> get() = delegate.engines
+
+    override fun proofread(request: ProofreadRequest, cancellation: Cancellation?): ProofreadOutcome =
+        (access.value as? KeyAccess.Withheld)?.let { ProofreadOutcome.Failed(it.message(engineName)) } ?: delegate.proofread(request, cancellation)
 }

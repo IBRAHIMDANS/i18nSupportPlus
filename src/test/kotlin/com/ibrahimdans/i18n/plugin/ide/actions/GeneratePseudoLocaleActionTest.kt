@@ -175,6 +175,28 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
         )
     }
 
+    /** Written out as plain values: the application reads the same keys, and the file holds no anchor. */
+    @Test
+    fun mergedAndAliasedKeysOfAYamlFileAreWrittenOut() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject(
+            "locales/en/common.yaml",
+            "defaults: &defaults\n  hi: Hi\n  save: Save\nhome: &home Home\nmax: &max 3\n" +
+                "menu:\n  <<: *defaults\n  save: Hi\n  home: *home\ncopy: *defaults\nlist:\n  - *home\nlimit: *max\n"
+        )
+
+        generate()
+
+        val hi = "\"[Ĥî ·]\""
+        val save = "\"[Šáṽé ··]\""
+        val home = "\"[Ĥöɱé ··]\""
+        assertEquals(
+            "\"defaults\":\n  \"hi\": $hi\n  \"save\": $save\n\"home\": $home\n\"max\": 3\n" +
+                "\"menu\":\n  \"hi\": $hi\n  \"save\": $hi\n  \"home\": $home\n" +
+                "\"copy\":\n  \"hi\": $hi\n  \"save\": $save\n\"list\": [$home]\n\"limit\": 3\n",
+            textAt("locales/en-XA/common.yaml")
+        )
+    }
+
     @Test
     fun arraysAndOtherValuesOfAYamlFileAreKept() = myFixture.runWithConfig(Config()) {
         myFixture.addFileToProject(

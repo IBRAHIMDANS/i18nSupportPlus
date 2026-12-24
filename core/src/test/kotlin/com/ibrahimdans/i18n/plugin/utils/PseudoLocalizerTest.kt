@@ -55,6 +55,16 @@ class PseudoLocalizerTest {
     }
 
     @Test
+    fun `the text after a quoted brace is accented too`() {
+        assertEquals("[Ţýþé '{' ţö ··]", PseudoLocalizer.localize("Type '{' to"))
+        assertEquals("[Ĥî {name}, ļ'éñđ: '}' ··]", PseudoLocalizer.localize("Hi {name}, l'end: '}'"))
+        assertEquals(
+            "{n, plural, one {${rtl("Type")} '{' ${rtl("once")}} other {${rtl("Type")} '{' # ${rtl("times")}}}",
+            mirrored("{n, plural, one {Type '{' once} other {Type '{' # times}}")
+        )
+    }
+
+    @Test
     fun `an i18next nested key is kept, options included`() {
         assertEquals("[Šéé \$t(common:save) ·]", PseudoLocalizer.localize("See \$t(common:save)"))
         assertEquals(

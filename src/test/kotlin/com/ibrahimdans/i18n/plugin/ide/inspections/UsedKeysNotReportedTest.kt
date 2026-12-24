@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.inspections
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.IdeKeyUsageIndex
 import com.ibrahimdans.i18n.plugin.ide.inspection.UnusedTranslationKeyInspection
+import com.ibrahimdans.i18n.plugin.ide.runVue
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.command.WriteCommandAction
@@ -58,6 +59,19 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a concatenation with an unknown start reaches the keys sharing its end`() {
+        assertEquals(
+            listOf("icon", "subtitle"),
+            unused("""{"home": {"title": "a", "icon": "b"}, "subtitle": "c"}""", "export const m = (prefix: string) => i18n.t(prefix + '.title');"),
+        )
+    }
+
+    @Test
+    fun `an unknown start followed by a piece of a name reaches nothing`() {
+        assertEquals(listOf("items"), unused("""{"items": "a"}""", "export const m = (name: string) => i18n.t(name + 's');"))
+    }
+
+    @Test
     fun `a concatenation of literals names its key`() {
         assertEquals(listOf("away"), unused("""{"menu": {"home": "a", "away": "b"}}""", "export const m = () => i18n.t('menu.' + 'home');"))
     }
@@ -73,8 +87,80 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a concatenation starting with a ternary reaches the keys of both branches`() {
+        assertEquals(listOf("c"), unused("""{"x": {"a": "a"}, "y": {"b": "b"}, "c": "c"}""", "export const m = (a: string, k: string) => i18n.t((a === 'k' ? 'x.' : 'y.') + k);"))
+    }
+
+    @Test
     fun `a concatenation passed to ngx-translate or Transloco counts`() {
         assertEquals(listOf("c"), unused("""{"a": {"x": "a"}, "b": {"y": "b"}, "c": "c"}""", "export class A { m(k: string) { return [this.translate.instant('a.' + k), this.translocoService.translate('b.' + k)]; } }", file = "src/app.ts"))
+    }
+
+    @Test
+    fun `a computed id passed to formatMessage counts`() {
+        assertEquals(
+            listOf("d"),
+            unused(
+                """{"a": {"x": "a"}, "b": {"y": "b"}, "c": {"z": "c"}, "d": "d"}""",
+                "export const m = (intl: any, k: string, on: boolean) => [intl.formatMessage({ id: 'a.' + k }), " +
+                    "intl.formatMessage({ id: `b.\${k}` }), intl.formatMessage({ id: on ? 'c.' + k : 'a.x' })];",
+            ),
+        )
+    }
+
+    @Test
+    fun `a computed default message names no key`() {
+        assertEquals(listOf("b"), unused("""{"a": "a", "Hi": {"b": "b"}}""", "export const m = (intl: any, k: string) => intl.formatMessage({ id: 'a', defaultMessage: 'Hi.' + k });"))
+    }
+
+    @Test
+    fun `a computed id passed to a svelte-i18n store counts`() {
+        assertEquals(listOf("b"), unused("""{"a": {"x": "a"}, "b": "b"}""", "import { format } from 'svelte-i18n';\nexport const m = (k) => \$format({ id: 'a.' + k });", file = "src/a.ts"))
+    }
+
+    @Test
+    fun `a computed key of Trans or FormattedMessage counts`() {
+        assertEquals(
+            listOf("d"),
+            unused(
+                """{"a": {"x": "a"}, "b": {"y": "b"}, "c": {"z": "c"}, "d": "d"}""",
+                "export const A = ({ k }) => <div><Trans i18nKey={'a.' + k} /><Trans i18nKey={`b.\${k}`} /><FormattedMessage id={'c.' + k} /></div>;",
+            ),
+        )
+    }
+
+    @Test
+    fun `a computed key of Trans is read in the namespace of the tag`() {
+        assertEquals(
+            listOf("d"),
+            unused("""{"a": {"x": "a"}, "b": {"y": "b"}, "d": "d"}""", "export const A = ({ k }) => <div><Trans ns=\"crm\" i18nKey={'a.' + k} /><Trans ns=\"crm\" i18nKey={`b.\${k}`} /></div>;", locale = "locales/en/crm.json"),
+        )
+    }
+
+    @Test
+    fun `a computed keypath or v-t of a Vue template counts`() = runVue {
+        assertEquals(
+            listOf("e"),
+            unused(
+                """{"a": {"x": "a"}, "b": {"y": "b"}, "c": {"z": "c"}, "d": {"w": "d"}, "e": "e"}""",
+                "<template>\n  <div>\n    <i18n-t :keypath=\"'a.' + k\"></i18n-t>\n    <I18nT v-bind:keypath=\"`b.\${k}`\"></I18nT>\n" +
+                    "    <p v-t=\"'c.' + k\"></p>\n    <p v-t=\"{ path: 'd.' + k }\"></p>\n  </div>\n</template>\n",
+                file = "src/App.vue",
+            ),
+        )
+    }
+
+    @Test
+    fun `a computed string of another Vue attribute names no key`() = runVue {
+        assertEquals(
+            listOf("x"),
+            unused("""{"a": {"x": "a"}}""", "<template>\n  <p :title=\"'a.' + k\" v-t=\"{ path: p, args: { l: 'a.' + k } }\"></p>\n</template>\n", file = "src/App.vue"),
+        )
+    }
+
+    @Test
+    fun `a computed value of another attribute names no key`() {
+        assertEquals(listOf("x"), unused("""{"a": {"x": "a"}}""", "export const A = ({ k }) => <p title={'a.' + k} />;"))
     }
 
     @Test
@@ -115,6 +201,19 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a PHP concatenation starting with a ternary reaches the keys of both branches`() {
+        assertEquals(listOf("away"), laravel("""{"x": {"a": "a"}, "y": {"b": "b"}, "away": "c"}""", "echo __((\$on ? 'x.' : 'y.') . \$k);"))
+    }
+
+    @Test
+    fun `a PHP concatenation with an unknown start reaches the keys sharing its end`() {
+        assertEquals(
+            listOf("icon", "items"),
+            laravel("""{"home": {"title": "a", "icon": "b"}, "items": "c"}""", "echo __(\$prefix . '.title') . __(\$name . 's');"),
+        )
+    }
+
+    @Test
     fun `a PHP key in double quotes is used, computed or not`() {
         assertEquals(
             listOf("away"),
@@ -132,6 +231,46 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     @Test
     fun `without returnObjects a call uses its own key only`() {
         assertEquals(listOf("home", "help", "x"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const m = () => i18n.t('menu', { count: 1 });"))
+    }
+
+    @Test
+    fun `returnObjects known at runtime uses every key under its own`() {
+        assertEquals(
+            listOf("x"),
+            unused(
+                """{"menu": {"home": "a"}, "nav": {"help": "b"}, "menus": {"x": "c"}}""",
+                "export const m = (all: boolean, returnObjects: boolean) => [i18n.t('menu', { returnObjects: all }), i18n.t('nav', { returnObjects })];",
+            ),
+        )
+    }
+
+    @Test
+    fun `returnObjects uses every key under the one a constant holds`() {
+        addFileToProject("src/keys.ts", "export const KEYS = { nav: 'nav' } as const;")
+        assertEquals(
+            listOf("x"),
+            unused(
+                """{"menu": {"home": "a"}, "nav": {"help": "b"}, "menus": {"x": "c"}}""",
+                "import { KEYS } from './keys';\nconst KEY = 'menu';\nconst OTHER = 'menus';\n" +
+                    "export const m = () => [i18n.t(KEY, { returnObjects: true }), i18n.t(KEYS.nav, { returnObjects: true }), i18n.t(OTHER)];",
+            ),
+        )
+    }
+
+    @Test
+    fun `returnObjects uses every key under both values of a constant`() {
+        assertEquals(
+            listOf("x"),
+            unused(
+                """{"menu": {"home": "a"}, "nav": {"help": "b"}, "menus": {"x": "c"}}""",
+                "export const m = (all: boolean) => { const key = all ? 'menu' : 'nav'; return i18n.t(key, { returnObjects: true }); };",
+            ),
+        )
+    }
+
+    @Test
+    fun `returnObjects false uses its own key only`() {
+        assertEquals(listOf("home"), unused("""{"menu": {"home": "a"}}""", "export const m = () => i18n.t('menu', { returnObjects: false });"))
     }
 
     @Test

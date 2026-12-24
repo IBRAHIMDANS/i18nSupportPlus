@@ -124,6 +124,49 @@ class ValueCheckTest {
     }
 
     @Test
+    fun `a lost variable without braces is reported when asked, not to i18n-check`() {
+        val values = mapOf(
+            "hi" to mapOf("en" to "Hello :name", "fr" to "Bonjour"),
+            "note" to mapOf("en" to "See below", "fr" to "Voir :ici"),
+            "sum" to mapOf("en" to "%s: %.2f", "fr" to "%s"),
+            "item_one" to mapOf("en" to ":count item in :cart", "fr" to "Un article"),
+            "item_other" to mapOf("en" to ":count items in :cart", "fr" to ":count articles dans :cart"),
+        )
+
+        assertEquals(emptyList<ValueProblem>(), ValueCheck.run(values, "en")["fr"])
+        assertEquals(
+            listOf("hi" to ":name", "item_one" to ":cart", "sum" to "%.2f")
+                .map { (key, variable) -> ValueProblem(key, "Placeholder '$variable' of the reference locale is missing") },
+            ValueCheck.run(values, "en", unbraced = true)["fr"],
+        )
+    }
+
+    @Test
+    fun `a name between percent signs is one variable when asked, not to i18n-check`() {
+        val values = mapOf(
+            "due" to mapOf("en" to "{n} due %date%", "fr" to "{n} à payer"),
+            "from" to mapOf("en" to "From %sender%", "fr" to "De %sender%"),
+            "sum" to mapOf("en" to "Total", "fr" to "Total %sum%"),
+            "days" to mapOf("en" to "%d days", "fr" to "%d jours"),
+        )
+
+        assertEquals(
+            listOf(
+                ValueProblem("due", "Placeholder '%d' of the reference locale is missing"),
+                ValueProblem("sum", "Placeholder '%s' is not in the reference locale"),
+            ),
+            ValueCheck.run(values, "en")["fr"],
+        )
+        assertEquals(
+            listOf(
+                ValueProblem("due", "Placeholder '%date%' of the reference locale is missing"),
+                ValueProblem("sum", "Placeholder '%sum%' is not in the reference locale"),
+            ),
+            ValueCheck.run(values, "en", unbraced = true)["fr"],
+        )
+    }
+
+    @Test
     fun `run compares nothing to an unbalanced reference, but reports it`() {
         val problems = ValueCheck.run(mapOf("a" to mapOf("en" to "Hi {name", "fr" to "Salut {x}")), "en")
         assertEquals(listOf(ValueProblem("a", "Unbalanced braces")), problems["en"])

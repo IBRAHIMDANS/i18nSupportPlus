@@ -25,6 +25,14 @@ class SendEstimateTest {
     }
 
     @Test
+    fun `a line break is counted as its tag for an engine that gets it masked`() {
+        val sent = mapOf("fr" to listOf("One\nTwo"))
+
+        Assertions.assertEquals(7, SendEstimate.of(sent).characters)
+        Assertions.assertEquals("One <x id=\"0\"/> Two".length, SendEstimate.of(sent, lineBreaks = true).characters)
+    }
+
+    @Test
     fun `characters are code points, an emoji counting once`() {
         Assertions.assertEquals(4, SendEstimate.of(mapOf("fr" to listOf("Hi 👋"))).characters)
     }

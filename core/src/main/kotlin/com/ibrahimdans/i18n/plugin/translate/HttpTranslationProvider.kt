@@ -150,7 +150,7 @@ class HttpTranslationProvider(
         if (outage.stopped) return texts.map { if (it.isBlank()) Translation.Done(it) else unresponsive() }
         val sent = texts.withIndex().filter { it.value.isNotBlank() }
         if (sent.size < 2) return texts.map { translateOne(it, request, glossary, outage, cancellation) }
-        val masks = sent.map { engine.glossary.protect(PlaceholderMask.mask(it.value)) }
+        val masks = sent.map { masked(it.value) }
         val array = masks.joinToString(",", "[", "]") { "\"${escapeJson(it.text)}\"" }
         val body = fill(batch.body.replace("{texts}", array).replace("{textsJson}", escapeJson(array)), values(request, ""), ::escapeJson)
         val answers = when (val response = send(fill(engine.url, values(request, ""), ::encodeUrl), body, glossary, sent.size, outage, cancellation)) {
@@ -167,6 +167,10 @@ class HttpTranslationProvider(
         sent.forEachIndexed { i, (index, _) -> results[index] = restore(answers[i], masks[i], texts[index]) }
         return results
     }
+
+    /** [text] as the engine receives it. An engine asked for HTML may lose a line break: it gets a tag there too. */
+    private fun masked(text: String): PlaceholderMask.Masked =
+        engine.glossary.protect(PlaceholderMask.mask(text, lineBreaks = engine.unescapeHtml))
 
     private fun values(request: TranslationRequest, text: String) = mapOf(
         "text" to text,
@@ -226,7 +230,7 @@ class HttpTranslationProvider(
         } catch (e: SocketTimeoutException) {
             return Posted.Failed(failed(CoreMessages.message("translate.error.timeout", engine.name)), timedOut = true)
         } catch (e: IOException) {
-            return Posted.Failed(failed(CoreMessages.message("translate.error.network", engine.name, e.message.orEmpty())))
+            return Posted.Failed(failed(CoreMessages.message("translate.error.network", engine.name, withoutKey(e.message.orEmpty()))))
         }
         val retryAfter = retryAfterMillis(response.retryAfter)
         return when (response.status) {
@@ -234,7 +238,7 @@ class HttpTranslationProvider(
             401, 403 -> Posted.Failed(failed(CoreMessages.message("translate.error.key", engine.name)), response.status)
             429 -> Posted.Failed(failed(CoreMessages.message("translate.error.rate", engine.name)), response.status, retryAfterMillis = retryAfter)
             else -> Posted.Failed(
-                failed(CoreMessages.message("translate.error.status", engine.name, response.status, response.body.take(200))),
+                failed(CoreMessages.message("translate.error.status", engine.name, response.status, withoutKey(response.body).take(200))),
                 response.status,
                 retryAfterMillis = retryAfter
             )
@@ -287,17 +291,28 @@ class HttpTranslationProvider(
     private fun restore(raw: String, masked: PlaceholderMask.Masked, source: String): Translation {
         val translated = if (engine.unescapeHtml) unescapeHtml(raw.trim()) else raw.trim()
         return when (val restored = PlaceholderMask.unmask(translated, masked)) {
-            is PlaceholderMask.Unmasked.Restored -> Translation.Done(restored.text.withEdgesOf(source), TranslatedBy(engine.name, engine.local))
+            is PlaceholderMask.Unmasked.Restored -> if (leaksKey(restored.text, source)) failed(CoreMessages.message("translate.error.keyEchoed", engine.name))
+            else Translation.Done(restored.text.withEdgesOf(source), TranslatedBy(engine.name, engine.local))
             is PlaceholderMask.Unmasked.Rejected -> failed(CoreMessages.message("translate.error.placeholders", engine.name))
         }
     }
+
+    /**
+     * Whether [translation] holds the API key, which would end up in a translation file: the project's file can put
+     * `{apiKey}` next to the text. Not when the [source] holds it already — `lm-studio`, a key that is no secret.
+     */
+    private fun leaksKey(translation: String, source: String): Boolean =
+        apiKey.length >= MIN_KEY_LENGTH && apiKey in translation && apiKey !in source
+
+    /** [text], from the engine or the network, fit to be shown. */
+    private fun withoutKey(text: String): String = if (apiKey.length >= MIN_KEY_LENGTH) text.replace(apiKey, "***") else text
 
     private fun translateOne(
         text: String, request: TranslationRequest, glossary: PairGlossary?, outage: Outage, cancellation: Cancellation?
     ): Translation {
         if (text.isBlank()) return Translation.Done(text)
         if (outage.stopped) return unresponsive()
-        val masked = engine.glossary.protect(PlaceholderMask.mask(text))
+        val masked = masked(text)
         val values = values(request, masked.text)
         val body = when (val response = send(fill(engine.url, values, ::encodeUrl), fill(engine.body, values, ::escapeJson), glossary, 1, outage, cancellation)) {
             is Posted.Failed -> return response.failure
@@ -305,6 +320,20 @@ class HttpTranslationProvider(
         }
         val raw = read(body, engine.responsePath) ?: return failed(CoreMessages.message("translate.error.response", engine.name, engine.responsePath))
         return restore(raw, masked, text)
+    }
+
+    /**
+     * The engine's answer to the only text of [request], sent as it is and returned as it is, neither masked nor
+     * checked: a request other than a translation ([HttpProofreader]). It waits as long as for [texts] translations.
+     */
+    internal fun ask(request: TranslationRequest, texts: Int, cancellation: Cancellation?): Translation {
+        val values = values(request, request.texts.single())
+        val timeout = engine.readTimeout ?: readTimeoutFor(texts)
+        return when (val posted = post(fill(engine.url, values, ::encodeUrl), fill(engine.body, values, ::escapeJson), timeout, cancellation)) {
+            is Posted.Failed -> posted.failure
+            is Posted.Answered -> read(posted.body, engine.responsePath)?.let { Translation.Done(it, TranslatedBy(engine.name, engine.local)) }
+                ?: failed(CoreMessages.message("translate.error.response", engine.name, engine.responsePath))
+        }
     }
 
     // The key is spelled out at each call, so CoreMessagesTest finds it in the bundles.
@@ -315,6 +344,9 @@ class HttpTranslationProvider(
         private val FENCE = Regex("""^\s*```\w*\s*|\s*```\s*$""")
         /** A field (`content`), an index (`[0]`), or the first object of an array whose field holds a value (`[type=text]`). */
         private val PATH_PART = Regex("""([^.\[\]]+)|\[(\d+)]|\[([^=\]]+)=([^\]]*)]""")
+
+        /** Shorter, a key is a stand-in (`x`, `none`) a translation may hold by chance. */
+        private const val MIN_KEY_LENGTH = 6
 
         /** Attempts at one request, the first included. */
         private const val ATTEMPTS = 3

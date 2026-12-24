@@ -75,6 +75,21 @@ class PlaceholderMaskTest {
     }
 
     @Test
+    fun `line breaks are masked only when asked, and come back exactly`() {
+        val text = "Hello {{name}},\r\n\r\n  Your order\nis ready.\n"
+        assertEquals("Hello <x id=\"0\"/>,\r\n\r\n  Your order\nis ready.\n", PlaceholderMask.mask(text).text)
+
+        val masked = PlaceholderMask.mask(text, lineBreaks = true)
+        assertEquals("Hello <x id=\"0\"/>, <x id=\"1\"/> Your order <x id=\"2\"/> is ready.\n", masked.text)
+        assertEquals(Unmasked.Restored(text), PlaceholderMask.unmask(masked.text, masked))
+        assertEquals(
+            Unmasked.Restored("Bonjour {{name}},\r\n\r\n  Votre commande\nest prête."),
+            PlaceholderMask.unmask("Bonjour <x id=\"0\"/>,<x id=\"1\"></x>  Votre commande <x id=\"2\"/>est prête.", masked)
+        )
+        assertEquals(Unmasked.Rejected(Rejection.MISSING), PlaceholderMask.unmask("Bonjour <x id=\"0\"/>, <x id=\"1\"/> prête", masked))
+    }
+
+    @Test
     fun `a translation that moves a variable is accepted`() {
         val masked = PlaceholderMask.mask("{{count}} messages from {{name}}")
 

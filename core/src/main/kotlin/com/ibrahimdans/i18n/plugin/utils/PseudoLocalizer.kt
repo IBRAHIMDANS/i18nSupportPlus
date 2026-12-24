@@ -17,7 +17,7 @@ package com.ibrahimdans.i18n.plugin.utils
  * default prefix and suffix — `$t(common:save)`, `$t(key, { "count": {{count}} })` — and vue-i18n
  * linked messages — `@:common.save`, `@.lower:key`, `@:{'key'}`, and vue-i18n 8's `@:(key)`. A
  * custom `nestingPrefix` / `nestingSuffix` is not known here: such a reference is accented as text.
- * An `@` not followed by `:` or `.modifier:` (`user@example.com`) is text.
+ * A brace ICU quotes (`Type '{' to open`) is text, kept with its quotes. An `@` not followed by `:` or `.modifier:` (`user@example.com`) is text.
  *
  * [Style.RIGHT_TO_LEFT] shows the other half, the layout of an Arabic or Hebrew version: the letters
  * stay readable but run from right to left, word by word, as Android's and Chrome's `ar-XB` does.
@@ -89,8 +89,15 @@ object PseudoLocalizer {
     /** [text] with its readable parts passed through [transform] and every brace group handled by [braces]. */
     private fun message(text: String, transform: (String) -> String): String {
         val out = StringBuilder()
+        val quotes = MessagePlaceholders.quotesBraces(text)
         var index = 0
         while (index < text.length) {
+            val quoted = if (quotes) quotedRun(text, index) else null
+            if (quoted != null && quoted.first == index) {
+                out.append(text, index, quoted.last + 1)
+                index = quoted.last + 1
+                continue
+            }
             if (text.startsWith(NESTING_PREFIX, index)) {
                 val end = nestingEnd(text, index)
                 if (end >= 0) {
@@ -100,7 +107,7 @@ object PseudoLocalizer {
                 }
             }
             if (text[index] == '{') {
-                val end = matchingBrace(text, index)
+                val end = MessagePlaceholders.matchingBrace(text, index, text.length)
                 if (end < 0) {
                     out.append(text, index, text.length)
                     break
@@ -110,7 +117,7 @@ object PseudoLocalizer {
                 continue
             }
             // From index + 1: a `$t(` at index was either kept above or is never closed, then text.
-            val next = listOf(text.indexOf('{', index), text.indexOf(NESTING_PREFIX, index + 1))
+            val next = listOf(text.indexOf('{', index), text.indexOf(NESTING_PREFIX, index + 1), quoted?.first ?: -1)
                 .filter { it >= 0 }.minOrNull() ?: text.length
             out.append(plain(text, index, next, transform))
             index = next
@@ -136,7 +143,7 @@ object PseudoLocalizer {
                 branches.append(rest, index, rest.length)
                 break
             }
-            val close = matchingBrace(rest, open)
+            val close = MessagePlaceholders.matchingBrace(rest, open, rest.length)
             if (close < 0) return group
             branches.append(rest, index, open + 1)
             branches.append(message(rest.substring(open + 1, close), transform))
@@ -191,16 +198,17 @@ object PseudoLocalizer {
         return -1
     }
 
-    /** The index of the `}` closing the `{` at [open], or -1 when it is never closed. */
-    private fun matchingBrace(text: String, open: Int): Int {
-        var depth = 0
-        for (index in open until text.length) {
-            when (text[index]) {
-                '{' -> depth++
-                '}' -> if (--depth == 0) return index
-            }
+    /** The next run ICU quotes at or after [from], such as `'{'`, its quotes included; null when there is none. */
+    private fun quotedRun(text: String, from: Int): IntRange? {
+        var index = text.indexOf('\'', from)
+        while (index >= 0) {
+            val end = IcuMessageRenderer.readQuoted(text, index, text.length, null)
+            val closed = end - index > 2 && text[end - 1] == '\''
+            if (closed) return index until end
+            // `''`, or an apostrophe quoting nothing.
+            index = text.indexOf('\'', if (end - index == 2) end else index + 1)
         }
-        return -1
+        return null
     }
 
     /** [text] split on its commas outside braces, into at most [limit] parts. */

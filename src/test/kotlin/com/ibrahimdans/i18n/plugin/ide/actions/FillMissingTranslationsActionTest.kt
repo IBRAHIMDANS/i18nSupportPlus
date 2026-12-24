@@ -112,6 +112,15 @@ class FillMissingTranslationsActionTest : PlatformBaseTest() {
         )
     }
 
+    @Test
+    fun `a fuzzy draft is offered again, the source locale's own still translated from`() {
+        val po = mapOf("hello" to mapOf("en" to "Hello", "fr" to "Bonjour"), "bye" to mapOf("en" to "Bye", "fr" to "Salut"))
+
+        val read = MachineFill.withoutDrafts(po, mapOf("hello" to setOf("en", "fr")), "en")
+
+        Assertions.assertEquals(listOf(MachineFill.Item("hello", "Hello")), MachineFill.itemsOf(read, "en", "fr", "."))
+    }
+
     private val plural = mapOf(
         "files:file_one" to mapOf("en" to "{{count}} file"),
         "files:file_other" to mapOf("en" to "{{count}} files"),

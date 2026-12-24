@@ -20,11 +20,14 @@ import com.intellij.psi.PsiElement
  * extractor necessary — `JsLang.isDirectOrConfiguredCall` rejects qualified calls whose full text
  * is not a configured translation function name.
  */
-class ReactIntlExtractor : KeyExtractor {
+class ReactIntlExtractor : KeyExtractor, KeyArgumentReader {
 
     override fun canExtract(element: PsiElement): Boolean = DESCRIPTOR.canExtract(PsiCodeNode(element))
 
     override fun extract(element: PsiElement): RawKey = DESCRIPTOR.extract(PsiCodeNode(element)) ?: RawKey(emptyList())
+
+    /** The `id` of a catalogue's descriptor included. */
+    override fun readsKeyAt(argument: PsiElement): Boolean = ALL.readsKeyAt(PsiCodeNode(argument))
 
     /**
      * True when [element] is a property value of a react-intl message descriptor, whether it is

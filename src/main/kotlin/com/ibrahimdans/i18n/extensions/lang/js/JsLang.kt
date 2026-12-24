@@ -128,13 +128,20 @@ open class JsLang : Lang {
     override fun computedKeyOf(element: PsiElement): RawKey? {
         val literal = ComputedKeys.literalOf(element) ?: return null
         val expression = ComputedKeys.startedBy(literal) ?: return null
+        val elements = ComputedKeys.keyElementsOf(expression, literal)
+        val place = ComputedKeys.placeOf(expression)
+        // `<Trans i18nKey={'errors.' + code}>`: the tag gives the namespaces and the key prefix.
+        ComputedKeys.attributeOf(place)?.let { value ->
+            val extractor = activeExtractors(ModulePresets.presetOf(value)).firstOrNull { it.canExtract(value) }
+            if (extractor != null) return extractor.extract(value).copy(keyElements = elements)
+        }
         val read = readsKeyAt(literal, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }) ||
             ModulePresets.presetOf(literal).let { preset ->
                 (activeExtractors(preset) + PIPES.filter { ModulePresets.allows(preset, frameworkOf(it)) })
-                    .any { it is KeyArgumentReader && it.readsKeyAt(expression) }
+                    .any { it is KeyArgumentReader && it.readsKeyAt(place) }
             }
         if (!read || jsRuleDecision(literal) == RuleDecision.EXCLUDE) return null
-        return (extractRawKey(literal) ?: RawKey(emptyList())).copy(keyElements = ComputedKeys.keyElementsOf(expression))
+        return (extractRawKey(literal) ?: RawKey(emptyList())).copy(keyElements = elements)
     }
 
     /** Whether a string at [element]'s place is a key, whole or the piece of one. */
@@ -223,14 +230,22 @@ open class JsLang : Lang {
      * svelte-i18n's `$json('nav')` returns the messages under its key; i18next's
      * `t('key', { returnObjects: true })` the object or array under its key, vue-i18n's `tm('key')` too.
      */
-    override fun allowsObjectValue(element: PsiElement): Boolean {
-        val literal = ComputedKeys.literalOf(element) ?: return false
+    override fun allowsObjectValue(element: PsiElement): Boolean = readsObject(element, OptionsExtractor::returnsObjects)
+
+    override fun mayReadObject(element: PsiElement): Boolean = readsObject(element, OptionsExtractor::mayReturnObjects)
+
+    private fun readsObject(element: PsiElement, returnsObjects: (PsiElement) -> Boolean): Boolean {
+        // `t(KEY, …)`: the constant is the argument itself.
+        val constant = (element as? JSReferenceExpression)?.takeIf { it.parent is JSArgumentList }
+        val key: PsiElement = constant ?: ComputedKeys.literalOf(element) ?: return false
         // The call's other strings — `defaultValue: 'Menu'` — name nothing.
-        val argument = PsiTreeUtil.findFirstParent(literal) { it.parent is JSArgumentList } ?: return false
+        val argument = constant ?: PsiTreeUtil.findFirstParent(key) { it.parent is JSArgumentList } ?: return false
         if ((argument.parent as JSArgumentList).arguments.firstOrNull() !== argument) return false
-        return NEXT_INTL_RAW.canExtract(literal) || SVELTE_I18N_JSON.canExtract(literal) || OptionsExtractor.returnsObjects(literal) ||
+        return NEXT_INTL_RAW.canExtract(key) || SVELTE_I18N_JSON.canExtract(key) || returnsObjects(key) ||
             ((argument.parent.parent as? JSCallExpression)?.methodExpression as? JSReferenceExpression)?.referenceName in VUE_OBJECT_FUNCTIONS
     }
+
+    override fun constantKeysOf(element: PsiElement): Map<PsiElement, RawKey> = ConstantKeyResolver.callKeys(element)
 
     override fun defaultTextOf(element: PsiElement): String? = OptionsExtractor.defaultValue(element)
 

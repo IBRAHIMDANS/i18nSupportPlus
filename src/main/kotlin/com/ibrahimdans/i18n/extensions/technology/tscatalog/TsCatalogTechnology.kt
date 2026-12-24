@@ -9,7 +9,7 @@ import com.ibrahimdans.i18n.Technology
 import com.ibrahimdans.i18n.Workspace
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
+import com.ibrahimdans.i18n.plugin.ide.settings.filesOfTypes
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.ibrahimdans.i18n.plugin.utils.project
@@ -28,7 +28,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import com.intellij.util.concurrency.AppExecutorUtil
@@ -118,7 +117,7 @@ class TsCatalogTechnology : Technology {
             config = config.hashCode()
         )
         cachedSources(project, stamps)?.let { return it }
-        // FileTypeIndex is unavailable during indexing; serve nothing rather than throw, and
+        // The file index is unavailable during indexing; serve nothing rather than throw, and
         // leave the cache untouched so the next smart-mode call computes for real.
         if (DumbService.isDumb(project)) return emptyList()
 
@@ -141,10 +140,7 @@ class TsCatalogTechnology : Technology {
     private fun computeSources(project: Project, config: Config): List<LocalizationSource> {
         val localization = tsLocalization() ?: return emptyList()
         val basePath = project.basePath ?: ""
-        val scope = config.searchScope(project)
-        return fileTypes()
-            .flatMap { FileTypeIndex.getFiles(it, scope) }
-            .distinct()
+        return config.filesOfTypes(project, fileTypes())
             .filter { isCandidate(it, project, config, basePath) }
             .mapNotNull { PsiManager.getInstance(project).findFile(it) }
             .flatMap { file -> sourcesOf(file, localization, basePath) }

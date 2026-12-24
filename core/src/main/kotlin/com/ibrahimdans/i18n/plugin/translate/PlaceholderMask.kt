@@ -1,6 +1,5 @@
 package com.ibrahimdans.i18n.plugin.translate
 
-import com.ibrahimdans.i18n.plugin.utils.IcuMessageRenderer
 import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
 
 /**
@@ -26,13 +25,14 @@ internal fun String.withEdgesOf(source: String): String =
  * - **ICU blocks** (`{count, plural, one {# item} other {# items}}`) keep their branch text
  *   translatable: only the syntax is masked — `{count, plural,`, `one {`, each `}`. Those pieces
  *   must come back in their original order, or the block no longer parses.
+ * - **Line breaks** only when asked: an engine told the text is HTML may read one as a space.
  *
  * Pure: no platform, no network.
  */
 object PlaceholderMask {
 
     /** What a protected piece is, which decides what the translation may do with it. */
-    enum class Kind { VARIABLE, MARKUP, ICU }
+    enum class Kind { VARIABLE, MARKUP, ICU, LINE_BREAK }
 
     data class Token(val kind: Kind, val original: String)
 
@@ -68,11 +68,20 @@ object PlaceholderMask {
     private val TAG = Regex("""<x\s+id\s*=\s*["']?(\d+)["']?\s*/?>(\s*</x>)?""")
     private val MARKUP_NAME = Regex("""^</?([A-Za-z0-9][\w.-]*)""")
 
-    fun mask(text: String): Masked {
+    /** A line break or several, with the whitespace around: put back as one piece, whatever spaces the engine leaves there. */
+    private val LINE_BREAK = Regex("""[\s\p{Z}]*[\r\n][\s\p{Z}]*""")
+
+    /** [text] masked; its [lineBreaks] too for an engine that reads HTML, but for those at its ends, which [withEdgesOf] keeps. */
+    fun mask(text: String, lineBreaks: Boolean = false): Masked {
         val tokens = mutableListOf<Token>()
         val out = StringBuilder()
         scan(text, 0, text.length, inPlural = false, tokens, out)
-        return Masked(out.toString(), tokens)
+        if (!lineBreaks) return Masked(out.toString(), tokens)
+        val masked = LINE_BREAK.replace(out.trim()) { found ->
+            // The spaces keep the words of two lines apart for the engine.
+            " <x id=\"${tokens.size}\"/> ".also { tokens.add(Token(Kind.LINE_BREAK, found.value)) }
+        }
+        return Masked(masked.withEdgesOf(out.toString()), tokens)
     }
 
     /** [text] with [transform] applied to each stretch a person reads, every protected piece left as it is, in place. */
@@ -95,7 +104,7 @@ object PlaceholderMask {
         while (i < end) {
             val c = text[i]
             if (c == '{') {
-                val close = matchingBrace(text, i, end)
+                val close = MessagePlaceholders.matchingBrace(text, i, end)
                 val header = if (close > 0) ICU_HEADER.find(text.substring(i, close + 1)) else null
                 if (header != null) {
                     i = icu(text, i, close, header.value, header.groupValues[1] == "plural", tokens, out)
@@ -127,7 +136,7 @@ object PlaceholderMask {
             }
             protect(Kind.ICU, selector.value, tokens, out)
             val branchOpen = selector.range.last
-            val branchClose = matchingBrace(text, branchOpen, close)
+            val branchClose = MessagePlaceholders.matchingBrace(text, branchOpen, close)
             if (branchClose < 0) {
                 protect(Kind.ICU, text.substring(branchOpen + 1, close), tokens, out)
                 i = close
@@ -146,24 +155,6 @@ object PlaceholderMask {
         return close + 1
     }
 
-    /**
-     * The index of the `}` closing the `{` at [open], before [end]; -1 when it does not close. ICU's quotes
-     * are read only when the braces of [text] do not close without them: elsewhere an apostrophe is an elision.
-     */
-    private fun matchingBrace(text: String, open: Int, end: Int): Int {
-        if ('\'' in text && !MessagePlaceholders.bracesClose(text)) {
-            IcuMessageRenderer.matchingBrace(text, open, end)?.let { return it }
-        }
-        var depth = 0
-        for (j in open until end) {
-            when (text[j]) {
-                '{' -> depth++
-                '}' -> if (--depth == 0) return j
-            }
-        }
-        return -1
-    }
-
     private fun protect(kind: Kind, original: String, tokens: MutableList<Token>, out: StringBuilder) {
         out.append("<x id=\"").append(tokens.size).append("\"/>")
         tokens.add(Token(kind, original))
@@ -180,7 +171,26 @@ object PlaceholderMask {
         if (icu != icu.sorted()) return Unmasked.Rejected(Rejection.ICU_REORDERED)
         val markup = ids.filter { masked.tokens[it].kind == Kind.MARKUP }.map { masked.tokens[it].original }
         if (!nests(markup)) return Unmasked.Rejected(Rejection.MARKUP_BROKEN)
-        return Unmasked.Restored(TAG.replace(translated) { masked.tokens[it.groupValues[1].toInt()].original })
+        return Unmasked.Restored(restored(translated, found, masked.tokens))
+    }
+
+    /** [translated] with its [tags] replaced by what [tokens] hid; a line break takes the place of the spaces around its tag. */
+    private fun restored(translated: String, tags: List<MatchResult>, tokens: List<Token>): String {
+        val out = StringBuilder()
+        var from = 0
+        var afterBreak = false
+        for (tag in tags) {
+            val token = tokens[tag.groupValues[1].toInt()]
+            val isBreak = token.kind == Kind.LINE_BREAK
+            var text = translated.substring(from, tag.range.first)
+            if (afterBreak) text = text.trimStart()
+            if (isBreak) text = text.trimEnd()
+            out.append(text).append(token.original)
+            from = tag.range.last + 1
+            afterBreak = isBreak
+        }
+        val rest = translated.substring(from)
+        return out.append(if (afterBreak) rest.trimStart() else rest).toString()
     }
 
     /**

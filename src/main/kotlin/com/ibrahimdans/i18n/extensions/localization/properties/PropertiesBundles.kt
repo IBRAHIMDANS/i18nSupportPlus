@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.Workspace
 import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.ibrahimdans.i18n.plugin.utils.project
@@ -15,8 +16,6 @@ import com.intellij.openapi.application.runReadAction
 import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.FilenameIndex
-import com.intellij.psi.search.GlobalSearchScope
 
 /**
  * Java resource bundles (`src/main/resources/messages_fr.properties`): files the locale guess cannot
@@ -42,7 +41,7 @@ class PropertiesBundles : Technology {
         val excluded = PropertiesBundle.EXCLUDED_DIRECTORIES + config.excludedDirectorySet()
         val localization = Extensions.LOCALIZATION.extensionList.firstOrNull { it is PropertiesLocalization } ?: return emptyList()
         return runReadAction {
-            FilenameIndex.getAllFilesByExt(project, PropertiesBundle.EXTENSION, GlobalSearchScope.projectScope(project))
+            ProjectFileLookup.withExtension(project, PropertiesBundle.EXTENSION)
                 .filterNot { SourceDiscovery.isExcludedPath(it.path.removePrefix(basePath), excluded) }
                 .groupBy { it.parent }
                 .flatMap { (folder, files) ->

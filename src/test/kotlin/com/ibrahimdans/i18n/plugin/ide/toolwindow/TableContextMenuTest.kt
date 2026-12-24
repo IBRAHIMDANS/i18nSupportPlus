@@ -1,8 +1,10 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.actions.ProofreadTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.waitForAsyncWork
 import com.ibrahimdans.i18n.plugin.review.ui.ReviewCell
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialog
@@ -24,7 +26,7 @@ class TableContextMenuTest : PlatformBaseTest() {
         override val locales = listOf("en", "fr")
         override val shownLocales = listOf("en", "fr")
         override val hiddenLocales = emptySet<String>()
-        override val rows = listOf(
+        override var rows = listOf(
             TranslationRow("a", mapOf("en" to "A")), TranslationRow("b", mapOf("en" to "B", "fr" to "Bf"))
         )
         override val reviews = TableReviews.OFF
@@ -65,6 +67,28 @@ class TableContextMenuTest : PlatformBaseTest() {
             ),
             cells
         )
+    }
+
+    @Test
+    fun `accepting a draft is offered on a selected fuzzy cell only`() {
+        val host = host()
+        host.rows = listOf(TranslationRow("a", mapOf("en" to "A")), TranslationRow("b", mapOf("fr" to "Bf"), fuzzy = setOf("fr")))
+        host.table.changeSelection(1, 1, false, false)
+        Assertions.assertNull(menu(host).acceptDraftsMenuItem(), "en holds no draft")
+
+        host.table.changeSelection(1, 2, false, false)
+        Assertions.assertEquals(
+            PluginBundle.message("toolwindow.table.accept.draft"), menu(host).acceptDraftsMenuItem()?.text
+        )
+    }
+
+    @Test
+    fun `a fuzzy draft is among the values the selected keys lack`() {
+        val host = host()
+        host.rows = listOf(TranslationRow("b", mapOf("en" to "B", "fr" to "Bf"), fuzzy = setOf("fr")))
+        host.table.changeSelection(1, 0, false, false)
+
+        Assertions.assertEquals(mapOf("fr" to listOf("b")), menu(host).selectedToTranslate("en"))
     }
 
     @Test
@@ -148,5 +172,41 @@ class TableContextMenuTest : PlatformBaseTest() {
 
         Assertions.assertEquals(listOf(true, true, true), menu.keyMenuItems(listOf("a")).map { it.isEnabled })
         Assertions.assertEquals(listOf(true, false, false), menu.keyMenuItems(listOf("a", "b")).map { it.isEnabled })
+    }
+
+    @Test
+    fun `the usages of a key are shown for one key only`() {
+        val menu = menu(host())
+
+        Assertions.assertTrue(menu.showUsagesMenuItem(listOf("a")).isEnabled)
+        Assertions.assertFalse(menu.showUsagesMenuItem(listOf("a", "b")).isEnabled)
+    }
+
+    @Test
+    fun `the selected keys are proofread in the selected locales, else in those shown`() {
+        val host = host()
+        host.table.setRowSelectionInterval(0, 1)
+        host.table.setColumnSelectionInterval(0, 0)
+        Assertions.assertEquals(mapOf("fr" to listOf("a", "b")), menu(host).selectedToProofread("en"))
+
+        host.table.setColumnSelectionInterval(1, 1)
+        Assertions.assertTrue(menu(host).selectedToProofread("en").isEmpty(), "the reference is not proofread")
+        Assertions.assertEquals(mapOf("en" to listOf("a", "b")), menu(host).selectedToProofread("fr"))
+    }
+
+    @Test
+    fun `proofreading says what it lacks without an LLM engine`() {
+        val host = host()
+        host.table.changeSelection(1, 2, false, false)
+        val previous = ProofreadTranslationsAction.proofreader
+        ProofreadTranslationsAction.proofreader = { null }
+        try {
+            val item = menu(host).proofreadMenuItem()
+
+            Assertions.assertFalse(item.isEnabled)
+            Assertions.assertEquals(PluginBundle.message("action.proofread.disabled"), item.toolTipText)
+        } finally {
+            ProofreadTranslationsAction.proofreader = previous
+        }
     }
 }

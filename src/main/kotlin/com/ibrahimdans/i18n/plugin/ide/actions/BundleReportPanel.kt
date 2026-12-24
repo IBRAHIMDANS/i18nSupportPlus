@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.check.BundleProblem
 import com.ibrahimdans.i18n.plugin.check.BundleProblemKind
 import com.ibrahimdans.i18n.plugin.check.BundleReport
 import com.ibrahimdans.i18n.plugin.check.TranslationBundleCheck
+import com.ibrahimdans.i18n.plugin.check.ValueCheck
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.utils.CoreMessages
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -322,7 +323,7 @@ internal class BundleReportPanel(
             val valueVariables = TranslationBundleCheck.variablesOf(problem.value)
             append("<html><body><b>").append(escape(problem.kind.label)).append("</b> · ").append(escape(problem.locale))
             append("<br><code>").append(escape(problem.key)).append("</code><br><br>")
-            row(CoreMessages.message("bundle.column.source"), problem.source, sourceVariables - valueVariables)
+            row(CoreMessages.message("bundle.column.source"), problem.source, sourceVariables - valueVariables + ValueCheck.lostVariables(problem.value, problem.source))
             row(CoreMessages.message("bundle.column.value"), problem.value, valueVariables - sourceVariables)
             if (problem.detail.isNotEmpty()) row(CoreMessages.message("bundle.column.detail"), problem.detail, emptySet())
             append("</body></html>")

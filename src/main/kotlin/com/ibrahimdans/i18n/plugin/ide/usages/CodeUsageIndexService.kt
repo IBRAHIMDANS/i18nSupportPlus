@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.inspection.IndirectKeyUsages
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.settings.filesOfTypes
 import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.DynamicKeyUsages
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
@@ -79,7 +80,8 @@ import java.util.concurrent.locks.ReentrantLock
  *
  * Built at the first question, each file in its own non-blocking read action: a write action cancels
  * the file being read, which is read again, never the pass. Then kept up to date per file: an edited
- * file is read again ([PsiTreeChangeAdapter], [BulkFileListener] for a change from outside the IDE),
+ * file is read again ([PsiTreeChangeAdapter], [BulkFileListener] for a change from outside the IDE) with
+ * those reading its constants ([readers]),
  * an added, moved or deleted one is found by listing the files again when the file structure or the
  * project roots changed. A change of [Settings] — separators, namespaces, function names — or of the
  * key scopes the technologies declare drops it all: the next question rebuilds it, and a rebuild
@@ -99,6 +101,13 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
 
     /** The code files indexed, by path. */
     private val hosts = mutableMapOf<String, VirtualFile>()
+
+    /**
+     * The files reading a constant of each file: read again with it, their own text telling nothing of its change.
+     * Only grows until the index is dropped: a constant broken while it is typed names no file any more, and
+     * its callers are to be read again once it is whole. Guarded by `this`.
+     */
+    private val readers = mutableMapOf<VirtualFile, MutableSet<VirtualFile>>()
 
     /** The translation values linking to a key, read again whole whenever a translation file changes. */
     private var linked: List<LinkedSite> = emptyList()
@@ -527,6 +536,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             synchronized(this) {
                 sites.clear()
                 hosts.clear()
+                readers.clear()
                 linked = emptyList()
             }
             dirty.clear()
@@ -561,6 +571,9 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     }
 
     private fun indexDirty(config: Config, keyScopes: Set<String>) {
+        val stale = synchronized(this) { dirty.keys.flatMap { readers[it].orEmpty() }.filter { hosts[it.path] == it } }
+        // Under the current mark: a later change of the file moves it.
+        stale.forEach { dirty.putIfAbsent(it, generation.get()) }
         val pending = dirty.entries.map { it.key to it.value }
         if (pending.isEmpty()) return
         val indicator = ProgressManager.getInstance().progressIndicator
@@ -594,6 +607,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
                 } else {
                     sites.update(file.path, read)
                     hosts[file.path] = file
+                    read.forEach { site -> (site as? DynamicSite)?.source?.let { readers.getOrPut(it) { mutableSetOf() } += file } }
                 }
             }
         }
@@ -605,10 +619,8 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     }
 
     /** The JSON and YAML files: where a value linking to a key lives. */
-    private fun translationValueFiles(config: Config): List<VirtualFile> {
-        val scope = config.searchScope(project)
-        return translationValueTypes().flatMap { FileTypeIndex.getFiles(it, scope) }
-    }
+    private fun translationValueFiles(config: Config): Collection<VirtualFile> =
+        config.filesOfTypes(project, translationValueTypes())
 
     override fun dispose() {}
 

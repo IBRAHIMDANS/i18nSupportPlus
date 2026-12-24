@@ -33,7 +33,7 @@ data class EngineState(
     constructor() : this("", "", "", "", "", "", "", false, false)
 
     /** [local] says the engine can run on this machine; it does while its [url] stays on it. */
-    fun runsHere(): Boolean = local && originOf(url)?.let { LOOPBACK.matches(it) } == true
+    fun runsHere(): Boolean = local && originOf(url)?.let(::isLoopback) == true
 
     fun toConfig(glossary: Glossary = Glossary.EMPTY, style: Style = Style.EMPTY): EngineConfig {
         val presetConfig = TranslationEngines.preset(preset)
@@ -63,8 +63,6 @@ data class EngineState(
          * prompt, or a whole field of DeepL's JSON — DeepL takes `"formality": "default"`, not an empty one.
          */
         private val OPTIONAL_SLOTS = listOf(", \"formality\": \"{formality}\"", INSTRUCTION_SLOT, "{glossary}")
-
-        private val LOOPBACK = Regex("""https?://(localhost|127(\.\d{1,3}){3}|\[::1])(:\d+)?""")
 
         /** A new entry filled from [preset], with an id of its own. */
         fun of(preset: EngineConfig): EngineState = EngineState(
@@ -219,11 +217,31 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
     }
 
     /**
+     * The LLM engines as one proofreader, tried in order — null when the project has not opted in or
+     * configured none. Reads no key: the first request does.
+     */
+    fun proofreader(keys: ApiKeyStore = PasswordSafeApiKeys, transport: HttpTransport = IdeHttpTransport): Proofreader? {
+        if (!state.enabled) return null
+        val glossary = GlossaryTerm.glossary(state.glossary)
+        val style = state.style()
+        return state.engines.mapNotNull { engine ->
+            // The key goes with the address of this request, whatever the settings become meanwhile.
+            val asked = engine.copy()
+            val access = lazy { asked.keyAccess(keys) }
+            HttpProofreader.of(asked.toConfig(glossary, style), { (access.value as? KeyAccess.Granted)?.key.orEmpty() }, transport)
+                ?.let { KeyCheckedProofreader(asked.name, access, it) }
+        }.takeIf { it.isNotEmpty() }?.let(::FallbackProofreader)
+    }
+
+    /**
      * Whether one of the engines would send an instruction typed in the key's dialog: machine translation
      * on, and an engine's request holding `{instruction}` — the LLM presets, not DeepL nor Google.
      */
     fun readsInstruction(): Boolean =
         state.enabled && state.engines.any { INSTRUCTION_SLOT in it.toConfig().body }
+
+    /** Whether the engine asked first gets the line breaks of a text masked, which an estimate counts. */
+    fun masksLineBreaks(): Boolean = state.enabled && state.engines.firstOrNull()?.unescapeHtml == true
 
     companion object {
         fun getInstance(project: Project): MachineTranslationSettings = project.getService(MachineTranslationSettings::class.java)

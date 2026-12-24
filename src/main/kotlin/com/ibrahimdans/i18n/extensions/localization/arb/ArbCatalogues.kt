@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.Technology
 import com.ibrahimdans.i18n.Workspace
 import com.ibrahimdans.i18n.plugin.utils.LocaleNames
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.ibrahimdans.i18n.plugin.utils.project
 import com.intellij.json.psi.JsonFile
@@ -18,8 +19,6 @@ import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.FilenameIndex
-import com.intellij.psi.search.GlobalSearchScope
 
 /**
  * Flutter's ARB catalogues (`lib/l10n/app_en.arb`, `app_fr.arb`): JSON files the locale guess cannot
@@ -98,7 +97,7 @@ class ArbCatalogues : Technology {
         }
 
         private fun catalogues(project: Project, basePath: String): List<VirtualFile> =
-            FilenameIndex.getAllFilesByExt(project, EXTENSION, GlobalSearchScope.projectScope(project))
+            ProjectFileLookup.withExtension(project, EXTENSION)
                 .filterNot { SourceDiscovery.isExcludedPath(it.path.removePrefix(basePath), EXCLUDED) }
                 .sortedBy { it.path }
     }

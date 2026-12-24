@@ -27,11 +27,17 @@ import org.jetbrains.yaml.psi.YAMLSequence
  */
 internal object YamlTranslationPsi {
 
+    /** The plain scalars YAML reads as null; quoted, each is a text. */
+    private val NULLS = setOf("null", "Null", "NULL", "~")
+
+    /** Whether [element] is a `null` scalar: a key not translated yet. */
+    fun isNull(element: PsiElement): Boolean = element is YAMLScalar && element.text in NULLS
+
     fun entryOf(element: PsiElement): TranslationEntry? {
         val keyValue = element as? YAMLKeyValue ?: return null
         val key = keyValue.key ?: return null
         val scalar = keyValue.value as? YAMLScalar
-        return TranslationEntry(keyValue, keyValue.keyText, key, scalar, scalar?.let(::textOf))
+        return TranslationEntry(keyValue, keyValue.keyText, key, scalar, scalar?.takeUnless(::isNull)?.let(::textOf))
     }
 
     fun keyValueOf(element: PsiElement, strict: Boolean): PsiElement? =
@@ -57,16 +63,16 @@ internal object YamlTranslationPsi {
 
     fun valueOf(element: PsiElement): PsiElement? = (element as? YAMLKeyValue)?.value
 
-    /** A scalar's text, the one an alias stands for, or a key-value's value text; null for any other element. */
+    /** A scalar's text, the one an alias stands for, or a key-value's value text, empty for a `null`; null for any other element. */
     fun readValue(element: PsiElement): String? = when (element) {
-        is YAMLScalar -> textOf(element)
-        is YAMLAlias -> (YamlInheritance.resolve(element) as? YAMLScalar)?.let(::textOf)
-        is YAMLKeyValue -> (element.value as? YAMLScalar)?.let(::textOf) ?: element.valueText
+        is YAMLScalar -> if (isNull(element)) "" else textOf(element)
+        is YAMLAlias -> (YamlInheritance.resolve(element) as? YAMLScalar)?.let(::readValue)
+        is YAMLKeyValue -> (element.value as? YAMLScalar)?.let(::readValue) ?: element.valueText
         else -> null
     }
 
     /** [scalar]'s text. The PSI's own holds the anchor when there is one: `&title Title` for `title: &title Title`. */
-    private fun textOf(scalar: YAMLScalar): String {
+    fun textOf(scalar: YAMLScalar): String {
         if (anchorOf(scalar) == null) return scalar.textValue
         return YamlTranslationTree.parse("value: ${spellingOf(scalar)}")?.findChild("value")?.value()?.value ?: scalar.textValue
     }
@@ -74,7 +80,7 @@ internal object YamlTranslationPsi {
     private fun anchorOf(value: PsiElement?): YAMLAnchor? = PsiTreeUtil.getChildOfType(value, YAMLAnchor::class.java)
 
     /** [value] as the file writes it, without its anchor. */
-    private fun spellingOf(value: PsiElement): String {
+    fun spellingOf(value: PsiElement): String {
         val anchor = anchorOf(value) ?: return value.text
         return value.text.substring(anchor.startOffsetInParent + anchor.textLength).trimStart()
     }
@@ -123,7 +129,7 @@ internal object YamlTranslationPsi {
         for (keyValue in YamlInheritance.entriesOf(mapping).map { it.keyValue }) {
             val path = prefix + keyValue.keyText
             when (val value = YamlInheritance.resolve(keyValue.value)) {
-                is YAMLScalar -> result[path] = textOf(value)
+                is YAMLScalar -> if (!isNull(value)) result[path] = textOf(value)
                 is YAMLMapping -> collect(value, path, result)
                 else -> {}
             }

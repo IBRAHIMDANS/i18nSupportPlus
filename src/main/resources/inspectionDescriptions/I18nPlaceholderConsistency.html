@@ -2,6 +2,7 @@
 <body>
 <p>Reports a translation whose placeholders differ from the reference locale's value of the same key.</p>
 <p>Example: <code>"Hello {{name}}"</code> translated <code>"Bonjour {{nom}}"</code>: the variable is never filled.</p>
+<p>Variables without braces, such as <code>:name</code>, <code>%name%</code> and <code>%.2f</code>, are reported when the translation lost them.</p>
 <!-- tooltip end -->
 <p>Runs in the editor and headless, in Qodana or <code>inspect.sh</code>.</p>
 </body>

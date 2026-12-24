@@ -65,6 +65,12 @@ enum class StatusFilter(private val labelKey: String) {
     DUPLICATE("toolwindow.table.status.duplicate"),
 
     /**
+     * Keys whose value, in a *shown* locale other than the reference one, is the reference text left as it is, by
+     * the rules of the *Untranslated value* inspection ([SameAsReference]).
+     */
+    SAME_AS_REFERENCE("toolwindow.table.status.same_as_reference"),
+
+    /**
      * Keys someone has to review in a *shown* locale: marked to review, approved then changed,
      * corrected after a change request, or decided on a source text changed since. Offered only
      * where reviews are on, see [TableReviews].
@@ -92,6 +98,12 @@ enum class StatusFilter(private val labelKey: String) {
     /** True for the filters that read reviews, meaningless where reviews are off. */
     val readsReviews: Boolean get() = this == TO_REVIEW || this == SOURCE_CHANGED || this == CHANGES_REQUESTED
 }
+
+/**
+ * What [StatusFilter.SAME_AS_REFERENCE] compares with: the reference [locale], none known being null, and the
+ * values [ignored] on purpose.
+ */
+data class SameAsReference(val locale: String? = null, val ignored: Collection<String> = emptyList())
 
 /**
  * What a locale cell says about its value.

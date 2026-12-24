@@ -2,25 +2,19 @@
 
 package com.ibrahimdans.i18n.plugin.mcp
 
-import com.google.gson.GsonBuilder
-import com.intellij.mcpserver.McpExpectedError
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
-import com.intellij.mcpserver.mcpCallInfoOrNull
-import com.intellij.mcpserver.project
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
-import com.intellij.openapi.project.Project
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
 
 /**
  * The plugin's tools on the IDE's MCP server, for an agent — Codex or Claude in AI Assistant (with
  * *Pass IntelliJ MCP server* checked), Codex CLI, Claude Code — to translate through the plugin
- * rather than by rewriting files. [TranslationAgentTools] and [KeyMaintenanceTools] do the work; this
- * class only adapts the protocol, and is the one class loaded with the MCP server plugin.
+ * rather than by rewriting files. [TranslationAgentTools], [KeyMaintenanceTools], [KeyMove] and [KeyDescription] do the work; this
+ * class only adapts the protocol. With `McpCalls.kt`, it is all that names the MCP server's classes.
  *
  * Built against 2025.3, whose API 2025.2.6 already has: in the first 2025.2 builds the server keeps the
  * calling project elsewhere and its error has another constructor, so a tool there answers that the IDE
@@ -42,7 +36,8 @@ class I18nMcpToolset : McpToolset {
         description = "Use this instead of reading the translation files to find what a locale lacks. " +
             "Lists the keys a locale lacks, with the reference text to translate, sorted by key. Plural forms " +
             "the locale needs are listed one by one; 'pluralFromOther' means the source has no form of that category " +
-            "and gives its 'other'. An ICU message ({count, plural, …}, select, selectordinal) is listed whole: write it " +
+            "and gives its 'other'. 'draft' is a fuzzy draft the file already holds: not a translation yet, check it " +
+            "against the source and write it back as it is or corrected. An ICU message ({count, plural, …}, select, selectordinal) is listed whole: write it " +
             "with the branches the locale needs. Items with 'skipped' (an ICU form the plugin does not handle) cannot " +
             "be written by i18n_write_translations. 'glossary' (term → translation, a term mapped to itself stays as " +
             "it is) and 'examples' (reference text → translation already in the locale) give the terminology in " +
@@ -102,8 +97,9 @@ class I18nMcpToolset : McpToolset {
             "the keys the reference locale does not hold ('orphans') and the blank values ('empty'), plural forms " +
             "compared with what each language needs; per locale, what is wrong with the placeholders, tags and ICU of " +
             "its values ('values'); and, with unused=true, the keys of the reference locale no code " +
-            "uses ('unused'), keys kept by the project's keep list or possibly built at runtime left out. The same " +
-            "check as the i18n-check command line. Locales the project does not check are left out."
+            "uses ('unused'), keys kept by the project's keep list or possibly built at runtime left out. The check " +
+            "of the i18n-check command line, plus the lost variables written without braces (:name, %name%, %.2f), " +
+            "which it does not report. Locales the project does not check are left out."
     )
     suspend fun i18n_check(
         @McpDescription(description = "Module name from i18n_list_modules; omit to check every module") module: String? = null,
@@ -150,7 +146,8 @@ class I18nMcpToolset : McpToolset {
             "does: only its last segment changes ('common:button.save' to 'common:button.store'); a level holding other " +
             "keys ('common:button') or a plural group ('common:item' for item_one, item_other) moves whole. Refused when " +
             "the new key exists. 'dynamicUsages' lists keys built at runtime that may spell the old key: they are not " +
-            "rewritten, fix them by hand."
+            "rewritten, fix them by hand. 'splitPrefixes' lists hooks' key prefixes whose calls read the old key from " +
+            "several namespaces: check those calls, some no longer find their key."
     )
     suspend fun i18n_rename_key(
         @McpDescription(description = "Key to rename, e.g. 'common:button.save'") key: String,
@@ -159,6 +156,23 @@ class I18nMcpToolset : McpToolset {
     ): String = maintain(readsCode = true) { tools, _ ->
         val plan = readAction { tools.planRename(module, key, newKey) }
         withContext(Dispatchers.EDT) { tools.applyRename(plan) }
+    }
+
+    @McpTool(name = "i18n_move_key")
+    @McpDescription(
+        description = "Moves one key, with the forms of its plural, to another existing namespace, in every locale and call " +
+            "site, in one command the user can undo. Refused when the namespace already holds the key. 'notRewritten' " +
+            "lists the calls that could not name the new namespace (key prefix, key built at runtime): they no longer " +
+            "find the key, fix them by hand."
+    )
+    suspend fun i18n_move_key(
+        @McpDescription(description = "Key to move, e.g. 'common:button.save'") key: String,
+        @McpDescription(description = "Namespace to move it to, e.g. 'checkout'") namespace: String,
+        @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
+    ): String = respond(readsCode = true) { project, _ ->
+        val move = KeyMove(project)
+        val plan = withContext(Dispatchers.Default) { move.plan(module, key, namespace) }
+        withContext(Dispatchers.EDT) { move.apply(plan) }
     }
 
     @McpTool(name = "i18n_create_key")
@@ -183,6 +197,22 @@ class I18nMcpToolset : McpToolset {
         }
     }
 
+    @McpTool(name = "i18n_describe_key")
+    @McpDescription(
+        description = "Says what a key is for and how long its text may be, for whoever translates it: kept in " +
+            ".i18n-context.json, given back by i18n_missing_translations. What is omitted stays as it is."
+    )
+    suspend fun i18n_describe_key(
+        @McpDescription(description = "Existing key, e.g. 'common:cart.checkout'") key: String,
+        @McpDescription(description = "What the text is for, e.g. 'Button at the end of the cart'; empty to remove it") description: String? = null,
+        @McpDescription(description = "Maximum number of characters; 0 to remove it") maxLength: Int? = null,
+        @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
+    ): String = respond { project, _ ->
+        val notes = KeyDescription(project)
+        val plan = readAction { notes.plan(module, key, description, maxLength) }
+        withContext(Dispatchers.EDT) { notes.apply(plan) }
+    }
+
     @McpTool(name = "i18n_delete_unused_keys")
     @McpDescription(
         description = "Deletes keys from every locale, their reviews included, in one command the user can undo. Only a key " +
@@ -197,38 +227,11 @@ class I18nMcpToolset : McpToolset {
         withContext(Dispatchers.EDT) { tools.applyDelete(plan) }
     }
 
-    /** [block] run for the calling project and MCP client, its result as JSON; a refusal as the MCP error the agent reads. */
+    /** [respond] for the translation tools. */
     private suspend fun call(block: suspend (TranslationAgentTools, String) -> Any): String =
         respond { project, client -> block(TranslationAgentTools(project), client) }
 
     /** [call] for the key maintenance tools; [readsCode] for those counting or rewriting call sites. */
     private suspend fun maintain(readsCode: Boolean = false, block: suspend (KeyMaintenanceTools, String) -> Any): String =
         respond(readsCode) { project, client -> block(KeyMaintenanceTools(project), client) }
-
-    private suspend fun respond(readsCode: Boolean = false, block: suspend (Project, String) -> Any): String {
-        val (project, client) = caller() ?: return REQUIRES_UPDATE
-        TranslationFilesRefresh.refresh(project)
-        if (readsCode) TranslationFilesRefresh.refreshCode(project)
-        val result = try {
-            block(project, client)
-        } catch (refused: TranslationAgentTools.Refused) {
-            throw McpExpectedError(refused.message.orEmpty())
-        }
-        return GSON.toJson(result)
-    }
-
-    /** The calling project and client name; null in the first 2025.2 builds, where neither is found where this was built to look. */
-    private suspend fun caller(): Pair<Project, String>? {
-        val context = currentCoroutineContext()
-        return try {
-            context.project to context.mcpCallInfoOrNull?.clientInfo?.name.orEmpty()
-        } catch (_: LinkageError) {
-            null
-        }
-    }
-
-    private companion object {
-        val GSON = GsonBuilder().disableHtmlEscaping().create()
-        const val REQUIRES_UPDATE = "The i18n Support Plus tools need a more recent IDE: 2025.2.6 or later."
-    }
 }

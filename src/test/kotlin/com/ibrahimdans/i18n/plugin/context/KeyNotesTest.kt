@@ -14,6 +14,9 @@ import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.mcp.TranslationAgentTools
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.review.ReviewMigration
+import com.ibrahimdans.i18n.plugin.review.ReviewMove
+import com.ibrahimdans.i18n.plugin.review.ReviewSpot
 import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.intellij.json.psi.JsonFile
@@ -124,6 +127,37 @@ class KeyNotesTest : PlatformBaseTest() {
 
         write(ReviewKey("common", "a") to note)
         Assertions.assertFalse("free text" in fileText()!!, fileText())
+    }
+
+    @Test
+    fun `an entry that cannot be read follows its key when it is renamed or deleted`() {
+        addFileToProject(KeyNotes.FILE_NAME, """{"keys": {"common:a": "free text"}}""")
+        val from = ReviewSpot(root(), "en", ReviewKey("common", "a"))
+        val to = ReviewKey("common", "b")
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            Assertions.assertTrue(ReviewMigration.move(project, listOf(ReviewMove(from, to))))
+        }
+
+        Assertions.assertTrue("\"common:b\": \"free text\"" in fileText()!!, fileText())
+        Assertions.assertFalse("common:a" in fileText()!!, fileText())
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            Assertions.assertTrue(ReviewMigration.remove(project, listOf(ReviewSpot(root(), "en", to))))
+        }
+
+        Assertions.assertFalse("free text" in fileText()!!, fileText())
+    }
+
+    @Test
+    fun `the properties of a later version at the root of the file are written back where they were`() {
+        addFileToProject(KeyNotes.FILE_NAME, """{"owner": "later", "keys": {}, "note": null}""")
+
+        write(save to note)
+
+        val written = fileText()!!
+        Assertions.assertTrue(written.indexOf("\"owner\": \"later\"") in 0 until written.indexOf("\"keys\""), written)
+        Assertions.assertTrue(written.indexOf("\"note\": null") > written.indexOf("\"keys\""), written)
     }
 
     @Test

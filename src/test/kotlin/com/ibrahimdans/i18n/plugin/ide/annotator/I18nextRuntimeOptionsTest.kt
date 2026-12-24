@@ -34,6 +34,11 @@ class I18nextRuntimeOptionsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `returnObjects true reads the object a constant names without a warning`() {
+        Assertions.assertEquals(emptyList<String?>(), errorsIn("const KEY = 'test:menu';\nexport const a = (t) => t(KEY, { returnObjects: true });"))
+    }
+
+    @Test
     fun `returnObjects false keeps the reference to object`() {
         Assertions.assertEquals(listOf("Reference to object"), errorsIn("export const a = (t) => t('test:menu', { returnObjects: false });"))
     }

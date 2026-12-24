@@ -3,6 +3,7 @@
          JavaScript, the TypeScript translation files, and the refactorings editing JavaScript code. Kept
          apart from plugin.xml so that no class of it is reachable from the trunk: the dependency is optional,
          and an IDE without the JavaScript plugin loads plugin.xml alone. -->
+    <depends optional="true" config-file="mcpJsConfig.xml">com.intellij.mcpServer</depends>
     <extensions defaultExtensionNs="com.intellij">
         <!-- Angular's `$localize`:@@id:text``: a tagged template, matched by no call-based contributor. -->
         <psi.referenceContributor language="JavaScript" implementation="com.ibrahimdans.i18n.extensions.lang.js.extractors.LocalizeReferenceContributor"/>

@@ -160,10 +160,23 @@ internal object MachineFill {
      */
     fun run(project: Project, module: ModuleConfig?, source: String, targets: List<String>, provider: TranslationProvider, onWritten: () -> Unit = {}): Job {
         val config = Settings.getInstance(project).config()
+        val drafts by lazy { TranslationDataLoader.fuzzyTranslations(project, module) }
         return preview(project, module, source, targets, provider, Pass.FILL, onWritten) { translations, target ->
-            itemsOf(translations, source, target, config.keySeparator, config.parentLocale(target))
+            itemsOf(withoutDrafts(translations, drafts, source), source, target, config.keySeparator, config.parentLocale(target))
         }
     }
+
+    /**
+     * [translations] as a fill reads them: a fuzzy PO draft of [drafts] (`key -> locales`) is empty, so that
+     * it is offered again. The [source] locale keeps its own, the text to translate from.
+     */
+    fun withoutDrafts(
+        translations: Map<String, Map<String, String>>, drafts: Map<String, Set<String>>, source: String,
+    ): Map<String, Map<String, String>> =
+        if (drafts.isEmpty()) translations
+        else translations.mapValues { (key, values) ->
+            values.mapValues { (locale, value) -> if (locale != source && locale in drafts[key].orEmpty()) "" else value }
+        }
 
     /**
      * *Retranslate Stale Translations* for [module] from [source] — its reference locale — to
@@ -231,7 +244,8 @@ internal object MachineFill {
             coroutineToIndicator { plannedFor(project, module, source, targets, itemsFor) }
         }
         val estimate = SendEstimate.of(
-            planned.items.mapValues { (target, items) -> sentOf(items, planned.translations, source, target).map { it.sent } }
+            planned.items.mapValues { (target, items) -> sentOf(items, planned.translations, source, target).map { it.sent } },
+            MachineTranslationSettings.getInstance(project).masksLineBreaks(),
         )
         if (!withContext(Dispatchers.EDT) { maySend(project, title, estimate) }) return@launch
         // Null when the user cancelled: nothing is then proposed, nor written.
@@ -580,7 +594,7 @@ internal object MachineFill {
      * [accepted] (`locale -> key -> value`) written in one command, whatever the number of locales.
      * A key of [replaced] (`locale -> key -> value read for the preview`) replaces its value only
      * while it is still that one — edited since, it is left as it is; any other key only fills a
-     * missing or blank value. With [marks], each value written — not one left as it is — is marked
+     * missing or blank value, or a fuzzy PO draft. With [marks], each value written — not one left as it is — is marked
      * to review in the same command, reviews turned on under the root first: one Ctrl+Z, named
      * [command], undoes the values and their marks.
      */
@@ -593,6 +607,7 @@ internal object MachineFill {
         val synchronizer = KeysSynchronizer()
         val sources = ReadAction.compute<List<LocalizationSource>, RuntimeException> { TranslationDataLoader.findSources(project, module) }
         val current = TranslationDataLoader.loadAllTranslations(project, module)
+        val drafts = TranslationDataLoader.fuzzyTranslations(project, module)
         val referenceKeys = referenceKeys(project, module, config, sources)
         val order = referenceKeys.withIndex().associate { (index, key) -> key to index }
         val placed = synchronizer.orderOf(referenceKeys, config)
@@ -607,7 +622,8 @@ internal object MachineFill {
                     values.entries.sortedBy { order[it.key] ?: Int.MAX_VALUE }.associate { it.key to it.value }.filter { (key, value) ->
                         val now = current[key]?.get(target)
                         val seen = replaced[target]?.get(key)
-                        if (if (seen == null) !now.isNullOrBlank() else now != seen) return@filter false
+                        val filled = !now.isNullOrBlank() && target !in drafts[key].orEmpty()
+                        if (if (seen == null) filled else now != seen) return@filter false
                         val file = translationFileFor(key, target, sources, config) ?: return@filter false
                         viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
                     }
