@@ -1,8 +1,13 @@
 package com.ibrahimdans.i18n.plugin.ide.inspections
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.IdeKeyUsageIndex
 import com.ibrahimdans.i18n.plugin.ide.inspection.UnusedTranslationKeyInspection
+import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.project.IndexNotReadyException
+import com.intellij.psi.PsiDocumentManager
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Test
 
@@ -129,6 +134,43 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     @Test
     fun `an object read declaring no namespace reaches every namespace`() {
         assertEquals(listOf("x"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const m = () => i18n.t('menu', { returnObjects: true });", locale = "locales/en/common.json"))
+    }
+
+    // ── The links between translations ────────────────────────────────────────
+
+    /** How often `save` is used after `button` became [button], a first question running [during] while it read the links. */
+    private fun usagesOfSave(button: String, during: (write: (String) -> Unit) -> Unit): Int? {
+        val translations = addFileToProject("locales/en/translation.json", """{"save": "Save", "button": "Click"}""")
+        val index = IdeKeyUsageIndex(project)
+        val service = CodeUsageIndexService.getInstance(project)
+        assertEquals(0, index.usageCounts(listOf("save"))["save"])
+        val write: (String) -> Unit = { value ->
+            WriteCommandAction.runWriteCommandAction(project) {
+                val document = myFixture.getDocument(translations)
+                document.setText("""{"save": "Save", "button": "$value"}""")
+                PsiDocumentManager.getInstance(project).commitDocument(document)
+            }
+        }
+        write(button)
+        service.onLinkedRead = { during(write) }
+        try {
+            index.usageCounts(listOf("save"))
+        } catch (_: IndexNotReadyException) {
+            // Interrupted, as by the IDE's own indexing.
+        } finally {
+            service.onLinkedRead = null
+        }
+        return index.usageCounts(listOf("save"))["save"]
+    }
+
+    @Test
+    fun `links whose reading is interrupted are read by the next question`() {
+        assertEquals(1, usagesOfSave("Click @:save") { throw IndexNotReadyException.create() })
+    }
+
+    @Test
+    fun `a link written while they are read is read by the next question`() {
+        assertEquals(1, usagesOfSave("Press") { write -> write("Click @:save") })
     }
 
     // ── What the call itself shows ────────────────────────────────────────────

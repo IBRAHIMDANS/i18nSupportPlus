@@ -111,8 +111,11 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     @Volatile
     private var listedAt = -1L
 
+    /** Moves with each change that may touch [linked]; [linkedReadAt] is where it stood when they were last read, whole. */
+    private val linkedGeneration = AtomicLong()
+
     @Volatile
-    private var linkedStale = true
+    private var linkedReadAt = -1L
 
     /** The files to read again, each with the generation it was marked at: a read started before a later mark is dropped. */
     private val dirty = ConcurrentHashMap<VirtualFile, Long>()
@@ -146,7 +149,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             override fun after(events: List<VFileEvent>) {
                 for (event in events) {
                     val file = event.file
-                    if (event !is VFileContentChangeEvent || file == null) linkedStale = true
+                    if (event !is VFileContentChangeEvent || file == null) linkedGeneration.incrementAndGet()
                     else changed(file)
                 }
             }
@@ -156,13 +159,13 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     /** Never takes the lock: the PSI events arrive in a write action, which a read holding it may wait for. */
     private fun onChange(event: PsiTreeChangeEvent) {
         // A change inside no file is structural: the next question lists the files again.
-        val file = event.file ?: run { linkedStale = true; return }
+        val file = event.file ?: run { linkedGeneration.incrementAndGet(); return }
         val top = InjectedLanguageManager.getInstance(project).getTopLevelFile(file) ?: file
         top.viewProvider.virtualFile.let(::changed)
     }
 
     private fun changed(file: VirtualFile) {
-        if (isTranslationValueType(file.fileType)) linkedStale = true
+        if (isTranslationValueType(file.fileType)) linkedGeneration.incrementAndGet()
         if (isCodeType(file.fileType)) dirty[file] = generation.incrementAndGet()
     }
 
@@ -321,6 +324,11 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     @Volatile
     @TestOnly
     var buildFailure: (() -> Exception)? = null
+
+    /** Set by a test to interrupt the reading of the linking values, or to change one during it. */
+    @Volatile
+    @TestOnly
+    var onLinkedRead: (() -> Unit)? = null
 
     /** The settings and key scopes in force: what the index must be built with to answer. */
     private fun wantedState(): Pair<Config, Set<String>> = readStep { Settings.getInstance(project).config() to keyScopesOf(project) }
@@ -521,7 +529,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             dirty.clear()
             builtWith = config to keyScopes
             listedAt = -1
-            linkedStale = true
+            linkedReadAt = -1
         }
         val stamp = filesStamp()
         if (stamp != listedAt) {
@@ -535,13 +543,16 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             listedAt = stamp
         }
         indexDirty(config, keyScopes)
-        if (linkedStale) {
-            linkedStale = false
+        val linkedNow = linkedGeneration.get()
+        if (linkedNow != linkedReadAt) {
             val read = readStep {
                 val indexer = CodeUsageIndexer(project, config, keyScopes)
                 translationValueFiles(config).mapNotNull { PsiManager.getInstance(project).findFile(it) }.flatMap(indexer::linkedSitesOf)
             }
+            onLinkedRead?.invoke()
             synchronized(this) { linked = read }
+            // Only once read: an interrupted reading, or a change during it, is for the next question.
+            linkedReadAt = linkedNow
         }
         return config
     }
