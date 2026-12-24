@@ -455,23 +455,6 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         return TranslationDataLoader.extractNamespace(localizationSource, defaultNamespace).ifBlank { null }
     }
 
-    /** The key's path as the code writes it: the segments joined with the configured key separator. */
-    private fun spellPath(compositeKey: List<Literal>, config: Config): String =
-        compositeKey.joinToString(config.keySeparator) { it.text }
-
-    /**
-     * What the code writes between a namespace and its key, or null when it cannot name a
-     * namespace at all: flat keys are never split, and without a namespace separator there is
-     * nothing to write. A first-component namespace is joined with the key separator, as *Copy Key*
-     * writes it.
-     */
-    private fun namespaceSeparatorOf(config: Config): String? = when {
-        config.usesFlatKeys() -> null
-        config.firstComponentNs -> config.keySeparator
-        config.nsSeparator.isEmpty() -> null
-        else -> config.nsSeparator
-    }
-
     private fun fullKeyOf(namespace: String, compositeKey: List<Literal>, config: Config): FullKey = FullKey(
         source = namespaceSeparatorOf(config)?.let { namespace + it }.orEmpty() + spellPath(compositeKey, config),
         ns = Literal(namespace),
@@ -567,10 +550,6 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     }
 
 
-    private fun toPropertyElement(element: PsiElement): PsiElement? = TranslationPsi.propertyOf(element)
-
-    private fun readPsiValue(element: PsiElement): String? = TranslationPsi.readValue(element)
-
     private fun updatePsiValue(element: PsiElement, newValue: String, project: Project) =
         TranslationPsi.replaceValue(element, newValue, project)
 
@@ -602,19 +581,40 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         return if (dialog.showAndGet()) combo.selectedItem as? String else null
     }
 
-    /** The keys moved together, one per line. */
-    private fun movedKeysText(keys: List<String>): String = HtmlBuilder()
-        .append(PluginBundle.message("action.move.keys"))
-        .apply { keys.forEach { br().append(it) } }
-        .wrapWithHtmlBody().toString()
-
     private companion object {
         /** How many of the calls left as they are the confirmation names. */
         const val CALLS_SHOWN = 5
     }
-
-    private fun String.isQuoted(): Boolean =
-        length > 1 && (startsWith('"') && endsWith('"')
-                || startsWith('\'') && endsWith('\'')
-                || startsWith('`') && endsWith('`'))
 }
+
+/** The key's path as the code writes it: the segments joined with the configured key separator. */
+private fun spellPath(compositeKey: List<Literal>, config: Config): String =
+    compositeKey.joinToString(config.keySeparator) { it.text }
+
+/**
+ * What the code writes between a namespace and its key, or null when it cannot name a
+ * namespace at all: flat keys are never split, and without a namespace separator there is
+ * nothing to write. A first-component namespace is joined with the key separator, as *Copy Key*
+ * writes it.
+ */
+private fun namespaceSeparatorOf(config: Config): String? = when {
+    config.usesFlatKeys() -> null
+    config.firstComponentNs -> config.keySeparator
+    config.nsSeparator.isEmpty() -> null
+    else -> config.nsSeparator
+}
+
+private fun toPropertyElement(element: PsiElement): PsiElement? = TranslationPsi.propertyOf(element)
+
+private fun readPsiValue(element: PsiElement): String? = TranslationPsi.readValue(element)
+
+/** The keys moved together, one per line. */
+private fun movedKeysText(keys: List<String>): String = HtmlBuilder()
+    .append(PluginBundle.message("action.move.keys"))
+    .apply { keys.forEach { br().append(it) } }
+    .wrapWithHtmlBody().toString()
+
+private fun String.isQuoted(): Boolean =
+    length > 1 && (startsWith('"') && endsWith('"')
+            || startsWith('\'') && endsWith('\'')
+            || startsWith('`') && endsWith('`'))
