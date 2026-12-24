@@ -24,6 +24,7 @@ import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
+import com.intellij.json.psi.JsonNullLiteral
 import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.json.psi.JsonValue
 import com.intellij.openapi.application.ApplicationManager
@@ -262,12 +263,13 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
     /**
      * Updates the text value of a PSI element in place.
      * Falls back to no-op if the element type is not handled.
-     * Returns false for a list, or a JSON value that is no string: YAML's would be lost, JSON's ignored.
+     * Returns false for a list, or a JSON value that is neither a string nor `null`: YAML's would be lost,
+     * and a number or a boolean turned into a text can break the application. A `null` is untranslated.
      */
     private fun updatePsiValue(element: PsiElement, newValue: String): Boolean {
         val holdsNoText =
             if (TranslationPsi.isYaml(element)) YamlTranslationPsi.holdsEntries(element)
-            else element is JsonValue && element !is JsonStringLiteral
+            else element is JsonValue && element !is JsonStringLiteral && element !is JsonNullLiteral
         if (holdsNoText) return false
         TranslationPsi.replaceValue(element, newValue, project)
         return true

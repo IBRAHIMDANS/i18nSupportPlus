@@ -64,4 +64,24 @@ class JsonStringValuesTest : PlatformBaseTest() {
         Assertions.assertEquals(true, saved)
         Assertions.assertEquals("Say \"hi\" here", shown("title"), "an edit must not escape the value a second time")
     }
+
+    @Test
+    fun aTextTypedOverNullReplacesIt() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{ "title": null }""")
+
+        val saved = TableViewModel().saveValue(project, "common:title", "en", "Home")
+
+        Assertions.assertEquals(true, saved)
+        Assertions.assertEquals("Home", shown("title"))
+    }
+
+    @Test
+    fun aNumberOrABooleanKeepsItsType() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{ "count": 3, "on": true }""")
+
+        Assertions.assertEquals(false, TableViewModel().saveValue(project, "common:count", "en", "three"))
+        Assertions.assertEquals(false, TableViewModel().saveValue(project, "common:on", "en", "yes"))
+        Assertions.assertEquals("3", shown("count"))
+        Assertions.assertEquals("true", shown("on"))
+    }
 }

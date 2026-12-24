@@ -66,4 +66,14 @@ class YamlScalarValuesTest : PlatformBaseTest() {
         Assertions.assertEquals(true, saved)
         Assertions.assertEquals("It's here", shown("title"), "an edit must not escape the value a second time")
     }
+
+    @Test
+    fun aTextTypedOverNullReplacesIt() = myFixture.runWithConfig(Config()) {
+        addFileToProject(file, "title: null\n")
+
+        val saved = TableViewModel().saveValue(project, "common:title", "en", "Home")
+
+        Assertions.assertEquals(true, saved)
+        Assertions.assertEquals("Home", shown("title"))
+    }
 }

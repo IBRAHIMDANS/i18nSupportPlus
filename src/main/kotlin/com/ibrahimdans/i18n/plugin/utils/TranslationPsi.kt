@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
 import com.intellij.json.psi.JsonElementGenerator
 import com.intellij.json.psi.JsonFile
 import com.intellij.json.psi.JsonLiteral
+import com.intellij.json.psi.JsonNullLiteral
 import com.intellij.json.psi.JsonArray
 import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonProperty
@@ -206,7 +207,7 @@ object TranslationPsi {
 
     /** Replaces the value [element] stands for with [newValue]; nothing for an unknown element. */
     fun replaceValue(element: PsiElement, newValue: String, project: Project) {
-        if (element is JsonStringLiteral) {
+        if (element is JsonStringLiteral || element is JsonNullLiteral) {
             element.replace(JsonElementGenerator(project).createStringLiteral(newValue))
             return
         }
