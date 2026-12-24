@@ -39,7 +39,7 @@ class DialogKeyFieldTest : PlatformBaseTest() {
         Assertions.assertEquals("", field.statusLabel.text, "nothing said before anything is typed")
 
         field.field.text = "greeting"
-        Assertions.assertEquals(PluginBundle.message("dialog.translation.key.status.taken"), field.statusLabel.text)
+        Assertions.assertEquals(PluginBundle.message("dialog.translation.key.status.taken"), field.statusLabel.accessibleContext.accessibleName)
 
         field.field.text = "farewell"
         Assertions.assertEquals(PluginBundle.message("dialog.translation.key.status.available", "common:farewell"), field.statusLabel.accessibleContext.accessibleName)

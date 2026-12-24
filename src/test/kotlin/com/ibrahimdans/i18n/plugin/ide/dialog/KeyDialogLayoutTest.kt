@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.dialog
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.intellij.icons.AllIcons
 import com.intellij.testFramework.PlatformTestUtil
 import com.intellij.ui.components.JBLabel
 import org.junit.jupiter.api.Assertions
@@ -57,6 +58,24 @@ class KeyDialogLayoutTest : PlatformBaseTest() {
         label.showKeyStatus(null, "cart:a<b is available", "cart:a<b")
         Assertions.assertEquals("<html><code>cart:a&lt;b</code> is available</html>", label.text)
         Assertions.assertEquals("cart:a<b is available", label.accessibleContext.accessibleName)
+    }
+
+    /** The warning of a namespace without a file was cut at the edge of the dialog. */
+    @Test
+    fun `a status longer than the line goes on under it`() {
+        val label = keyStatusLabel()
+        label.showKeyStatus(AllIcons.General.Warning, "Short")
+        val oneLine = label.preferredSize
+        val long = "Noch keine Datei für den Namespace checkout vorhanden: Klicken Sie auf +, um sie zu erstellen, oder wählen Sie einen anderen aus"
+        label.showKeyStatus(AllIcons.General.Warning, long)
+        Assertions.assertTrue(label.preferredSize.width < JBLabel(long).preferredSize.width, "no wider than the fields")
+
+        label.setSize(300, oneLine.height)
+        val narrow = label.preferredSize.height
+        Assertions.assertTrue(narrow >= 2 * JBLabel("Short").preferredSize.height, "$narrow")
+        label.setSize(3000, oneLine.height)
+        Assertions.assertEquals(oneLine.height, label.preferredSize.height, "one line when there is room")
+        Assertions.assertEquals(long, label.accessibleContext.accessibleName)
     }
 
     @Test

@@ -35,7 +35,10 @@ import javax.swing.KeyStroke
 import javax.swing.Scrollable
 import javax.swing.SwingUtilities
 import javax.swing.event.DocumentEvent
+import javax.swing.plaf.basic.BasicHTML
 import javax.swing.text.DefaultEditorKit
+import javax.swing.text.View
+import kotlin.math.ceil
 
 /*
  * What *Extract i18n Key* and *Create Translation* share, so that the two windows which name a key
@@ -158,18 +161,44 @@ internal fun squareAddButton(combo: JComponent): JButton = object : JButton(AllI
     accessibleContext.accessibleName = toolTipText
 }
 
-/** The line under a key for [showKeyStatus], its room kept while there is nothing to say: the rows below stay in place. */
+/**
+ * The line under a key for [showKeyStatus], its room kept while there is nothing to say: the rows below
+ * stay in place. A text longer than the line goes on under it, and never makes the row wider than the fields.
+ */
 internal fun keyStatusLabel(): JBLabel = object : JBLabel() {
-    override fun getPreferredSize(): Dimension =
-        super.getPreferredSize().let { Dimension(it.width, maxOf(it.height, JBUI.scale(STATUS_HEIGHT))) }
+    override fun getPreferredSize(): Dimension {
+        val whole = super.getPreferredSize()
+        val height = wrappedHeight() ?: whole.height
+        return Dimension(minOf(whole.width, JBUI.scale(STATUS_WIDTH)), maxOf(height, JBUI.scale(STATUS_HEIGHT)))
+    }
+
+    /** The height of an HTML text once broken into lines as wide as the label, null for a plain text. */
+    private fun wrappedHeight(): Int? {
+        val html = getClientProperty(BasicHTML.propertyKey) as? View ?: return null
+        val taken = insets.left + insets.right + (icon?.let { it.iconWidth + iconTextGap } ?: 0)
+        val lineWidth = (if (width > 0) width else JBUI.scale(STATUS_WIDTH)) - taken
+        html.setSize(lineWidth.coerceAtLeast(1).toFloat(), 0f)
+        return ceil(html.getPreferredSpan(View.Y_AXIS)).toInt() + insets.top + insets.bottom
+    }
+
+    override fun setBounds(x: Int, y: Int, width: Int, height: Int) {
+        val resized = width != this.width
+        super.setBounds(x, y, width, height)
+        // Later: the height follows the width, known only once the row is laid out.
+        if (resized) SwingUtilities.invokeLater { revalidate() }
+    }
 }
 
 /** Shows [text] with [icon]; [key], quoted by the text, is set in the font of the code. */
 internal fun JBLabel.showKeyStatus(icon: Icon?, text: String, key: String? = null) {
     this.icon = icon
     val escaped = StringUtil.escapeXmlEntities(text)
-    this.text = if (key == null) text
-    else "<html>" + escaped.replace(StringUtil.escapeXmlEntities(key), "<code>${StringUtil.escapeXmlEntities(key)}</code>") + "</html>"
+    this.text = when {
+        key != null -> "<html>" + escaped.replace(StringUtil.escapeXmlEntities(key), "<code>${StringUtil.escapeXmlEntities(key)}</code>") + "</html>"
+        // Only HTML is broken into lines.
+        getFontMetrics(font).stringWidth(text) > JBUI.scale(STATUS_WIDTH) -> "<html>$escaped</html>"
+        else -> text
+    }
     accessibleContext.accessibleName = text
 }
 
@@ -243,6 +272,8 @@ private const val CONFIRM = "i18n.dialog.confirm"
 internal const val COMMENT_LENGTH = 60
 private const val SECONDARY_TEXT_STRENGTH = 0.65
 private const val STATUS_HEIGHT = 18
+/** Narrower than the fields next to the longest labels. */
+private const val STATUS_WIDTH = 360
 private const val SCROLL_STEP = 16
 private const val TITLE_GAP = 8
 private const val BODY_WIDTH = 620
