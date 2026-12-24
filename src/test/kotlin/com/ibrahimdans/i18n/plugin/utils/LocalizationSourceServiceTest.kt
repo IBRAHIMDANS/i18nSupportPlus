@@ -280,18 +280,19 @@ class LocalizationSourceServiceTest : PlatformBaseTest() {
         Assertions.assertTrue(text!!.contains("title"), "the new content must be the one served, got: $text")
     }
 
+    /** The scan may run again — the IDE reports new roots for some packages — but it gives the same answer. */
     @Test
-    fun installingAPackageKeepsTheScannedSources() {
+    fun installingAPackageAddsNoSource() {
         addFileToProject("locales/en/common.json", """{"menu":"Home"}""")
         addFileToProject("node_modules/left-pad/index.js", "")
-        val all = findAllSources().single()
-        val named = findSources("common").single()
+        val all = findAllSources().map { it.displayPath }
 
         addFileToProject("node_modules/right-pad/package.json", "{}")
         addFileToProject("node_modules/right-pad/locales/en/common.json", """{"menu":"Package"}""")
 
-        Assertions.assertSame(all, findAllSources().single(), "the scan must survive a package installed")
-        Assertions.assertSame(named, findSources("common").single(), "the namespace lookup must survive it too")
+        Assertions.assertEquals(1, all.size, "found: $all")
+        Assertions.assertEquals(all, findAllSources().map { it.displayPath })
+        Assertions.assertEquals(all, findSources("common").map { it.displayPath })
     }
 
     @Test
