@@ -144,7 +144,7 @@ internal class CodeUsageIndexer(private val project: Project, private val config
             ?.let { if (Interpolation.isIn(it)) it else it + DynamicReach.COMPUTED }
             ?: literal.text.unQuote()
         // With no key separator, no key is under another.
-        val readsObject = config.keySeparator.isNotEmpty() && languages.any { it.allowsObjectValue(literal) }
+        val readsObject = config.keySeparator.isNotEmpty() && languages.any { it.mayReadObject(literal) }
         val text = if (readsObject) DynamicReach.under(written, config.keySeparator) else written
         val anyNamespace = readsObject && rawKey?.arguments.isNullOrEmpty()
         return dynamicSpellings(text, rawKey).mapNotNull { spelling ->

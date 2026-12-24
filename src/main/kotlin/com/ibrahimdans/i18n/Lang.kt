@@ -45,6 +45,13 @@ interface Lang : CodeLang {
     fun allowsObjectValue(element: PsiElement): Boolean = false
 
     /**
+     * True when the call holding [element] may use every key under its own: [allowsObjectValue], or a call
+     * whose reading of an object is only known at runtime, i18next's `returnObjects: all`. For the usages,
+     * which must not call a live key unused; such a call still gets its "Reference to object".
+     */
+    fun mayReadObject(element: PsiElement): Boolean = allowsObjectValue(element)
+
+    /**
      * The text the call holding [element] shows while its key is missing — i18next's
      * `t('key', 'Default text')` — or null when it shows none, which is the default.
      */

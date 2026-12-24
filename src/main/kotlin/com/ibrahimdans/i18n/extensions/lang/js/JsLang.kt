@@ -229,12 +229,16 @@ open class JsLang : Lang {
      * svelte-i18n's `$json('nav')` returns the messages under its key; i18next's
      * `t('key', { returnObjects: true })` the object or array under its key, vue-i18n's `tm('key')` too.
      */
-    override fun allowsObjectValue(element: PsiElement): Boolean {
+    override fun allowsObjectValue(element: PsiElement): Boolean = readsObject(element, OptionsExtractor::returnsObjects)
+
+    override fun mayReadObject(element: PsiElement): Boolean = readsObject(element, OptionsExtractor::mayReturnObjects)
+
+    private fun readsObject(element: PsiElement, returnsObjects: (PsiElement) -> Boolean): Boolean {
         val literal = ComputedKeys.literalOf(element) ?: return false
         // The call's other strings — `defaultValue: 'Menu'` — name nothing.
         val argument = PsiTreeUtil.findFirstParent(literal) { it.parent is JSArgumentList } ?: return false
         if ((argument.parent as JSArgumentList).arguments.firstOrNull() !== argument) return false
-        return NEXT_INTL_RAW.canExtract(literal) || SVELTE_I18N_JSON.canExtract(literal) || OptionsExtractor.returnsObjects(literal) ||
+        return NEXT_INTL_RAW.canExtract(literal) || SVELTE_I18N_JSON.canExtract(literal) || returnsObjects(literal) ||
             ((argument.parent.parent as? JSCallExpression)?.methodExpression as? JSReferenceExpression)?.referenceName in VUE_OBJECT_FUNCTIONS
     }
 

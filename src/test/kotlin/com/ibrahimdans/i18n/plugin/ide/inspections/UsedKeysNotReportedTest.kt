@@ -191,6 +191,22 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `returnObjects known at runtime uses every key under its own`() {
+        assertEquals(
+            listOf("x"),
+            unused(
+                """{"menu": {"home": "a"}, "nav": {"help": "b"}, "menus": {"x": "c"}}""",
+                "export const m = (all: boolean, returnObjects: boolean) => [i18n.t('menu', { returnObjects: all }), i18n.t('nav', { returnObjects })];",
+            ),
+        )
+    }
+
+    @Test
+    fun `returnObjects false uses its own key only`() {
+        assertEquals(listOf("home"), unused("""{"menu": {"home": "a"}}""", "export const m = () => i18n.t('menu', { returnObjects: false });"))
+    }
+
+    @Test
     fun `the other strings of a call reading an object are not read`() {
         assertEquals(listOf("home", "help"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const m = () => i18n.t('menus', { returnObjects: true, defaultValue: 'menu' });"))
     }

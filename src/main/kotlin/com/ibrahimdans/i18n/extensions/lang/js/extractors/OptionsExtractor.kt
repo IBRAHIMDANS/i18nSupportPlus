@@ -53,6 +53,12 @@ object OptionsExtractor {
         return value is JSLiteralExpression && value.text == "true"
     }
 
+    /** Whether the call may return an object: [returnsObjects], or a `returnObjects` whose value is only known at runtime. */
+    fun mayReturnObjects(element: PsiElement): Boolean {
+        val option = optionsOf(element)?.findProperty("returnObjects") ?: return false
+        return option.value?.text != "false"
+    }
+
     /**
      * The text i18next shows while the key is missing: a string second argument —
      * `t('key', 'Default text')` — or the `defaultValue` option. Quoted literals only, null otherwise.
