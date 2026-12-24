@@ -128,13 +128,19 @@ open class JsLang : Lang {
     override fun computedKeyOf(element: PsiElement): RawKey? {
         val literal = ComputedKeys.literalOf(element) ?: return null
         val expression = ComputedKeys.startedBy(literal) ?: return null
+        val elements = ComputedKeys.keyElementsOf(expression, literal)
+        val place = ComputedKeys.placeOf(expression)
+        // `<Trans i18nKey={'errors.' + code}>`: the tag gives the namespaces and the key prefix.
+        ComputedKeys.attributeOf(place)?.let { value ->
+            return activeExtractors(ModulePresets.presetOf(value)).firstOrNull { it.canExtract(value) }?.extract(value)?.copy(keyElements = elements)
+        }
         val read = readsKeyAt(literal, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }) ||
             ModulePresets.presetOf(literal).let { preset ->
                 (activeExtractors(preset) + PIPES.filter { ModulePresets.allows(preset, frameworkOf(it)) })
-                    .any { it is KeyArgumentReader && it.readsKeyAt(expression) }
+                    .any { it is KeyArgumentReader && it.readsKeyAt(place) }
             }
         if (!read || jsRuleDecision(literal) == RuleDecision.EXCLUDE) return null
-        return (extractRawKey(literal) ?: RawKey(emptyList())).copy(keyElements = ComputedKeys.keyElementsOf(expression, literal))
+        return (extractRawKey(literal) ?: RawKey(emptyList())).copy(keyElements = elements)
     }
 
     /** Whether a string at [element]'s place is a key, whole or the piece of one. */

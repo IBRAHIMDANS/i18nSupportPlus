@@ -83,6 +83,52 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a computed id passed to formatMessage counts`() {
+        assertEquals(
+            listOf("d"),
+            unused(
+                """{"a": {"x": "a"}, "b": {"y": "b"}, "c": {"z": "c"}, "d": "d"}""",
+                "export const m = (intl: any, k: string, on: boolean) => [intl.formatMessage({ id: 'a.' + k }), " +
+                    "intl.formatMessage({ id: `b.\${k}` }), intl.formatMessage({ id: on ? 'c.' + k : 'a.x' })];",
+            ),
+        )
+    }
+
+    @Test
+    fun `a computed default message names no key`() {
+        assertEquals(listOf("b"), unused("""{"a": "a", "Hi": {"b": "b"}}""", "export const m = (intl: any, k: string) => intl.formatMessage({ id: 'a', defaultMessage: 'Hi.' + k });"))
+    }
+
+    @Test
+    fun `a computed id passed to a svelte-i18n store counts`() {
+        assertEquals(listOf("b"), unused("""{"a": {"x": "a"}, "b": "b"}""", "import { format } from 'svelte-i18n';\nexport const m = (k) => \$format({ id: 'a.' + k });", file = "src/a.ts"))
+    }
+
+    @Test
+    fun `a computed key of Trans or FormattedMessage counts`() {
+        assertEquals(
+            listOf("d"),
+            unused(
+                """{"a": {"x": "a"}, "b": {"y": "b"}, "c": {"z": "c"}, "d": "d"}""",
+                "export const A = ({ k }) => <div><Trans i18nKey={'a.' + k} /><Trans i18nKey={`b.\${k}`} /><FormattedMessage id={'c.' + k} /></div>;",
+            ),
+        )
+    }
+
+    @Test
+    fun `a computed key of Trans is read in the namespace of the tag`() {
+        assertEquals(
+            listOf("d"),
+            unused("""{"a": {"x": "a"}, "b": {"y": "b"}, "d": "d"}""", "export const A = ({ k }) => <div><Trans ns=\"crm\" i18nKey={'a.' + k} /><Trans ns=\"crm\" i18nKey={`b.\${k}`} /></div>;", locale = "locales/en/crm.json"),
+        )
+    }
+
+    @Test
+    fun `a computed value of another attribute names no key`() {
+        assertEquals(listOf("x"), unused("""{"a": {"x": "a"}}""", "export const A = ({ k }) => <p title={'a.' + k} />;"))
+    }
+
+    @Test
     fun `a concatenation passed to a method of next-intl's t counts`() {
         assertEquals(listOf("y"), unused("""{"page": {"a": {"x": "a"}}, "a": {"y": "b"}}""", "import { useTranslations } from 'next-intl';\nexport const A = ({ k }) => { const t = useTranslations('page'); return t.rich('a.' + k, {}); };", locale = "messages/en.json"))
     }
