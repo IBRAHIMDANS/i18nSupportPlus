@@ -412,11 +412,11 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         val file = myFixture.addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
         val before = text(file)
 
-        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("translations:home")) })
 
         Assertions.assertEquals(emptyList<String>(), result.deleted)
         Assertions.assertEquals(0, result.entries)
-        Assertions.assertTrue("translations.ts" in result.rejected.getValue("home"), result.rejected.toString())
+        Assertions.assertTrue("translations.ts" in result.rejected.getValue("translations:home"), result.rejected.toString())
         Assertions.assertEquals(before, text(file))
     }
 

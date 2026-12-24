@@ -144,7 +144,7 @@ class DeleteI18nKeyActionTest : PlatformBaseTest() {
         val shown = mutableListOf<String>()
         TestDialogManager.setTestDialog { shown += it; Messages.YES }
         try {
-            val plan = ReadAction.compute<DeleteI18nKeyAction.Plan, RuntimeException> { DeleteI18nKeyAction.planOf(project, "home", null) }
+            val plan = ReadAction.compute<DeleteI18nKeyAction.Plan, RuntimeException> { DeleteI18nKeyAction.planOf(project, "translations:home", null) }
             val closed = DeleteI18nKeyAction.confirmAndDelete(project, plan, "title") { deleted = true }
             waitForAsyncWork()
             assertEquals(false, closed)

@@ -152,13 +152,13 @@ class TableContextMenuTest : PlatformBaseTest() {
         val before = ReadAction.compute<String, RuntimeException> { catalogue.text }
         val host = host()
 
-        val refused = delete(host, "home")
+        val refused = delete(host, "translations:home")
         Assertions.assertTrue("translations.ts" in refused.single(), "$refused")
         Assertions.assertEquals(0, host.refreshed, "nothing deleted")
 
-        val asked = delete(host, "common:dead", "home").single()
+        val asked = delete(host, "common:dead", "translations:home").single()
         Assertions.assertTrue("common:dead" in asked && "translations.ts" in asked, asked)
-        Assertions.assertFalse("  home" in asked, asked)
+        Assertions.assertFalse("  translations:home" in asked, asked)
         Assertions.assertEquals(1, host.refreshed)
         ReadAction.run<RuntimeException> {
             Assertions.assertFalse("dead" in json.text, json.text)
