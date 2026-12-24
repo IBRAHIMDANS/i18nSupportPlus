@@ -128,11 +128,21 @@ Details: [In the editor](docs/editor.md).
 
 Details: [Key Extraction](docs/editor.md#key-extraction), [Rename Refactoring](docs/editor.md#rename-refactoring), [Actions on keys](docs/editor.md#actions-on-keys).
 
-### Every key of every locale in one table
+### Every key of every locale in one window
 
-The tool window shows the keys as a tree or an editable table, filters the missing, empty, duplicate and unreferenced ones, and gives the coverage of each namespace and locale. It also holds the keys synchronizer, the reviews, CSV and XLIFF export and import, and the comparison with a Git branch.
+The tool window shows the keys as a tree or an editable table, filters the missing, empty, duplicate and unreferenced ones, and says how much is left to translate. It also holds the keys synchronizer, the reviews, CSV and XLIFF export and import, and the comparison with a Git branch.
 
-![The table view](docs/img/toolwindow-table.png)
+**Tree**: the text of each key, and what is wrong with it.
+
+![The tree view: each key with its text, and the languages it is missing in](docs/img/toolwindow-tree.png)
+
+**Table**: every language side by side, edited in place.
+
+![The table view: one column per language, the missing values in red](docs/img/toolwindow-table.png)
+
+**Stats**: what is left to translate, per namespace and language.
+
+![The stats view: 94% of fr translated, 3 keys left](docs/img/toolwindow-stats.png)
 
 Details: [Tool window and bulk actions](docs/tool-window.md).
 
