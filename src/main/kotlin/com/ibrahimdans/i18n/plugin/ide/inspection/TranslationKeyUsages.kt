@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.tree.KeyComposer
+import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.tree.Separators
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
@@ -112,11 +113,17 @@ internal object TranslationKeyUsages : KeyComposer<PsiElement> {
         val first = elements.firstOrNull() ?: return emptyMap()
         val (keys, module) = keysOf(elements)
         val service = CodeUsageIndexService.getInstance(first.project)
-        val found = service.usages(keys.values.toSet(), module)
+        // [keyOf] drops a plural suffix, which `t('step_one')` writes: the key is asked for as its file names it too.
+        val spelled = ReadAction.compute<Map<PsiElement, String>, RuntimeException> {
+            val separator = Settings.getInstance(first.project).config().pluralSeparator
+            keys.mapValues { (element, key) -> key + pluralSuffixOf(element, separator) }
+        }
+        val found = service.usages(keys.values.toSet() + spelled.values, module)
         val state = service.codeState()
         var searches = 0
         return keys.mapValues { (element, key) ->
             found[key]?.count?.takeIf { it > 0 }
+                ?: found[spelled[element]]?.count?.takeIf { it > 0 }
                 ?: element.getUserData(PLATFORM_COUNT)?.takeIf { it.first == state }?.second
                 ?: if (searches++ >= MAX_PLATFORM_SEARCHES) 0
                 else ReadAction.compute<Int, RuntimeException> { platformReferenceCount(element, scopeOf(element)) }
@@ -138,6 +145,12 @@ internal object TranslationKeyUsages : KeyComposer<PsiElement> {
     fun readyForHighlighting(project: Project): Boolean = CodeUsageIndexService.getInstance(project).readyForHighlighting()
 
     /** The key each of [elements] declares, and the module owning their file, whose code alone counts. */
+    /** What [keyOf] drops from the name of [element]: `_one` of `step_one`, empty for a name with no plural suffix. */
+    private fun pluralSuffixOf(element: PsiElement, pluralSeparator: String): String {
+        val name = element.ancestors(true).firstNotNullOfOrNull(TranslationPsi::nameOf) ?: return ""
+        return name.removePrefix(PluralKey.stripSuffix(name, pluralSeparator))
+    }
+
     private fun keysOf(elements: List<PsiElement>): Pair<Map<PsiElement, String>, ModuleConfig?> =
         ReadAction.compute<Pair<Map<PsiElement, String>, ModuleConfig?>, RuntimeException> {
             val project = elements.first().project
