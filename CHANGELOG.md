@@ -91,6 +91,7 @@
 - [Translate] **An engine is called local only when its URL is on this machine**: an OpenAI-compatible or LibreTranslate engine pointed to a remote address was still shown with *nothing leaves this machine*.
 - [Translate] **Variables of Laravel, Symfony and printf are kept by a machine translation**: `:name`, `%name%`, `%.2f` or `%(count)d` came back translated. A pseudo-locale keeps them too.
 - [Translate] **A machine translation keeps the spaces around a text**: `"Price: "` lost its last space, and the amount shown after it stuck to the colon.
+- [Translate] **A translation reused from another key follows the spaces of the text it is given to**, instead of those of the key it comes from.
 
 ## 1.24.0 - 2026-12-21
 

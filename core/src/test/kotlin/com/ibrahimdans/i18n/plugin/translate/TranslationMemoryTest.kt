@@ -24,9 +24,17 @@ class TranslationMemoryTest {
 
     @Test
     fun `whitespace and the first letter's case are ignored, the first letter following the text`() {
-        assertEquals("Votre panier est vide", memory().lookup("  Your   cart is\nempty ")?.value)
+        assertEquals("Votre panier est vide", memory().lookup("Your   cart is\nempty")?.value)
         assertEquals("enregistrer", memory().lookup("save")?.value, "a lower-case text gets a lower-case translation")
         assertNull(memory().lookup("SAVE"), "only the first letter's case is ignored")
+    }
+
+    @Test
+    fun `the whitespace around the text looked up is kept`() {
+        val known = mapOf("a:price" to mapOf("en" to "Price:", "fr" to "Prix :"), "b:price" to mapOf("en" to "Price: ", "fr" to "Prix : "))
+
+        assertEquals(TranslationMemory.Match("Prix : ", unanimous = true, keys = 2), memory(known).lookup("Price: "))
+        assertEquals("Prix :", memory(known).lookup("Price:")?.value)
     }
 
     @Test
