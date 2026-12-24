@@ -28,6 +28,7 @@ import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.deletePropertyAndSeparator
+import com.ibrahimdans.i18n.plugin.utils.hostVirtualFile
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
@@ -47,6 +48,7 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.HtmlBuilder
+import com.intellij.openapi.vfs.ReadonlyStatusHandler
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -222,6 +224,10 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         )
         if (left.isNotEmpty() && !confirmsLeft(project, keyPath, left, title)) return
 
+        val files = ReadAction.compute<List<VirtualFile>, RuntimeException> { filesOf(sourceLeaves, codeUsages, targets) }
+        val readOnly = ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(files).readonlyFiles
+        if (readOnly.isNotEmpty()) return refuse(project, stoppedMessage(keyPath, readOnly.map { it.name to WriteResult.READ_ONLY }))
+
         var refused = emptyList<Pair<String, WriteResult>>()
         // Global and without confirmation: the review file it may rewrite has no editor.
         WriteCommandAction.writeCommandAction(project)
@@ -229,9 +235,17 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> { refused = execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
-        if (refused.isNotEmpty()) refuse(project, PluginBundle.message("action.move.stopped", keyPath, WriteResult.describe(refused).joinToString("\n")))
+        if (refused.isNotEmpty()) refuse(project, stoppedMessage(keyPath, refused))
         onMoved()
     }
+
+    /** Says that the key at [keyPath] stays where it is, [refused] being the files that stopped its move. */
+    internal fun stoppedMessage(keyPath: String, refused: List<Pair<String, WriteResult>>): String =
+        PluginBundle.message("action.move.stopped", keyPath, WriteResult.describe(refused).joinToString("\n"))
+
+    /** The files a move changes, to be made writable before it: one refused halfway would leave the key in two places. Needs a read action. */
+    internal fun filesOf(leaves: List<PsiElement>, usages: List<PsiElement>, targets: Map<PsiElement, MoveTarget>): List<VirtualFile> =
+        ((leaves + usages).mapNotNull { it.hostVirtualFile() } + targets.values.mapNotNull(MoveTargets::existingFile)).distinct()
 
     private fun refuse(project: Project, reason: String) =
         Messages.showErrorDialog(project, reason, PluginBundle.message("action.move.title"))
@@ -299,7 +313,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * the targets are planned here, inside the write action.
      *
      * Returns the files that refused the key, with why, and empty once it is moved. One refusal leaves every
-     * source entry, call and review as it is: deleted there, the translation would be nowhere.
+     * source entry, call and review as it is: deleted there, the translation would be nowhere. The copies the
+     * other files took are taken back.
      */
     internal fun execute(
         project: Project,
@@ -318,14 +333,21 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val rewrites = codeUsages.distinct().mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }
 
         // 1. Copy into the target namespace, one file per source locale (created if missing).
+        val copied = mutableListOf<Pair<MoveTarget, List<Literal>>>()
         val refused = sourceLeaves.mapNotNull { leaf ->
             val target = targets[leaf]
+            val isNew = target != null && MoveTargets.valueIn(project, target, ownKeyOf(leaf, compositeKey, config)) == null
             val result = target?.let { insertIntoTarget(project, leaf, it, ownKeyOf(leaf, compositeKey, config), targetNs, config) }
                 ?: WriteResult.UNSUPPORTED
+            if (result.written && target != null && isNew) copied += target to ownKeyOf(leaf, compositeKey, config)
             if (result.written) null
             else (target?.let(MoveTargets::fileName) ?: TranslationPsi.fileNames(listOf(leaf)).joinToString()) to result
         }
-        if (refused.isNotEmpty()) return refused
+        if (refused.isNotEmpty()) {
+            copied.mapNotNull { (target, key) -> MoveTargets.valueIn(project, target, key)?.let(::toPropertyElement) }
+                .forEach { if (it.isValid) deletePropertyAndSeparator(it) }
+            return refused
+        }
 
         // 2. Remove the source entries, separating comma included: a bare delete()
         //    leaves `{,"sibling":…}` behind and corrupts the file whenever the moved

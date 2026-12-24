@@ -1,13 +1,17 @@
 package com.ibrahimdans.i18n.plugin.mcp
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.actions.MoveI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -113,6 +117,31 @@ class KeyMoveTest : PlatformBaseTest() {
         addFileToProject("locales/en/ui.yml", "ok: OK\n")
 
         Assertions.assertTrue("en/common.yml" in refusal("common:menu.save", "ui"))
+    }
+
+    /** It answered "moved" while the key was still in its files, and left a copy in those that took it. */
+    @Test
+    fun `a move one file refuses is refused with its reason, and no copy is left`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("locales/en/common.json", """{"user": {"name": "Name"}, "ok": "OK"}""")
+        val fr = addFileToProject("locales/fr/common.json", """{"user": {"name": "Nom"}, "ok": "OK"}""")
+        for (locale in listOf("en", "fr")) addFileToProject("locales/$locale/ui.json", "{}")
+        val taking = addFileToProject("locales/en/blocked.json", """{"title": "Title"}""")
+        val refusing = addFileToProject("locales/fr/blocked.json", """{"user": "Utilisateur"}""")
+        val app = addFileToProject("src/App.tsx", "const a = t('common:user.name');")
+        val seeded = listOf(en, fr, taking, refusing, app)
+        val before = seeded.map(::compact)
+        // The plan itself refuses such a target: its files are swapped, for the write to meet the refusal.
+        val plan = plan("common:user.name", "ui").run {
+            val targets = ReadAction.compute<Map<PsiElement, MoveI18nKeyHandler.MoveTarget>, RuntimeException> {
+                MoveI18nKeyHandler().planTargets(project, leaves, "blocked")
+            }
+            KeyMove.Plan(key, newKey, "blocked", resolved, leaves, targets, usages, notRewritten, files, code, stamps)
+        }
+
+        val refused = Assertions.assertThrows(TranslationAgentTools.Refused::class.java) { KeyMove(project).apply(plan) }.message.orEmpty()
+
+        Assertions.assertTrue("fr/blocked.json" in refused && WriteResult.CONFLICT.reason() in refused, refused)
+        Assertions.assertEquals(before, seeded.map(::compact))
     }
 
     @Test

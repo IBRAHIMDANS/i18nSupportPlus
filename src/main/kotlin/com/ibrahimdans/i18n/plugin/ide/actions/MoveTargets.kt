@@ -14,6 +14,7 @@ import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
+import com.ibrahimdans.i18n.plugin.utils.hostVirtualFile
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -75,17 +76,28 @@ internal object MoveTargets : CompositeKeyResolver<PsiElement> {
      * when a segment of its path is a text there, or when the key itself is a group. Read-only, like [targetSourceFor].
      */
     fun accepts(project: Project, target: MoveTarget, key: List<Literal>): Boolean {
-        val source = when (target) {
-            is MoveTarget.Existing -> target.source
-            is MoveTarget.File -> {
-                // A file created empty takes any key.
-                val existing = target.anchor.findFileByRelativePath(pathOf(target)) ?: return emptyContentOf(target.name, target.localization) != null
-                PsiManager.getInstance(project).findFile(existing)?.let { sourceFrom(it, target.name, "", target.localization) }
-            }
-        } ?: return false
+        // A file created empty takes any key.
+        if (target is MoveTarget.File && existingFile(target) == null) return emptyContentOf(target.name, target.localization) != null
+        val source = existingSource(project, target) ?: return false
         val found = resolveCompositeKey(key, source) ?: return false
         val value = found.element?.value() ?: return false
         return if (found.unresolved.isEmpty()) TranslationPsi.isText(value) else source.localization.contentGenerator().isSuitable(value)
+    }
+
+    /** The value [target] holds at [key], a group of keys too, or null. Read-only. */
+    fun valueIn(project: Project, target: MoveTarget, key: List<Literal>): PsiElement? =
+        existingSource(project, target)?.let { resolveCompositeKey(key, it) }?.takeIf { it.unresolved.isEmpty() }?.element?.value()
+
+    /** The file of [target] when there is one already: what a move writes over. */
+    fun existingFile(target: MoveTarget): VirtualFile? = when (target) {
+        is MoveTarget.Existing -> target.source.tree?.value()?.hostVirtualFile()
+        is MoveTarget.File -> target.anchor.findFileByRelativePath(pathOf(target))
+    }
+
+    private fun existingSource(project: Project, target: MoveTarget): LocalizationSource? = when (target) {
+        is MoveTarget.Existing -> target.source
+        is MoveTarget.File -> existingFile(target)?.let { PsiManager.getInstance(project).findFile(it) }
+            ?.let { sourceFrom(it, target.name, "", target.localization) }
     }
 
     /** The file of [target] as a message names it, `fr/profile.json`. */
