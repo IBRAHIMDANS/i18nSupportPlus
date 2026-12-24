@@ -56,6 +56,39 @@ class CsvTranslationCodecTest {
         assertThrows(IllegalArgumentException::class.java) { parse("key,en\nk1,val\"ue") }
     }
 
+    // ── Separators ────────────────────────────────────────────────────────────
+
+    @Test
+    fun aSemicolonFileIsImported() {
+        val records = parse("\uFEFFkey;en;fr\r\ncommon:menu.home;Home, sweet home;\"Accueil ; maison\"\r\n;;\r\n")
+
+        assertEquals(listOf(listOf("key", "en", "fr"), listOf("common:menu.home", "Home, sweet home", "Accueil ; maison")), records)
+        val plan = computeImportPlan(translations, listOf("en", "fr"), records)
+        assertEquals(listOf("Home, sweet home", "Accueil ; maison"), plan.entries.map { it.value })
+    }
+
+    @Test
+    fun aTabSeparatedFileIsImported() {
+        val records = parse("\"key\"\ten\ncommon:menu.home\tHome; still, one cell\n")
+
+        assertEquals(listOf(listOf("key", "en"), listOf("common:menu.home", "Home; still, one cell")), records)
+    }
+
+    @Test
+    fun aHeaderOfOneColumnIsReadWithCommas() {
+        assertEquals(listOf(listOf("key"), listOf("a", "b;c")), parse("key\na,b;c"))
+    }
+
+    // ── Decoding ──────────────────────────────────────────────────────────────
+
+    @Test
+    fun aFileThatIsNotUtf8IsRefused() {
+        assertEquals("key,fr\nk,été", CsvTranslationCodec.decode("key,fr\nk,été".toByteArray(Charsets.UTF_8)))
+        assertThrows(IllegalArgumentException::class.java) {
+            CsvTranslationCodec.decode("key,fr\nk,été".toByteArray(Charsets.ISO_8859_1))
+        }
+    }
+
     // ── Import plan ───────────────────────────────────────────────────────────
 
     @Test

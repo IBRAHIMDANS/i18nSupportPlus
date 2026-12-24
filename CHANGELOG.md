@@ -28,6 +28,7 @@
 
 ### Fixes
 
+- [Export] **A CSV saved by a spreadsheet with `;` or tabs is imported**, and a file that is not UTF-8 is refused instead of importing broken accented letters.
 - [Plurals] **Each language is asked for its own plural forms**: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English, so forms went missing and correct ICU messages were reported. The table now follows CLDR 49.
 - [Translations] **Writing a value no longer erases a group of keys or a list**: creating or syncing a key that holds other keys leaves them as they are, *Create Translation* and the Table say when nothing was written, and *Sync Keys* no longer offers such keys.
 - [YAML] **Filling a key written without a value no longer adds it a second time**.
