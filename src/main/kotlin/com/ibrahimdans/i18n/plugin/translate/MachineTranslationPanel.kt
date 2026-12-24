@@ -45,12 +45,15 @@ import javax.swing.event.DocumentListener
  */
 internal class MachineTranslationPanel(
     private val settings: MachineTranslationSettings.Settings,
-    private val readKey: (engine: EngineState, report: (KeyAccess) -> Unit) -> Unit,
+    private val storedKey: (engine: EngineState, report: (KeyAccess) -> Unit) -> Unit,
     private val test: (EngineConfig, String, (String) -> Unit) -> Unit
 ) : ItemEditorPanel<EngineState>() {
 
     /** API keys typed in this form, by engine id. */
     val keys = mutableMapOf<String, String>()
+
+    /** The address of each engine when the form opened: the project file's, not one the user typed. */
+    private val opened: Map<String, String?> = settings.engines.associate { it.id to originOf(it.url) }
 
     /** Id of the engine the form shows, and the address its key was asked for. */
     private var shown: Pair<String, String?>? = null
@@ -109,8 +112,13 @@ internal class MachineTranslationPanel(
 
     private val confirmKeyButton = JButton(PluginBundle.message("settings.translate.key.confirm")).apply {
         name = "translate.key.confirm"
-        // Written as if typed: saved for the engine's address on Apply.
-        addActionListener { withheld?.let { keyField.text = it.key } }
+        // Written as if typed: saved for the engine's address on Apply. An empty key leaves the field silent, hence the call.
+        addActionListener {
+            withheld?.let {
+                keyField.text = it.key
+                keyTyped()
+            }
+        }
     }
 
     private val keyNote = panel {
@@ -270,6 +278,14 @@ internal class MachineTranslationPanel(
         if (engine != null && engine.id !in keys) readKey(engine) { showStoredKey(target(engine), it) }
     }
 
+    /** Whether the address of [engine] was typed in this form, or comes with an engine added here. */
+    fun entered(engine: EngineState): Boolean = originOf(engine.url).let { it != null && it != opened[engine.id] }
+
+    /** The stored key of [engine]; an address typed in this form needs no confirmation, a key kept for another one does. */
+    private fun readKey(engine: EngineState, report: (KeyAccess) -> Unit) = storedKey(engine) { access ->
+        report(if (access is KeyAccess.Withheld && access.key.isEmpty() && entered(engine)) KeyAccess.Granted("") else access)
+    }
+
     private fun target(engine: EngineState) = engine.id to originOf(engine.url)
 
     /** Asks for the key again when the engine shown now points to another address. */
@@ -297,8 +313,11 @@ internal class MachineTranslationPanel(
         withheld = access
         keyNote.isVisible = access != null
         if (access == null) return
+        val note = if (access.key.isEmpty()) "settings.translate.address.withheld" else "settings.translate.key.withheld"
+        val confirm = if (access.key.isEmpty()) "settings.translate.address.confirm" else "settings.translate.key.confirm"
+        confirmKeyButton.text = PluginBundle.message(confirm)
         keyNoteLabel.text = "<html><body width='${JBUI.scale(NOTE_WIDTH)}'>" +
-            StringUtil.escapeXmlEntities(PluginBundle.message("settings.translate.key.withheld", access.address)) + "</body></html>"
+            StringUtil.escapeXmlEntities(PluginBundle.message(note, access.address)) + "</body></html>"
         // Without a readable address there is nothing to save the key for.
         confirmKeyButton.isVisible = shown?.second != null
     }

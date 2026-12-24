@@ -237,6 +237,30 @@ class MachineTranslationSettingsTest {
     }
 
     @Test
+    fun `an address the user never confirmed is confirmed with a button, one just typed needs none`() {
+        val libre = EngineState.of(TranslationEngines.preset("libretranslate")!!).copy(url = "https://translate.example/translate")
+        val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(libre))
+        val tested = mutableListOf<String>()
+        val panel = MachineTranslationPanel(copy, { engine, report -> report(engine.keyAccess(MemoryKeys())) }) { engine, _, _ -> tested += engine.url }
+        val note = find(panel, "translate.key.note") as JLabel
+        val confirm = find(panel, "translate.key.confirm") as JButton
+
+        (find(panel, "translate.test") as JButton).doClick()
+        assertTrue(tested.isEmpty(), "$tested")
+        assertTrue(note.parent.isVisible && "https://translate.example" in note.text, note.text)
+        assertEquals(PluginBundle.message("settings.translate.address.confirm"), confirm.text)
+
+        confirm.doClick()
+        assertEquals(mapOf(libre.id to ""), panel.keys.toMap(), "saved for this address on Apply")
+        assertFalse(note.parent.isVisible)
+
+        panel.keys.clear()
+        (find(panel, PluginBundle.message("settings.translate.url")) as JTextField).text = "https://mine.example/translate"
+        (find(panel, "translate.test") as JButton).doClick()
+        assertEquals(listOf("https://mine.example/translate"), tested)
+    }
+
+    @Test
     fun `a stored key is asked again once the URL typed points to another address`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl))
         val keys = MemoryKeys().also { deepl.bindKey(it, "secret") }

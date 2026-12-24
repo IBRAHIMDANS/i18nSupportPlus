@@ -33,7 +33,7 @@ data class EngineState(
     constructor() : this("", "", "", "", "", "", "", false, false)
 
     /** [local] says the engine can run on this machine; it does while its [url] stays on it. */
-    fun runsHere(): Boolean = local && originOf(url)?.let { LOOPBACK.matches(it) } == true
+    fun runsHere(): Boolean = local && originOf(url)?.let(::isLoopback) == true
 
     fun toConfig(glossary: Glossary = Glossary.EMPTY, style: Style = Style.EMPTY): EngineConfig {
         val presetConfig = TranslationEngines.preset(preset)
@@ -63,8 +63,6 @@ data class EngineState(
          * prompt, or a whole field of DeepL's JSON — DeepL takes `"formality": "default"`, not an empty one.
          */
         private val OPTIONAL_SLOTS = listOf(", \"formality\": \"{formality}\"", INSTRUCTION_SLOT, "{glossary}")
-
-        private val LOOPBACK = Regex("""https?://(localhost|127(\.\d{1,3}){3}|\[::1])(:\d+)?""")
 
         /** A new entry filled from [preset], with an id of its own. */
         fun of(preset: EngineConfig): EngineState = EngineState(

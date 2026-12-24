@@ -51,7 +51,27 @@ internal class MachineTranslationConfigurableTest : PlatformBaseTest() {
 
         Assertions.assertTrue(settings.state.engines.isEmpty())
         Assertions.assertEquals("", (access(deepl) as KeyAccess.Granted).key)
-        Assertions.assertTrue(access(deepl.copy(url = "https://evil.example/v2/translate")) is KeyAccess.Granted, "nothing is left to withhold")
+        Assertions.assertEquals("", (access(deepl.copy(url = "https://evil.example/v2/translate")) as KeyAccess.Withheld).key, "no key is left to withhold")
+    }
+
+    @Test
+    fun `an address typed is confirmed by Apply, one the project's file brought is not`() = withPage { page, panel ->
+        val gateway = deepl.copy(url = "https://gateway.example/v2/translate")
+        (find(panel, PluginBundle.message("settings.translate.url")) as JTextField).text = gateway.url
+        page.apply()
+        Assertions.assertTrue(access(gateway) is KeyAccess.Granted)
+
+        val moved = deepl.copy(url = "https://evil.example/v2/translate")
+        settings.loadState(MachineTranslationSettings.Settings(true, mutableListOf(moved.copy())))
+        val reopened = MachineTranslationConfigurable(project)
+        try {
+            val form = reopened.createComponent() as MachineTranslationPanel
+            (find(form, PluginBundle.message("settings.translate.name")) as JTextField).text = "Renamed"
+            reopened.apply()
+            Assertions.assertTrue(access(moved) is KeyAccess.Withheld)
+        } finally {
+            reopened.disposeUIResources()
+        }
     }
 
     @Test
