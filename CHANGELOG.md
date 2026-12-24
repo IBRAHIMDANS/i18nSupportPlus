@@ -37,6 +37,7 @@
 
 ### Fixes
 
+- [Reviews] **The review of a PO or Symfony XLIFF key follows it when it is renamed**, as in the other formats.
 - [Rename] **Renaming a key of a resource bundle tells you when its default file still holds the old name**, as deleting and moving do.
 - [Rename] **Keys of resource bundles, PHP arrays, PO and XLIFF files are renamed from the Translations table and by AI agents too**, groups of keys included, and `__('messages.title')` follows. A file that cannot be renamed is named, and nothing changes.
 - [Properties] **Deleting or moving a key of a resource bundle takes out every line that writes it**, a duplicate included, and says when the default file (`messages.properties` next to `messages_en.properties`) still holds it.

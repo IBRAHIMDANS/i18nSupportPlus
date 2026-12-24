@@ -4,7 +4,12 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.actions.RenameI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.inspection.UnusedTranslationKeyInspection
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableKeyActions
+import com.ibrahimdans.i18n.plugin.review.ReviewKey
+import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.review.ReviewState
+import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.intellij.openapi.actionSystem.DataContext
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
@@ -144,5 +149,25 @@ class SymfonyKeyUsagesTest : PlatformBaseTest() {
         val xliff = documentText("translations/validators.en.xlf")
         assertTrue("resname=\"contact.email.wrong\"" in xliff && "<source>contact.email.wrong</source>" in xliff, xliff)
         assertTrue("'contact.email.wrong'|trans" in documentText("templates/home.html.twig"), documentText("templates/home.html.twig"))
+    }
+
+    /** `contact.email.invalid.hint` is another unit, whose review stays. */
+    @Test
+    fun theReviewOfAnXliffKeyFollowsItsRename() {
+        symfonyProject()
+        val store = ReviewStore.getInstance(project).apply { reviewer = { "Alice <alice@example.com>" } }
+        val root = ReviewLocation.rootOf(project, null)!!
+        WriteCommandAction.runWriteCommandAction(project) {
+            store.enable(root)
+            store.decide(root, "en", ReviewKey("validators", "contact.email.invalid"), ReviewState.APPROVED, "Invalid e-mail")
+            store.decide(root, "en", ReviewKey("validators", "contact.email.invalid.hint"), ReviewState.APPROVED, "Hint")
+        }
+
+        renameAt("src/b.php", "<?php \$translator->trans('contact.email.inva<caret>lid', [], 'validators');", "wrong")
+
+        assertEquals(
+            setOf(ReviewKey("validators", "contact.email.wrong"), ReviewKey("validators", "contact.email.invalid.hint")),
+            store.reviews(root, "en").keys,
+        )
     }
 }

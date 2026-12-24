@@ -173,6 +173,12 @@ object TranslationPsi {
     fun nameElementsOf(value: PsiElement): List<PsiElement> =
         (keyElementOf(value) ?: PlainObjectTextTree.msgidOf(value))?.let(::listOf) ?: XliffDocument.symfonyKeyElementsOf(value)
 
+    /**
+     * The key whose value is [value] in a format writing each key whole, apart from the others — a PO entry, a
+     * Symfony XLIFF unit —, as the tool window spells it; null in the others.
+     */
+    fun wholeKeyOf(value: PsiElement): String? = PlainObjectTextTree.keyOf(value) ?: XliffDocument.symfonyKeyOf(value)
+
     /** The name of [element] when it is a key-value, else null. */
     fun nameOf(element: PsiElement): String? = when {
         element is JsonProperty -> element.name

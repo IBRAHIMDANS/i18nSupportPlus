@@ -144,14 +144,21 @@ object XliffDocument {
      * Empty outside a unit of a Symfony catalogue.
      */
     fun symfonyKeyElementsOf(element: PsiElement): List<PsiElement> {
-        val unit = unitTagOf(element) ?: return emptyList()
-        val file = element.containingFile ?: return emptyList()
-        val virtualFile = file.originalFile.virtualFile ?: return emptyList()
-        if (!SymfonyTranslations.isCatalogue(file.project, virtualFile)) return emptyList()
+        val unit = symfonyUnitOf(element) ?: return emptyList()
         val name = unit.getAttribute(symfonyNameAttribute(unit))?.valueElement
         val key = name?.value?.trim()
         val source = textsOf(unit).first?.let(::valueElementOf)?.takeIf { it is XmlText && (key == null || it.text.trim() == key) }
         return listOfNotNull(name, source)
+    }
+
+    /** The key of the Symfony unit [element] lies in, as [namedUnits] reads it; null outside a unit of a Symfony catalogue. */
+    fun symfonyKeyOf(element: PsiElement): String? = symfonyUnitOf(element)?.let(::namedUnitOf)?.id
+
+    private fun symfonyUnitOf(element: PsiElement): XmlTag? {
+        val unit = unitTagOf(element) ?: return null
+        val file = element.containingFile ?: return null
+        val virtualFile = file.originalFile.virtualFile ?: return null
+        return unit.takeIf { SymfonyTranslations.isCatalogue(file.project, virtualFile) }
     }
 
     /** The attribute naming a Symfony unit: `resname` in 1.2, `name` in 2.0. */
