@@ -42,6 +42,7 @@
 - [Delete] **Deleting a key without a namespace leaves the other namespaces alone**: `title` also deleted the `title` of `auth.json`, another key.
 - [Clean Up] **Cleaning up keys leaves a group of the same name alone**: a key that is a group in another language took the whole group with it. The keys that cannot be deleted, in `.properties` files for example, are now named.
 - [Tool window] **Deleting several keys with no reference says first which ones cannot be**, where the question counted them with the others.
+- [Checks] **Merging two keys no longer deletes a group** named as the merged key in another language, and is refused where the key cannot be deleted.
 - [Delete] **Deleting a key where it is not supported says so**: in `.properties`, PHP and other formats than JSON and YAML, the dialog closed as if the key was gone.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.

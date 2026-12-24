@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.plugin.ide.inspection.KeepList
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.OrphanKeyDeleter
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
@@ -10,6 +11,7 @@ import com.ibrahimdans.i18n.plugin.tree.ContextKey
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.deletePropertiesAndSeparators
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
 import com.intellij.openapi.application.ReadAction
@@ -21,8 +23,8 @@ import com.intellij.psi.PsiElement
 /**
  * Merges a key into another one saying the same thing: the calls of the first name the second, and
  * the first is deleted from every locale, in one command. Refused, with the reason, whenever the
- * application would not read the same text afterwards: values differing in some locale, or a use of
- * the key that cannot be rewritten.
+ * application would not read the same text afterwards: values differing in some locale, a use of
+ * the key that cannot be rewritten, or a file it cannot be deleted from.
  */
 internal object KeyMerge {
 
@@ -71,10 +73,12 @@ internal object KeyMerge {
             val shown = calls.blocked.sorted().take(BLOCKED_SHOWN).joinToString("\n") { "  $it" }
             return refused("action.merge.blocked", removed, if (more > 0) "$shown\n  " + PluginBundle.message("action.delete.key.used.more", more) else shown)
         }
-        val properties = ReadAction.compute<List<PsiElement>, RuntimeException> {
-            TranslationKeyDeletion.leafProperties(ModuleSources.sourcesOf(project, module), removed, config)
+        return ReadAction.compute<Plan, RuntimeException> {
+            val values = TranslationKeyDeletion.valuesOf(ModuleSources.sourcesOf(project, module), removed, config)
+            val undeletable = OrphanKeyDeleter.undeletableFilesOf(values)
+            if (undeletable.isNotEmpty()) Plan(refusal = OrphanKeyDeleter.unsupportedMessage(undeletable))
+            else Plan(calls.edits, values.mapNotNull { TranslationPsi.propertyOf(it) })
         }
-        return Plan(calls.edits, properties)
     }
 
     private fun refused(message: String, vararg arguments: Any) = Plan(refusal = PluginBundle.message(message, *arguments))
