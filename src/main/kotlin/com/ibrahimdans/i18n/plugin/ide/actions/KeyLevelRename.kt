@@ -18,6 +18,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
+import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
@@ -324,12 +325,10 @@ internal class KeyLevelRename(
         val text = literal.text
         val quoted = text.length > 1 && text.first() in QUOTES && text.last() == text.first()
         val key = if (quoted) text.substring(1, text.length - 1) else text
-        val nsPart = if (fullKey.ns != null && config.nsSeparator.isNotEmpty() && key.contains(config.nsSeparator)) key.substringBefore(config.nsSeparator) + config.nsSeparator else ""
+        val nsPart = writtenNamespaceOf(key, fullKey, config)
         val written = key.removePrefix(nsPart)
         val segments = (separator?.let { written.split(it) } ?: listOf(written)).toMutableList()
-        // Laravel's `messages.title` writes its namespace as a first segment, which the parsed path does not hold.
-        val lead = (segments.size - (fullPath.size - prefixSize)).coerceAtLeast(0)
-        val writtenIndex = lead + levelIndex - prefixSize
+        val writtenIndex = levelIndex - prefixSize
         if (segments.getOrNull(writtenIndex) != levelName) return null
         segments[writtenIndex] = newName
         val renamed = nsPart + segments.joinToString(separator ?: "")
@@ -378,6 +377,20 @@ internal class KeyLevelRename(
         fun separatorIn(name: String, config: Config): String? =
             if (config.usesFlatKeys()) null
             else listOf(config.keySeparator, config.nsSeparator).firstOrNull { it.isNotEmpty() && name.contains(it) }
+
+        /**
+         * The namespace [key], read as [fullKey], starts with, its separator included: `common:`, or Laravel's
+         * `messages.`, written like a level of the key. Empty when the key writes none.
+         */
+        fun writtenNamespaceOf(key: String, fullKey: FullKey, config: Config): String {
+            val namespace = fullKey.ns?.text ?: return ""
+            val separator = config.keySeparator
+            if (separator.isNotEmpty() && !config.usesFlatKeys() && key.startsWith(namespace + separator) &&
+                // Under a hook's namespace `button`, `button.save` may be a level of that name.
+                key.split(separator).size > fullKey.compositeKey.size - fullKey.keyPrefix.size
+            ) return namespace + separator
+            return if (config.nsSeparator.isNotEmpty() && key.contains(config.nsSeparator)) key.substringBefore(config.nsSeparator) + config.nsSeparator else ""
+        }
 
         /**
          * The first character of [name] that would break one of the texts a rename rewrites, given as

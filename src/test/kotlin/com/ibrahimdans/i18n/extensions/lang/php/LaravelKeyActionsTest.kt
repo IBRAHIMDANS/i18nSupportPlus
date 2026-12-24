@@ -20,6 +20,8 @@ import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.ui.InputValidator
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.TestDialog
 import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.ui.TestInputDialog
 import com.intellij.psi.PsiPolyVariantReference
@@ -55,6 +57,7 @@ class LaravelKeyActionsTest : PlatformBaseTest() {
     @AfterEach
     fun resetDialogs() {
         TestDialogManager.setTestInputDialog(TestInputDialog.DEFAULT)
+        TestDialogManager.setTestDialog(TestDialog.DEFAULT)
     }
 
     private fun laravelProject(body: () -> Unit) = myFixture.runWithConfig(config) {
@@ -90,6 +93,27 @@ class LaravelKeyActionsTest : PlatformBaseTest() {
     }
 
     // ── Rename ────────────────────────────────────────────────────────────────
+
+    /** The file's name was taken for a level above it, and the level was not found. */
+    @Test
+    fun renameOnALevelRenamesItInEveryLocaleAndTheCalls() = laravelProject {
+        myFixture.addFileToProject("app/Other.php", "<?php echo trans('messages.auth.failed');")
+        open("<?php echo __('messages.au<caret>th.failed');")
+        TestDialogManager.setTestInputDialog(object : TestInputDialog {
+            override fun show(message: String): String = "login"
+            override fun show(message: String, validator: InputValidator?): String = "login"
+        })
+        TestDialogManager.setTestDialog { Messages.YES }
+
+        RenameI18nKeyHandler().invoke(project, myFixture.editor, myFixture.file, DataContext.EMPTY_CONTEXT)
+
+        assertTrue(myFixture.editor.document.text.contains("__('messages.login.failed')"), myFixture.editor.document.text)
+        assertTrue(documentText("app/Other.php").contains("trans('messages.login.failed')"), documentText("app/Other.php"))
+        for (locale in listOf("en", "fr")) {
+            val file = documentText("lang/$locale/messages.php")
+            assertTrue(file.contains("'login' =>") && file.contains("'failed' =>") && !file.contains("'auth'"), file)
+        }
+    }
 
     @Test
     fun renameRewritesTheNestedArrayKeyInEveryLocaleAndTheCalls() = laravelProject {

@@ -216,7 +216,7 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         val text = literal.text
         val quoted = text.length > 1 && text.first() in QUOTES && text.last() == text.first()
         val key = if (quoted) text.substring(1, text.length - 1) else text
-        val nsPart = if (fullKey.ns != null && config.nsSeparator.isNotEmpty() && key.contains(config.nsSeparator)) key.substringBefore(config.nsSeparator) + config.nsSeparator else ""
+        val nsPart = KeyLevelRename.writtenNamespaceOf(key, fullKey, config)
         val caret = editor.caretModel.offset - literal.textRange.startOffset - (if (quoted) 1 else 0) - nsPart.length
         if (caret < 0) return null
         val segments = key.removePrefix(nsPart).split(config.keySeparator)
