@@ -189,7 +189,7 @@ internal class TableContextMenu(
     }
 
     private fun acceptDrafts(cells: List<Pair<String, String>>) {
-        val left = viewModel.acceptDrafts(project, cells, moduleConfig)
+        val left = FuzzyDrafts(viewModel).accept(project, cells, moduleConfig)
         if (left.isNotEmpty()) {
             Messages.showErrorDialog(
                 project,

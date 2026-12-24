@@ -1,7 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.LocalizationSource
-import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PoTranslationPsi
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
@@ -11,16 +10,12 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
-import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.review.ShownReview
-import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
-import com.intellij.openapi.command.UndoConfirmationPolicy
-import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -29,7 +24,7 @@ import com.intellij.psi.PsiElement
  * View model for the table-based translation view.
  * Provides a flat list of all translation keys with their locale values.
  */
-class TableViewModel : CompositeKeyResolver<PsiElement> {
+class TableViewModel {
 
     /**
      * Loads all translations as a flat list of rows.
@@ -138,26 +133,9 @@ class TableViewModel : CompositeKeyResolver<PsiElement> {
         }
     }
 
-    private fun isSameAsReference(row: TranslationRow, shownLocales: List<String>, same: SameAsReference): Boolean {
-        val reference = row.values[same.locale] ?: return false
-        return shownLocales.any { locale ->
-            val value = row.values[locale]
-            locale != same.locale && value != null && UntranslatedValueInspection.isCopyOfReference(value, reference, same.ignored)
-        }
-    }
-
     /** The entries the status combo offers: the review filters only where [reviews] are on. */
     fun statusFilters(reviews: TableReviews): List<StatusFilter> =
         StatusFilter.entries.filter { (reviews.enabled || !it.readsReviews) && (reviews.hasGitStale || it != StatusFilter.STALE_IN_GIT) }
-
-    private fun duplicatedKeys(rows: List<TranslationRow>, shownLocales: List<String>): Set<String> {
-        val byNamespace = rows.groupBy { namespaceOf(it.key) }.values
-        return shownLocales.flatMapTo(mutableSetOf()) { locale ->
-            byNamespace.flatMap { namespaceRows ->
-                DuplicateTranslationValueInspection.duplicated(namespaceRows.mapNotNull { row -> row.values[locale]?.let { it to row.key } })
-            }
-        }
-    }
 
     /**
      * Whether [filter] can be picked for [rows]. Only [StatusFilter.ORPHAN] can be refused:
@@ -385,38 +363,6 @@ class TableViewModel : CompositeKeyResolver<PsiElement> {
     }
 
     /**
-     * Takes the fuzzy PO draft of each of [cells] (`key to locale`) as it is, in one command: one Ctrl+Z
-     * gives them all their flag back. Returns the cells left as they were. Must be called on the EDT.
-     */
-    fun acceptDrafts(
-        project: Project, cells: List<Pair<String, String>>, moduleConfig: ModuleConfig? = null,
-    ): List<Pair<String, String>> {
-        val config = Settings.getInstance(project).config()
-        val files = cells.map { it to findSourceFor(project, it.first, it.second, moduleConfig) }
-        var left = emptyList<Pair<String, String>>()
-        WriteCommandAction.writeCommandAction(project)
-            .withName(PluginBundle.message("toolwindow.table.accept.draft.command"))
-            .withGlobalUndo()
-            .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
-            .run<RuntimeException> {
-                left = files.filterNot { (cell, source) ->
-                    source != null && acceptDraft(source, KeysSynchronizer().buildFullKey(cell.first, config))
-                }.map { it.first }
-            }
-        return left
-    }
-
-    private fun acceptDraft(source: LocalizationSource, fullKey: FullKey): Boolean = try {
-        val ref = resolveCompositeKey(fullKey.compositeKey, source)
-        val node = if (ref != null && ref.unresolved.isEmpty()) ref.element else null
-        val element = node?.takeUnless { it.isTree() }?.value()
-        element != null && PoTranslationPsi.isPo(element) && PoTranslationPsi.acceptDraft(element)
-    } catch (e: RuntimeException) {
-        // A read-only file, as for an edit of the cell.
-        false
-    }
-
-    /**
      * The localization source holding [key]'s namespace for [locale] ([TranslationFileRouting.fileFor]),
      * or null when the module owns no such file.
      *
@@ -472,5 +418,22 @@ class TableViewModel : CompositeKeyResolver<PsiElement> {
 
         /** A count and a word, no more. */
         internal const val USAGE_COLUMN_WIDTH = 110
+    }
+}
+
+private fun isSameAsReference(row: TranslationRow, shownLocales: List<String>, same: SameAsReference): Boolean {
+    val reference = row.values[same.locale] ?: return false
+    return shownLocales.any { locale ->
+        val value = row.values[locale]
+        locale != same.locale && value != null && UntranslatedValueInspection.isCopyOfReference(value, reference, same.ignored)
+    }
+}
+
+private fun duplicatedKeys(rows: List<TranslationRow>, shownLocales: List<String>): Set<String> {
+    val byNamespace = rows.groupBy { KeySpelling.namespaceOf(it.key) }.values
+    return shownLocales.flatMapTo(mutableSetOf()) { locale ->
+        byNamespace.flatMap { namespaceRows ->
+            DuplicateTranslationValueInspection.duplicated(namespaceRows.mapNotNull { row -> row.values[locale]?.let { it to row.key } })
+        }
     }
 }

@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.StatusFilter
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.FuzzyDrafts
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationStatsAnalyzer
 import com.ibrahimdans.i18n.plugin.mcp.TranslationAgentTools
@@ -102,7 +103,7 @@ class PoFuzzyEntryTest : PlatformBaseTest() {
         myFixture.openFileInEditor(file)
         val before = catalogue()
 
-        val left = viewModel.acceptDrafts(project, listOf("hello" to "fr", "bye" to "fr"))
+        val left = FuzzyDrafts(viewModel).accept(project, listOf("hello" to "fr", "bye" to "fr"))
 
         Assertions.assertEquals(emptyList<Pair<String, String>>(), left)
         Assertions.assertFalse("fuzzy" in catalogue(), catalogue())
