@@ -115,6 +115,18 @@ class KeyNotesTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `an entry that cannot be read is written back, and a new note on its key replaces it`() {
+        addFileToProject(KeyNotes.FILE_NAME, """{"keys": {"common:a": "free text", "no namespace": {"description": "x"}}}""")
+
+        write(save to note)
+        Assertions.assertTrue("\"common:a\": \"free text\"" in fileText()!!, fileText())
+        Assertions.assertTrue("\"no namespace\"" in fileText()!!, fileText())
+
+        write(ReviewKey("common", "a") to note)
+        Assertions.assertFalse("free text" in fileText()!!, fileText())
+    }
+
+    @Test
     fun `the file is no translation file`() = myFixture.runWithConfig(Config(translationsRoot = "/")) {
         write(save to note)
         val sources = project.service<LocalizationSourceService>().findAllSources(project)

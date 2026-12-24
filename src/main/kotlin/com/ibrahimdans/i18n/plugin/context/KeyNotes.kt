@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.context
 
 import com.google.gson.GsonBuilder
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
@@ -8,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.intellij.openapi.application.ApplicationManager
@@ -35,7 +37,7 @@ import java.io.IOException
  *
  * One file for every translation format, committed with the project: a note is about the key, not about
  * one of its translations. Keys are sorted and each property has its line, so that a note is a diff of
- * a few lines. What an entry holds besides is kept. The file is created by the first note and nothing
+ * a few lines. What an entry holds besides is kept, and so is an entry that cannot be read. The file is created by the first note and nothing
  * else: a project without notes never sees it.
  *
  * It hangs under the directory reviews do ([ReviewLocation.rootOf]), and is written like them, through
@@ -54,23 +56,32 @@ object KeyNotes {
 
     // ── The file ───────────────────────────────────────────────────────────────
 
-    /** The entries of a file by key; null when it cannot be read — a merge conflict, a later version — and must not be written over. */
-    internal fun decode(text: String): Map<ReviewKey, JsonObject>? {
-        if (text.isBlank()) return emptyMap()
+    /** A file as read: its [entries] by key, and [unread], by stored key, what is no entry of a key. */
+    private class Decoded(val entries: Map<ReviewKey, JsonObject>, val unread: Map<String, JsonElement>)
+
+    /** What a file holds; null when it cannot be read — a merge conflict, a later version — and must not be written over. */
+    private fun decode(text: String): Decoded? {
+        if (text.isBlank()) return Decoded(emptyMap(), emptyMap())
         return try {
             val root = JsonParser.parseString(text).asJsonObject
             if ((root.get("version")?.asInt ?: VERSION) > VERSION) return null
-            root.getAsJsonObject("keys")?.entrySet().orEmpty()
-                .mapNotNull { (stored, value) -> ReviewKey.parse(stored)?.let { key -> (value as? JsonObject)?.let { key to it } } }
-                .toMap()
+            val entries = mutableMapOf<ReviewKey, JsonObject>()
+            val unread = mutableMapOf<String, JsonElement>()
+            root.getAsJsonObject("keys")?.entrySet()?.forEach { (stored, value) ->
+                val key = ReviewKey.parse(stored)
+                if (key != null && value is JsonObject) entries[key] = value else unread[stored] = value
+            }
+            Decoded(entries, unread)
         } catch (_: RuntimeException) {
             null
         }
     }
 
-    internal fun encode(entries: Map<ReviewKey, JsonObject>): String {
+    /** An entry replaces the unread one of its key. */
+    private fun encode(entries: Map<ReviewKey, JsonObject>, unread: Map<String, JsonElement>): String {
         val keys = JsonObject()
-        entries.entries.sortedWith(compareBy(ReviewKey.ORDER) { it.key }).forEach { (key, entry) -> keys.add(key.stored, entry) }
+        // The order of ReviewKey.ORDER, unread entries included.
+        (unread + entries.mapKeys { it.key.stored }).toSortedMap().forEach { (stored, entry) -> keys.add(stored, entry) }
         return gson.toJson(JsonObject().apply { addProperty("version", VERSION); add("keys", keys) }) + "\n"
     }
 
@@ -88,15 +99,19 @@ object KeyNotes {
     fun existIn(root: VirtualFile): Boolean = root.findChild(FILE_NAME)?.isDirectory == false
 
     /** The notes under [root], by key; empty without a readable file. */
-    fun of(root: VirtualFile): Map<ReviewKey, KeyNote> =
-        read(root).orEmpty().mapValues { noteOf(it.value) }.filterValues { !it.isEmpty }
+    fun of(root: VirtualFile): Map<ReviewKey, KeyNote> = notesOf(read(root))
+
+    private fun notesOf(decoded: Decoded?): Map<ReviewKey, KeyNote> =
+        decoded?.entries.orEmpty().mapValues { noteOf(it.value) }.filterValues { !it.isEmpty }
 
     /** The notes of [module]'s keys, spelled as the table spells them; empty without any. */
     fun spelled(project: Project, module: ModuleConfig?): Map<String, KeyNote> {
         val root = ReviewLocation.rootOf(project, module) ?: return emptyMap()
-        if (!existIn(root)) return emptyMap()
+        val file = root.findChild(FILE_NAME)?.takeUnless { it.isDirectory } ?: return emptyMap()
+        val decoded = read(root)
+        ReviewStore.getInstance(project).reportUnread(file, decoded?.unread?.size ?: 0)
         val defaults = Settings.getInstance(project).config().defaultNamespaces()
-        return of(root).mapKeys { it.key.spelling(defaults) }
+        return notesOf(decoded).mapKeys { it.key.spelling(defaults) }
     }
 
     /**
@@ -134,20 +149,21 @@ object KeyNotes {
     internal fun update(root: VirtualFile, edit: (Map<ReviewKey, JsonObject>) -> Map<ReviewKey, JsonObject>): Boolean {
         ApplicationManager.getApplication().assertWriteAccessAllowed()
         val current = read(root) ?: return false
-        val updated = edit(current)
-        if (updated == current) return true
+        val updated = edit(current.entries)
+        if (updated == current.entries) return true
         return try {
             val file = root.findChild(FILE_NAME) ?: root.createChildData(this, FILE_NAME)
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return false
-            document.setText(encode(updated))
+            document.setText(encode(updated, current.unread))
             true
         } catch (_: IOException) {
             false
         }
     }
 
-    private fun read(root: VirtualFile): Map<ReviewKey, JsonObject>? = ReadAction.compute<Map<ReviewKey, JsonObject>?, RuntimeException> {
-        val file = root.findChild(FILE_NAME)?.takeIf { it.isValid && !it.isDirectory } ?: return@compute emptyMap()
+    private fun read(root: VirtualFile): Decoded? = ReadAction.compute<Decoded?, RuntimeException> {
+        val file = root.findChild(FILE_NAME)?.takeIf { it.isValid && !it.isDirectory }
+            ?: return@compute Decoded(emptyMap(), emptyMap())
         val text = try {
             FileDocumentManager.getInstance().getCachedDocument(file)?.text ?: VfsUtilCore.loadText(file)
         } catch (_: IOException) {
