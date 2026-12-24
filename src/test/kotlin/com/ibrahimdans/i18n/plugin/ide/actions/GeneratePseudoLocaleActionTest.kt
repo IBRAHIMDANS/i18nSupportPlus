@@ -145,4 +145,15 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
 
         assertEquals("{\n  \"save\": \"[Šáṽé ··]\"\n}\n", textAt("locales/en-XA/common.json"))
     }
+
+    /** A separator would be refused by the file system, as an exception out of the write command. */
+    @Test
+    fun aNameThatIsNoFileNameWritesNothing() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+
+        listOf("en/XA", "..").forEach(::perform)
+
+        assertNull(myFixture.findFileInTempDir("locales/en/XA"))
+        assertNull(myFixture.findFileInTempDir("common.json"))
+    }
 }

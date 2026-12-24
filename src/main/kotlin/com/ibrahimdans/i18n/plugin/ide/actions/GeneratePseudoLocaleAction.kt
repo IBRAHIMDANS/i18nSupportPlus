@@ -26,6 +26,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.util.PathUtil
 
 /**
  * Writes a pseudo-locale next to the reference locale: every translation of it run through
@@ -72,6 +73,15 @@ class GeneratePseudoLocaleAction : AnAction() {
             DEFAULT_LOCALE,
             null
         )?.trim()?.takeIf { it.isNotEmpty() } ?: return
+        if (!PathUtil.isValidFileName(locale)) {
+            PluginNotifications.notify(
+                project,
+                PluginBundle.message("action.generate.pseudo.locale.invalid", locale),
+                NotificationType.WARNING,
+                PluginBundle.message("action.generate.pseudo.locale.title")
+            )
+            return
+        }
         // Off the EDT: the index is read and the translation files are parsed.
         val (taken, files) = ProgressManager.getInstance().runProcessWithProgressSynchronously<Pair<String?, List<PseudoFile>>, RuntimeException>(
             {
