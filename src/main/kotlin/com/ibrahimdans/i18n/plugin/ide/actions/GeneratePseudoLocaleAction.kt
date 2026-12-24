@@ -21,6 +21,7 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VfsUtil
@@ -34,7 +35,8 @@ import com.intellij.openapi.vfs.VirtualFile
  * A file rather than a virtual locale of the preview: the file works in the running application
  * too, and every editor feature already reads it. `locales/en/common.json` gives
  * `locales/en-XA/common.json`, `locales/en.json` gives `locales/en-XA.json`; the structure is kept,
- * only string values change. Regenerating overwrites the files.
+ * only string values change. Regenerating the two pseudo-locales the dialog offers overwrites their
+ * files; any other name the project already has files for is refused, since they would be lost.
  *
  * `ar-XB`, the other name proposed, is mirrored instead of accented: with `dir="rtl"` set by the
  * application, it shows a layout that does not follow a right-to-left language. Any name of such a
@@ -70,7 +72,25 @@ class GeneratePseudoLocaleAction : AnAction() {
             DEFAULT_LOCALE,
             null
         )?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        val files = ReadAction.compute<List<PseudoFile>, RuntimeException> { plan(project, locale) }
+        // Off the EDT: the index is read and the translation files are parsed.
+        val (taken, files) = ProgressManager.getInstance().runProcessWithProgressSynchronously<Pair<String?, List<PseudoFile>>, RuntimeException>(
+            {
+                ReadAction.compute<Pair<String?, List<PseudoFile>>, RuntimeException> {
+                    val planned = plan(project, locale)
+                    takenLocale(project, locale, planned) to planned
+                }
+            },
+            PluginBundle.message("action.add.language.progress"), false, project
+        )
+        if (taken != null) {
+            PluginNotifications.notify(
+                project,
+                PluginBundle.message("action.generate.pseudo.locale.present", taken),
+                NotificationType.WARNING,
+                PluginBundle.message("action.generate.pseudo.locale.title")
+            )
+            return
+        }
         val written = write(project, files)
         val content = if (written.isEmpty()) PluginBundle.message("action.generate.pseudo.locale.none")
         else PluginBundle.message("action.generate.pseudo.locale.done", written.joinToString("<br/>") { it.removePrefix("${project.basePath}/") })
@@ -103,6 +123,25 @@ class GeneratePseudoLocaleAction : AnAction() {
                     ?: return@flatMap emptyList()
                 sources.filter { LocaleSpellings.same(it.localeLabel(), reference) }.mapNotNull { pseudoFileOf(it, it.localeLabel(), locale) }
             }.distinctBy { it.path }
+        }
+
+        /**
+         * What writing [files] for [locale] would destroy: the locale as the project spells it, or [locale]
+         * when a file is in the way under a name the plugin takes for no locale. Null for a new name, and for
+         * the pseudo-locales the dialog offers, meant to be regenerated. Needs a read action.
+         */
+        private fun takenLocale(project: Project, locale: String, files: List<PseudoFile>): String? {
+            if (listOf(DEFAULT_LOCALE, RIGHT_TO_LEFT_LOCALE).any { LocaleSpellings.same(it, locale) }) return null
+            return ModuleSources.sourcesOf(project, null)
+                .filter { it.hasRecognizedLocale() }
+                .map { it.localeLabel() }
+                .firstOrNull { LocaleSpellings.same(it, locale) }
+                ?: locale.takeIf {
+                    files.any { file ->
+                        file.directory.fold(file.anchor as VirtualFile?) { directory, name -> directory?.findChild(name) }
+                            ?.findChild(file.name) != null
+                    }
+                }
         }
 
         /**
