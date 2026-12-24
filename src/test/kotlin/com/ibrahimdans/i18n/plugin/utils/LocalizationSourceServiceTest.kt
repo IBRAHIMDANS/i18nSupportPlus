@@ -8,6 +8,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
+import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import org.junit.jupiter.api.Assertions
@@ -263,6 +264,60 @@ class LocalizationSourceServiceTest : PlatformBaseTest() {
         Assertions.assertNotSame(named, after, "an edited translation file must be read again")
         val text = ReadAction.compute<String?, RuntimeException> { after.tree?.value()?.text }
         Assertions.assertTrue(text!!.contains("title"), "the new content must be the one served")
+    }
+
+    @Test
+    fun aTranslationFileRewrittenOnDiskIsReadAgain() {
+        val file = addFileToProject("locales/en/common.json", """{"menu":"Home"}""")
+        val named = findSources("common").single()
+
+        WriteCommandAction.runWriteCommandAction(project) { VfsUtil.saveText(file.virtualFile, """{"title":"Title"}""") }
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        val after = findSources("common").single()
+        Assertions.assertNotSame(named, after)
+        val text = ReadAction.compute<String?, RuntimeException> { after.tree?.value()?.text }
+        Assertions.assertTrue(text!!.contains("title"), "the new content must be the one served, got: $text")
+    }
+
+    @Test
+    fun installingAPackageKeepsTheScannedSources() {
+        addFileToProject("locales/en/common.json", """{"menu":"Home"}""")
+        addFileToProject("node_modules/left-pad/index.js", "")
+        val all = findAllSources().single()
+        val named = findSources("common").single()
+
+        addFileToProject("node_modules/right-pad/package.json", "{}")
+        addFileToProject("node_modules/right-pad/locales/en/common.json", """{"menu":"Package"}""")
+
+        Assertions.assertSame(all, findAllSources().single(), "the scan must survive a package installed")
+        Assertions.assertSame(named, findSources("common").single(), "the namespace lookup must survive it too")
+    }
+
+    @Test
+    fun theFilesAreFoundWhetherOrNotTheSearchIsLimitedToTheProject() {
+        addFileToProject("locales/en/common.json", """{"menu":"Home"}""")
+        addFileToProject("node_modules/acme/locales/en/common.json", """{"menu":"Package"}""")
+
+        val limited = findSources("common").map { it.displayPath }
+        Assertions.assertEquals(1, limited.size, "found: $limited")
+        myFixture.runWithConfig(Config(searchInProjectOnly = false)) {
+            Assertions.assertEquals(limited, findSources("common").map { it.displayPath })
+        }
+    }
+
+    /** The first scan, not one served from the cache: the walk opens its own read action. */
+    @Test
+    fun theFirstScanRunsOnAPooledThreadWithoutAReadAction() {
+        addFileToProject("locales/en/common.json", """{"menu":"Home"}""")
+
+        val fromPool = ApplicationManager.getApplication()
+            .executeOnPooledThread<List<LocalizationSource>> {
+                project.service<LocalizationSourceService>().findAllSources(project)
+            }
+            .get(30, TimeUnit.SECONDS)
+
+        Assertions.assertEquals(1, fromPool.size)
     }
 
     @Test

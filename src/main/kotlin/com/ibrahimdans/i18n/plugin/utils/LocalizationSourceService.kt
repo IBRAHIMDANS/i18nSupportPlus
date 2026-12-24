@@ -10,7 +10,8 @@ import com.ibrahimdans.i18n.WorkspaceFile
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.ide.settings.searchScope
+import com.ibrahimdans.i18n.plugin.ide.settings.filesOfTypes
+import com.ibrahimdans.i18n.plugin.ide.settings.walksContent
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.Tree
@@ -25,7 +26,6 @@ import com.intellij.openapi.vfs.VfsUtilCore
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiManager
-import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.psi.util.PsiTreeUtil
 import java.lang.ref.SoftReference
@@ -232,9 +232,8 @@ class LocalizationSourceService {
     /*
      * Three caches, because the sources come from two places that change at different times.
      *
-     * - [typedSources]: what the file index finds by Localization file type — the expensive part,
-     *   one scan per namespace list. Stamped with [TranslationModificationTracker], so it survives
-     *   a keystroke in a component.
+     * - [typedSources]: the files found by Localization file type — the expensive part,
+     *   one scan per namespace list. Stamped with [typedStamps], so it survives a keystroke in a component.
      * - [configuredSources]: what the technologies declare (a TS catalog, an i18next configuration).
      *   Those live in JS/TS files, so they stay stamped with the project-wide PSI count: recomputed
      *   once after a keystroke, not once per namespace as when everything shared that stamp.
@@ -247,19 +246,31 @@ class LocalizationSourceService {
      */
 
     private fun typedSources(project: Project, config: Config): TypedSources {
-        val stamps = CacheStamps(TranslationModificationTracker.getInstance(project).modificationCount, project, config)
+        val stamps = typedStamps(project, config)
         return project.getUserData(TYPED_SOURCES_CACHE)?.get()?.takeIf { it.stamps == stamps }
             ?: TypedSources(stamps).also { project.putUserData(TYPED_SOURCES_CACHE, SoftReference(it)) }
     }
 
     /**
-     * The files of [fileNames]' namespaces the file index finds: named after one of them, or designated
+     * When [ProjectFileLookup] lists the files, neither what it does not list nor the packages being
+     * installed drop the scan: only a file of the project added, removed or moved, or a translation edited.
+     */
+    private fun typedStamps(project: Project, config: Config): CacheStamps {
+        val tracker = TranslationModificationTracker.getInstance(project)
+        val changes = if (config.walksContent()) tracker.editCount + ProjectFileLookup.getInstance(project).content.modificationCount
+        else tracker.modificationCount
+        return CacheStamps(changes, project, config)
+    }
+
+    /**
+     * The files of [fileNames]' namespaces found by type: named after one of them, or designated
      * for one by a module template ([SourceDiscovery.namespaceSources], fed the cached scan).
      */
     private fun typedSourcesByName(project: Project, config: Config, fileNames: List<String>): List<LocalizationSource> {
         val cache = typedSources(project, config)
         cache.byNames[fileNames]?.let { cached -> if (allValid(cached)) return cached }
         val discovery = discovery(project, config)
+        if (config.walksContent()) ProjectFileLookup.prepare(project)
         val named = ReadAction.compute<List<LocalizationSource>, RuntimeException> { discovery.namedSources(fileNames) }
         return discovery.namespaceSources(fileNames, named) { typedAllSources(project, config) }
             .also { cache.byNames[fileNames] = it }
@@ -268,6 +279,7 @@ class LocalizationSourceService {
     private fun typedAllSources(project: Project, config: Config): List<LocalizationSource> {
         val cache = typedSources(project, config)
         cache.all?.let { cached -> if (allValid(cached)) return cached }
+        if (config.walksContent()) ProjectFileLookup.prepare(project)
         return ReadAction.compute<List<LocalizationSource>, RuntimeException> { discovery(project, config).scannedSources() }
             .also { cache.all = it }
     }
@@ -277,14 +289,15 @@ class LocalizationSourceService {
         project.getUserData(CONFIGURED_SOURCES_CACHE)?.get()
             ?.takeIf { it.stamps == stamps && allValid(it.sources) }
             ?.let { return it.sources }
+        // The technologies look for their configuration files, each in a read action of its own.
+        ProjectFileLookup.prepare(project)
         return discovery(project, config).configuredSources()
             .also { project.putUserData(CONFIGURED_SOURCES_CACHE, SoftReference(ConfiguredSources(stamps, it))) }
     }
 
     private fun composedSources(project: Project): ComposedSources {
         val config = Settings.getInstance(project).config()
-        val stamps = CacheStamps(TranslationModificationTracker.getInstance(project).modificationCount, project, config) to
-            configuredStamps(project, config)
+        val stamps = typedStamps(project, config) to configuredStamps(project, config)
         return project.getUserData(COMPOSED_SOURCES_CACHE)?.get()?.takeIf { it.stamps == stamps }
             ?: ComposedSources(stamps).also { project.putUserData(COMPOSED_SOURCES_CACHE, SoftReference(it)) }
     }
@@ -333,20 +346,19 @@ class LocalizationSourceService {
 }
 
 /**
- * [project] as [SourceDiscovery] reads it: the files of a [Localization] come from the file index
- * within the configured search scope, the IDE's excluded folders are left out, and a file is read
- * through its PSI. Still an [IdeWorkspace], as the technologies it is handed expect.
+ * [project] as [SourceDiscovery] reads it: the files of a [Localization] are those of its types
+ * within the configured search scope ([filesOfTypes]), the IDE's excluded folders are left out, and a
+ * file is read through its PSI. Still an [IdeWorkspace], as the technologies it is handed expect.
  */
-private class IdeSourceWorkspace(project: Project, config: Config) :
+private class IdeSourceWorkspace(project: Project, private val config: Config) :
     IdeWorkspace(project), SourceWorkspace<PsiElement, Localization<PsiElement>> {
 
     // Only a scan needs them, and it runs in a read action: the composition of cached lists does not.
-    private val searchScope by lazy { config.searchScope(project) }
     private val fileIndex by lazy { ProjectFileIndex.getInstance(project) }
     private val psiManager by lazy { PsiManager.getInstance(project) }
 
     override fun files(format: Localization<PsiElement>): List<WorkspaceFile> =
-        format.types().flatMap { type -> FileTypeIndex.getFiles(type.languageFileType, searchScope).map(::IdeWorkspaceFile) }
+        format.types().flatMap { type -> config.filesOfTypes(project, listOf(type.languageFileType)).map(::IdeWorkspaceFile) }
 
     // A format of several types (JSON and JSON5) names a file after the extensions of its own type.
     override fun isNamedAfter(format: Localization<PsiElement>, file: WorkspaceFile, fileNames: List<String>): Boolean =

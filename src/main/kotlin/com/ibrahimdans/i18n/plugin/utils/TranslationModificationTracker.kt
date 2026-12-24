@@ -4,11 +4,16 @@ import com.ibrahimdans.i18n.Extensions
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.fileTypes.FileType
+import com.intellij.openapi.fileTypes.FileTypeRegistry
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.ModificationTracker
 import com.intellij.openapi.util.SimpleModificationTracker
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
-import com.intellij.psi.PsiFile
+import com.intellij.openapi.vfs.newvfs.BulkFileListener
+import com.intellij.openapi.vfs.newvfs.events.VFileContentChangeEvent
+import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.psi.PsiManager
 import com.intellij.psi.PsiTreeChangeAdapter
 import com.intellij.psi.PsiTreeChangeEvent
@@ -40,9 +45,10 @@ import com.intellij.psi.PsiTreeChangeEvent
  * Localization declares no file type, so a keystroke in a `.ts` moves nothing here either.
  */
 @Service(Service.Level.PROJECT)
-class TranslationModificationTracker(project: Project) : ModificationTracker, Disposable {
+class TranslationModificationTracker(private val project: Project) : ModificationTracker, Disposable {
 
     private val changes = SimpleModificationTracker()
+    private val edits = SimpleModificationTracker()
 
     init {
         PsiManager.getInstance(project).addPsiTreeChangeListener(object : PsiTreeChangeAdapter() {
@@ -53,7 +59,26 @@ class TranslationModificationTracker(project: Project) : ModificationTracker, Di
             override fun childrenChanged(event: PsiTreeChangeEvent) = onChange(event)
             override fun propertyChanged(event: PsiTreeChangeEvent) = onChange(event)
         }, this)
+        project.messageBus.connect(this).subscribe(VirtualFileManager.VFS_CHANGES, object : BulkFileListener {
+            override fun after(events: List<VFileEvent>) {
+                if (events.any { it is VFileContentChangeEvent && isTranslationRewritten(it) }) edits.incModificationCount()
+            }
+        })
     }
+
+    /**
+     * The changes made to the content of the project's translation files alone: what the scan depends
+     * on besides the files present, when [ProjectFileLookup] lists them. [getModificationCount] counts
+     * the structure of the file system too, and so moves with each package installed.
+     */
+    val editCount: Long get() = edits.modificationCount
+
+    /** A file changed on disk whose PSI is not loaded sends no event naming it. Its own save changes nothing. */
+    private fun isTranslationRewritten(event: VFileContentChangeEvent): Boolean =
+        !event.isFromSave && isListed(event.file) &&
+            isTranslationFile(FileTypeRegistry.getInstance().getFileTypeByFileName(event.file.name), event.file)
+
+    private fun isListed(file: VirtualFile): Boolean = ProjectFileLookup.getInstance(project).reaches(file)
 
     override fun getModificationCount(): Long =
         changes.modificationCount + VirtualFileManager.getInstance().structureModificationCount
@@ -61,11 +86,18 @@ class TranslationModificationTracker(project: Project) : ModificationTracker, Di
     /** A change inside no file is structural (a file or directory added, removed, renamed): rare, always counted. */
     private fun onChange(event: PsiTreeChangeEvent) {
         val file = event.file
-        if (file == null || isTranslationFile(file)) changes.incModificationCount()
+        if (file == null) {
+            changes.incModificationCount()
+            return
+        }
+        val virtualFile = file.originalFile.virtualFile
+        if (!isTranslationFile(file.fileType, virtualFile)) return
+        changes.incModificationCount()
+        if (virtualFile != null && isListed(virtualFile)) edits.incModificationCount()
     }
 
     /**
-     * Whether a [com.ibrahimdans.i18n.Localization] of [file]'s type may read it. Its own name stands
+     * Whether a [com.ibrahimdans.i18n.Localization] of [fileType] may read [virtualFile]. Its own name stands
      * for the namespace list, so only what the Localization checks beyond the name decides — the
      * locale directory for PHP; a JSON or YAML file of its extension is always accepted. Cheap: the
      * path and name only, never the content.
@@ -74,9 +106,7 @@ class TranslationModificationTracker(project: Project) : ModificationTracker, Di
      * one of the type under another extension (`.babelrc` is JSON) — `matches` compares names built
      * from the declared extensions and would reject it, while the full scan reads it by type.
      */
-    private fun isTranslationFile(file: PsiFile): Boolean {
-        val fileType = file.fileType
-        val virtualFile = file.originalFile.virtualFile
+    private fun isTranslationFile(fileType: FileType, virtualFile: VirtualFile?): Boolean {
         return Extensions.LOCALIZATION.extensionList.any { localization ->
             localization.types().any { type ->
                 type.languageFileType == fileType &&

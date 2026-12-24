@@ -3,16 +3,24 @@ package com.ibrahimdans.i18n.plugin.utils
 import com.ibrahimdans.i18n.extensions.technology.paraglide.ParaglideTechnology
 import com.ibrahimdans.i18n.extensions.technology.transloco.TranslocoScopes
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.ide.settings.walksContent
+import com.intellij.json.JsonFileType
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.application.WriteAction
+import com.intellij.openapi.fileTypes.FileTypeManager
 import com.intellij.openapi.progress.EmptyProgressIndicator
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.psi.search.FileTypeIndex
+import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.PsiTestUtil
+import com.intellij.util.IdempotenceChecker
 import com.intellij.util.ThrowableRunnable
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -192,5 +200,79 @@ class ProjectFileLookupTest : PlatformBaseTest() {
             count
         }.get(30, TimeUnit.SECONDS)
         assertEquals(1, seen, "files looked at after the cancellation")
+    }
+
+    private fun json(): List<String> =
+        ReadAction.compute<List<String>, RuntimeException> { ProjectFileLookup.ofTypes(project, listOf(JsonFileType.INSTANCE)).map { it.relative() }.sorted() }
+
+    @Test
+    fun theFilesOfATypeAreThoseOfTheIndexWithoutTheInstalledPackages() {
+        listOf("package.json", "locales/en.json", "lang/vendor/acme/en.json", "vendor/app/en.json", ".babelrc", "locales/en.yml", "lang/en/messages.php", "src/a.ts")
+            .forEach { addFileToProject(it, "{}") }
+        addFileToProject("node_modules/acme/locales/en.json", "{}")
+        val excluded = addFileToProject("generated/locales/en.json", "{}").virtualFile.parent.parent
+        PsiTestUtil.addExcludedRoot(module, excluded)
+        try {
+            val types = FileTypeManager.getInstance().registeredFileTypes.filter { it.name in setOf("JSON", "YAML", "PHP", "TypeScript") }
+            val scope = GlobalSearchScope.projectScope(project)
+            val (indexed, walked) = ReadAction.compute<Pair<List<String>, List<String>>, RuntimeException> {
+                types.flatMap { FileTypeIndex.getFiles(it, scope) }.map { it.relative() }.filter { !it.startsWith("node_modules/") }.sorted() to
+                    ProjectFileLookup.ofTypes(project, types).map { it.relative() }.sorted()
+            }
+            assertTrue("locales/en.json" in indexed && "src/a.ts" in indexed, "indexed: $indexed")
+            assertEquals(indexed, walked)
+        } finally {
+            PsiTestUtil.removeExcludedRoot(module, excluded)
+        }
+    }
+
+    @Test
+    fun aTypeFollowsTheAssociationsOfTheUser() {
+        addFileToProject("locales/en.i18nfixture", """{"a": "b"}""")
+        assertEquals(emptyList<String>(), json(), "a name of no known type is not read to guess it")
+
+        val fileTypes = FileTypeManager.getInstance()
+        WriteAction.runAndWait<Throwable> { fileTypes.associateExtension(JsonFileType.INSTANCE, "i18nfixture") }
+        try {
+            assertEquals(listOf("locales/en.i18nfixture"), json())
+        } finally {
+            WriteAction.runAndWait<Throwable> { fileTypes.removeAssociatedExtension(JsonFileType.INSTANCE, "i18nfixture") }
+        }
+        assertEquals(emptyList<String>(), json(), "association removed")
+    }
+
+    @Test
+    fun oneWalkServesEveryNameAndTypeUntilAFileOfTheProjectComesOrGoes() {
+        // In tests the platform computes a cached value twice now and then, to compare the answers.
+        IdempotenceChecker.disableRandomChecksUntil(testRootDisposable)
+        addFileToProject("package.json", other)
+        addFileToProject("node_modules/left-pad/package.json", other)
+        val walks = ProjectFileLookup.getInstance(project).walks
+        manifests()
+        val before = walks.get()
+
+        FileTypeManager.getInstance().registeredFileTypes.forEach { type ->
+            ReadAction.compute<Any, RuntimeException> { ProjectFileLookup.ofTypes(project, listOf(type)) }
+        }
+        ProjectFileLookup.withExtension(project, "properties")
+        assertEquals(before, walks.get(), "each type and name asked")
+
+        addFileToProject("node_modules/left-pad/lang.json", "{}")
+        json()
+        assertEquals(before, walks.get(), "a file of an installed package")
+
+        addFileToProject("en.json", "{}")
+        assertEquals(listOf("en.json", "package.json"), json())
+        assertEquals(before + 1, walks.get(), "a file of the project")
+    }
+
+    /** Such a root is read through the index, as when the search is not limited to the project. */
+    @Test
+    fun theWalkIsNotUsedForARootAmongTheInstalledPackages() {
+        assertTrue(Config().walksContent())
+        assertTrue(Config(translationsRoot = "public/locales").walksContent())
+        assertFalse(Config(translationsRoot = "node_modules/acme/locales").walksContent())
+        assertFalse(Config(translationsRoot = "./vendor/acme/lang/").walksContent())
+        assertFalse(Config(searchInProjectOnly = false).walksContent())
     }
 }
