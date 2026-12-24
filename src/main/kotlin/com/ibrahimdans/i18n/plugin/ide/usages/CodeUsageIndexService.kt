@@ -375,7 +375,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         val words = DynamicKeyUsages.searchWords(keys.toList(), config.nsSeparator, config.keySeparator)
         val shapes = synchronized(this) {
             sites.sites().filterIsInstance<DynamicSite>()
-                .filter { site -> asked.covers(site.host) && words.any { containsWord(site.text, it) } }
+                .filter { site -> asked.covers(site.host) && (site.isKey || words.any { containsWord(site.text, it) }) }
                 .mapTo(mutableSetOf()) { it.shape }
         }
         return DynamicReach.reached(keys, shapes, config.nsSeparator, config.keySeparator)

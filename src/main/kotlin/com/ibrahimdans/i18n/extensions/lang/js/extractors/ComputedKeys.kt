@@ -1,0 +1,72 @@
+package com.ibrahimdans.i18n.extensions.lang.js.extractors
+
+import com.ibrahimdans.i18n.plugin.usages.DynamicReach
+import com.ibrahimdans.i18n.plugin.utils.KeyElement
+import com.intellij.lang.javascript.JSTokenTypes
+import com.intellij.lang.javascript.psi.JSBinaryExpression
+import com.intellij.lang.javascript.psi.JSConditionalExpression
+import com.intellij.lang.javascript.psi.JSExpression
+import com.intellij.lang.javascript.psi.JSLiteralExpression
+import com.intellij.lang.javascript.psi.JSParenthesizedExpression
+import com.intellij.lang.javascript.psi.ecma6.JSStringTemplateExpression
+import com.intellij.psi.PsiElement
+
+/** An extractor recognising the place its key is written at, whatever the expression there. */
+interface KeyArgumentReader {
+    fun readsKeyAt(argument: PsiElement): Boolean
+}
+
+/** Keys the code computes: a concatenation, `'errors.' + code`, or a template, `` `errors.${code}` ``. */
+internal object ComputedKeys {
+
+    /** The string literal [element] is, or is the token of. */
+    fun literalOf(element: PsiElement): JSLiteralExpression? =
+        element as? JSLiteralExpression ?: element.takeIf { it.firstChild == null }?.parent as? JSLiteralExpression
+
+    /** The outermost concatenation [element], a string literal or its token, is a part of, or null. */
+    fun concatenationOf(element: PsiElement): JSExpression? {
+        var current: PsiElement = literalOf(element) ?: return null
+        var outermost: JSExpression? = null
+        while (true) {
+            val parent = current.parent
+            when {
+                isSum(parent) -> outermost = parent as JSExpression
+                parent is JSParenthesizedExpression -> {}
+                parent is JSConditionalExpression && (parent.thenBranch === current || parent.elseBranch === current) -> {}
+                else -> return outermost
+            }
+            current = parent
+        }
+    }
+
+    /** The computed key [literal] starts, or is as a template; null when it starts none. */
+    fun startedBy(literal: JSLiteralExpression): JSExpression? {
+        val sum = concatenationOf(literal) ?: return (literal as? JSStringTemplateExpression)?.takeIf { it.arguments.isNotEmpty() }
+        return sum.takeIf { operandsOf(it).first() === literal }
+    }
+
+    /** The strings of [expression] as written, its other parts as interpolations. */
+    fun keyElementsOf(expression: JSExpression): List<KeyElement> = operandsOf(expression).flatMap(::partsOf)
+
+    private fun partsOf(operand: JSExpression): List<KeyElement> = when {
+        operand is JSStringTemplateExpression -> generateSequence(operand.firstChild) { it.nextSibling }.mapNotNull {
+            when {
+                it is JSExpression -> KeyElement.template(DynamicReach.COMPUTED)
+                it.node.elementType == JSTokenTypes.STRING_TEMPLATE_PART -> KeyElement.literal(it.text)
+                else -> null
+            }
+        }.toList()
+        operand is JSLiteralExpression && operand.isStringLiteral -> listOf(KeyElement.literal(operand.stringValue.orEmpty()))
+        else -> listOf(KeyElement.template(DynamicReach.COMPUTED))
+    }
+
+    private fun isSum(element: PsiElement?): Boolean =
+        element is JSBinaryExpression && element.operationSign == JSTokenTypes.PLUS
+
+    /** The parts [expression] adds, in order, parentheses seen through. */
+    private fun operandsOf(expression: JSExpression): List<JSExpression> = when {
+        isSum(expression) -> with(expression as JSBinaryExpression) { listOfNotNull(lOperand, rOperand).flatMap(::operandsOf) }
+        expression is JSParenthesizedExpression -> expression.innerExpression?.let(::operandsOf) ?: listOf(expression)
+        else -> listOf(expression)
+    }
+}

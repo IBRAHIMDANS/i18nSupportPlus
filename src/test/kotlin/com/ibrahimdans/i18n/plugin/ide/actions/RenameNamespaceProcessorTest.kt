@@ -79,6 +79,16 @@ class RenameNamespaceProcessorTest : PlatformBaseTest() {
     }
 
     @Test
+    fun theHeadOfAConcatenatedKeyFollows() = myFixture.runWithConfig(Config(defaultNs = "common")) {
+        addLocales()
+        addFileToProject("src/Sum.js", "export const a = (t, k) => [t('common:errors.' + k), t('other:errors.' + k)];")
+
+        myFixture.renameElement(psiFile("locales/en/common.json"), "shared.json")
+
+        Assertions.assertEquals("export const a = (t, k) => [t('shared:errors.' + k), t('other:errors.' + k)];", text("src/Sum.js"))
+    }
+
+    @Test
     fun aFolderPerNamespaceIsRenamedWithItsCallSites() = myFixture.runWithConfig(
         Config(modules = listOf(ModuleConfig(name = "app", pathTemplate = "locales/{ns}/{lang}.json")))
     ) {

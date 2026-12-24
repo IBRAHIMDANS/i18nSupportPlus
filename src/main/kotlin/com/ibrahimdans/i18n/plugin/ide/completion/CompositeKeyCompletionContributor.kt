@@ -64,7 +64,9 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
     protected open fun isKeyPosition(position: PsiElement): Boolean = isKey(position) || isKey(position.parent)
 
     private fun isKey(element: PsiElement): Boolean =
-        lang.canExtractKey(element, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() })
+        lang.canExtractKey(element, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }) ||
+            // The start of `t('errors.' + code)`.
+            lang.computedKeyOf(element) != null
 
     /**
      * Groups plural forms under their base key, so that a plural is offered once.

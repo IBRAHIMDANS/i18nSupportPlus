@@ -19,9 +19,11 @@ import com.intellij.psi.PsiElement
  * which keeps this free of any compile-time dependency on the Angular plugin — the plugin is
  * optional, and the extractor must not fail to load when it is absent. See [isPipeInput].
  */
-class AngularTranslatePipeExtractor : KeyExtractor {
+class AngularTranslatePipeExtractor : KeyExtractor, KeyArgumentReader {
 
     override fun canExtract(element: PsiElement): Boolean = isPipeInput(element, PIPE)
+
+    override fun readsKeyAt(argument: PsiElement): Boolean = isBeforePipe(argument, PIPE)
 
     override fun extract(element: PsiElement): RawKey = RawKey(listOf(KeyElement.literal(pipeKeyOf(element))))
 }
@@ -36,8 +38,11 @@ private val PIPE = Regex("""^[\s)]*\|\s*translate\b""")
  * in `[options]="{ type: 'date', label: 'validFrom' | translate }"`, the object holding `'date'`
  * contains the pipe too, and `'date'` was reported as a missing key.
  */
-internal fun isPipeInput(element: PsiElement, pipe: Regex): Boolean {
-    if (element !is JSLiteralExpression || !element.isStringLiteral) return false
+internal fun isPipeInput(element: PsiElement, pipe: Regex): Boolean =
+    element is JSLiteralExpression && element.isStringLiteral && isBeforePipe(element, pipe)
+
+/** [isPipeInput] of any expression. */
+internal fun isBeforePipe(element: PsiElement, pipe: Regex): Boolean {
     val end = element.textRange.endOffset
     return generateSequence(element.parent) { it.parent }
         .take(3)

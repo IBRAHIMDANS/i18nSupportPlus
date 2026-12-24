@@ -18,6 +18,9 @@ object DynamicReach {
     /** What makes a key literal dynamic, in every language the plugin reads. */
     private const val INTERPOLATION = "\${"
 
+    /** A computed part of a key, whatever computes it. */
+    const val COMPUTED = "$INTERPOLATION}"
+
     /**
      * The static ends of one dynamic key literal: [head] before its first interpolation, [tail]
      * after its last one. A key it can produce starts with the one and ends with the other.

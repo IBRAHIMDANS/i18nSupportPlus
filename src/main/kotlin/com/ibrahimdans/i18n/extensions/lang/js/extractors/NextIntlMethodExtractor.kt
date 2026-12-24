@@ -8,6 +8,7 @@ import com.intellij.lang.javascript.psi.JSCallExpression
 import com.intellij.lang.javascript.psi.JSLiteralExpression
 import com.intellij.lang.javascript.psi.JSReferenceExpression
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 
 /**
  * The key of a next-intl `t` method: `t.rich('terms', { link: (chunks) => <a>{chunks}</a> })`,
@@ -20,7 +21,7 @@ import com.intellij.psi.PsiElement
  * next-intl hook — `toast.rich('x')` stays out — and the key is read as that extractor reads
  * `t('title')`, the hook's namespace as key prefix.
  */
-class NextIntlMethodExtractor(private val methods: Set<String> = ALL) : KeyExtractor {
+class NextIntlMethodExtractor(private val methods: Set<String> = ALL) : KeyExtractor, KeyArgumentReader {
 
     companion object {
         /** The methods returning the message: its key is checked like `t('key')`'s. */
@@ -41,12 +42,18 @@ class NextIntlMethodExtractor(private val methods: Set<String> = ALL) : KeyExtra
         val literal = element as? JSLiteralExpression
             ?: element.parent as? JSLiteralExpression
             ?: return false
-        val arguments = literal.parent as? JSArgumentList ?: return false
-        if (arguments.arguments.firstOrNull() !== literal) return false
+        return readsKeyAt(literal)
+    }
+
+    override fun readsKeyAt(argument: PsiElement): Boolean {
+        val arguments = argument.parent as? JSArgumentList ?: return false
+        if (arguments.arguments.firstOrNull() !== argument) return false
         val method = (arguments.parent as? JSCallExpression)?.methodExpression as? JSReferenceExpression ?: return false
         if (method.referenceName !in methods) return false
         val qualifier = method.qualifier as? JSReferenceExpression ?: return false
-        return qualifier.qualifier == null && HOOK.canExtract(element)
+        // The hook is the call's, found from any of its literals.
+        val literal = argument as? JSLiteralExpression ?: PsiTreeUtil.findChildOfType(argument, JSLiteralExpression::class.java) ?: return false
+        return qualifier.qualifier == null && HOOK.canExtract(literal)
     }
 
     override fun extract(element: PsiElement): RawKey = HOOK.extract(element)

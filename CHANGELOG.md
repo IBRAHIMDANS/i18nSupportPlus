@@ -54,6 +54,7 @@
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
 - [Usages] **Usage counts no longer slow the editor down when the IDE starts indexing while they are read**: they go on in the background once it is done.
 - [Settings] **The page opens without an error in the settings for new projects**, and no longer asks there for a translation directory.
+- [Usages] **Keys built at runtime are no longer offered for deletion**: `t('errors.' + code)` now counts for every key starting with `errors.`, as a template does, and so does a head cut inside a name (`status_`). The pieces of such a key are no longer reported as unresolved.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
 - [Settings] **The Machine Translation page no longer freezes** while the API key is read from the system keychain.
 - [Tool window] **The Table's right-click menu no longer waits for the system keychain** when machine translation is on.
