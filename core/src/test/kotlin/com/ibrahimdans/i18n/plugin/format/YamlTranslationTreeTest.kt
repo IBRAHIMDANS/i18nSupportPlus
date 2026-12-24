@@ -75,6 +75,36 @@ class YamlTranslationTreeTest {
     }
 
     @Test
+    fun `merged keys are read as the mapping's own, which win over them`() {
+        val tree = parse("d: &d\n  a: A\n  b: B\ne: &e\n  b: other\n  c: C\nx:\n  <<: *d\n  a: own\ny:\n  z: Z\n  <<: [*d, *e]\n")
+        fun values(name: String) = tree.findChild(name)!!.entries().map { (key, child) -> key to child.value().value }
+        assertEquals(listOf("b" to "B", "a" to "own"), values("x"))
+        assertEquals(listOf("z" to "Z", "a" to "A", "b" to "B", "c" to "C"), values("y"))
+    }
+
+    @Test
+    fun `a merge of merges is followed, a quoted key or a merge of no mapping is a key like another`() {
+        val tree = parse("a: &a\n  k: K\nb: &b\n  <<: *a\nc:\n  <<: *b\nq:\n  '<<': text\ns:\n  <<: text\n")
+        assertEquals("K", tree.findChild("c")!!.findChild("k")!!.value().value)
+        assertEquals(listOf("<<"), tree.findChild("q")!!.names())
+        assertEquals(listOf("<<"), tree.findChild("s")!!.names())
+    }
+
+    @Test
+    fun `an alias to a mapping it is part of ends there`() {
+        assertEquals(emptyList<String>(), parse("a: &a\n  b: *a\n").findChild("a")!!.names())
+        assertEquals(listOf("k"), parse("a: &a\n  <<: *a\n  k: K\n").findChild("a")!!.names())
+    }
+
+    @Test
+    fun `a collection closed by an alias spans up to it`() {
+        val text = "b: &b B\nlist:\n  - one\n  - *b\nmap:\n  k: *b\nz: Z\n"
+        val tree = parse(text)
+        assertEquals("- one\n  - *b", tree.findChild("list")!!.value().value)
+        assertEquals("k: *b", text.at(tree.findChild("map")!!.value().valueSpan))
+    }
+
+    @Test
     fun `invalid text gives null`() {
         for (text in listOf("a: [1, 2\n", "a: 'open\n", "a: b: c\n", "a:\n  b: 1\n c: 2\n", "{a: 1\n")) {
             assertNull(YamlTranslationTree.parse(text), text)

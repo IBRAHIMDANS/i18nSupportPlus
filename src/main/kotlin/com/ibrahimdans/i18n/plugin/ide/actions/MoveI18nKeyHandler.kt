@@ -14,6 +14,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.OrphanKeyDeleter
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
@@ -349,7 +350,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val maxPath = ref.references.maxOfOrNull { it.reference.path.size } ?: return null
         if (maxPath == 0) return null
         val resolved = ref.references.filter { it.reference.path.size == maxPath && it.reference.unresolved.isEmpty() }
-        if (resolved.isEmpty()) return null
+        // An inherited key is written under another one, which the move would take from every key inheriting it.
+        if (resolved.isEmpty() || resolved.any { it.reference.element?.isInherited() == true }) return null
 
         val defaultNamespace = Settings.getInstance(psiFile.project).config().defaultNamespaces().first()
         val compositeKey = resolved.first().reference.path
@@ -376,6 +378,11 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val group = PluralKey.stripSuffix(key, config.pluralSeparator)
         val keys = if (group == key) listOf(key)
             else TranslationDataLoader.loadAllTranslations(project, module).keys.filter { it != group && PluralKey.stripSuffix(it, config.pluralSeparator) == group }
+        // Moved in all its locales or in none: one inheriting the key has nothing of its own to move.
+        val inherited = keys.any {
+            TranslationKeyDeletion.inheritingFilesOf(KeysSynchronizer().buildFullKey(it, config), TranslationFileRouting.filesOf(it, sources, config)).isNotEmpty()
+        }
+        if (inherited) return null
         val leaves = keys.flatMap { TranslationKeyDeletion.leafProperties(sources, it, config) }
             // A group of keys in one locale is kept, for [move] to refuse it.
             .mapNotNull { TranslationPsi.entryOf(it)?.literal ?: TranslationPsi.valueOf(it) }

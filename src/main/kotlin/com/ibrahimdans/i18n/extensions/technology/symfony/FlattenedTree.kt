@@ -17,6 +17,8 @@ internal class FlattenedTree(private val inner: Tree<PsiElement>, private val se
 
     override fun isTree(): Boolean = inner.isTree()
 
+    override fun isInherited(): Boolean = inner.isInherited()
+
     override fun value(): PsiElement = inner.value()
 
     override fun findChildren(prefix: String): List<Tree<PsiElement>> = inner.findChildren(prefix)

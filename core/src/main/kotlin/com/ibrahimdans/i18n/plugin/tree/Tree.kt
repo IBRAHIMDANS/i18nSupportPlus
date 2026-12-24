@@ -48,4 +48,10 @@ interface Tree<T> {
      * next to `flat.key`, not `other` nested in the file.
      */
     fun pathToCreate(unresolved: List<Literal>): List<Literal> = unresolved
+
+    /**
+     * Whether this node is read here but written under another key, as what a YAML merge brings
+     * (`<<: *defaults`): deleting, moving or renaming it would do so for every key that inherits it.
+     */
+    fun isInherited(): Boolean = false
 }

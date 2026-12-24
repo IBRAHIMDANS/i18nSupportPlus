@@ -1,0 +1,46 @@
+package com.ibrahimdans.i18n.extensions.localization.yaml
+
+import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
+import org.jetbrains.yaml.psi.YAMLAlias
+import org.jetbrains.yaml.psi.YAMLKeyValue
+import org.jetbrains.yaml.psi.YAMLMapping
+import org.jetbrains.yaml.psi.YAMLSequence
+import org.jetbrains.yaml.psi.YAMLValue
+
+/**
+ * What a YAML mapping holds without writing it: the keys of a merge (`<<: *defaults`) and the value
+ * an alias stands for (`home: *home`). The YAML PSI reads neither: `<<` is a key like another there.
+ */
+internal object YamlInheritance {
+
+    private const val MERGE_KEY = "<<"
+
+    /** A key of a mapping: its own, or [inherited] through a merge and written in another mapping. */
+    class Entry(val keyValue: YAMLKeyValue, val inherited: Boolean)
+
+    /** The value [value] stands for: the anchored one for an alias, itself otherwise. Null for an alias to nothing, or to a value it is part of. */
+    fun resolve(value: PsiElement?): YAMLValue? {
+        if (value !is YAMLAlias) return value as? YAMLValue
+        return value.reference?.resolve()?.markedValue?.takeUnless { PsiTreeUtil.isAncestor(it, value, false) }
+    }
+
+    /** The keys of [mapping] in order, merged ones in place of their `<<`: its own win, then the first merge naming a key. */
+    fun entriesOf(mapping: YAMLMapping): List<Entry> {
+        val own = mapping.keyValues
+        if (own.none { it.key?.text == MERGE_KEY }) return own.map { Entry(it, inherited = false) }
+        val names = own.mapTo(HashSet()) { it.keyText }
+        return own.flatMap { keyValue ->
+            val merged = mergedBy(keyValue) ?: return@flatMap listOf(Entry(keyValue, inherited = false))
+            merged.flatMap(::entriesOf).filter { names.add(it.keyValue.keyText) }.map { Entry(it.keyValue, inherited = true) }
+        }
+    }
+
+    /** The mappings [keyValue] merges — one, or a list of them; null when it is a key like another. */
+    private fun mergedBy(keyValue: YAMLKeyValue): List<YAMLMapping>? {
+        if (keyValue.key?.text != MERGE_KEY) return null
+        val value = resolve(keyValue.value)
+        val sources = if (value is YAMLSequence) value.items.map { it.value } else listOf(value)
+        return sources.map { resolve(it) as? YAMLMapping ?: return null }
+    }
+}

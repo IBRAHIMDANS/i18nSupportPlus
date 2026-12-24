@@ -150,6 +150,8 @@ class DeleteI18nKeyAction : AnAction() {
                     val file = TranslationPsi.fileNames(listOf(group.value())).joinToString()
                     return refused(shownKey, PluginBundle.message("action.key.group", shownKey, file))
                 }
+                val inherited = found.filter { it.isInherited() }.map { it.value() }
+                if (inherited.isNotEmpty()) return refusedInherited(shownKey, TranslationPsi.fileNames(inherited))
                 val undeletable = OrphanKeyDeleter.undeletableFilesOf(found.map { it.value() })
                 if (undeletable.isNotEmpty()) return refused(shownKey, OrphanKeyDeleter.unsupportedMessage(undeletable))
                 keys = reference.multiResolve(false).mapNotNull { it.element?.let { target -> spelledKey(target, config) } }.distinct()
@@ -167,10 +169,17 @@ class DeleteI18nKeyAction : AnAction() {
 
         private fun refused(shownKey: String, reason: String) = Plan(shownKey, emptyList(), emptyList(), null, reason)
 
-        /** The deletion of [keys] in [module], refused when one of their files has a format without deletion. */
+        private fun refusedInherited(shownKey: String, files: List<String>) =
+            refused(shownKey, PluginBundle.message("action.key.inherited", shownKey, files.joinToString()))
+
+        /** The deletion of [keys] in [module], refused when one of their files has a format without deletion, or only inherits them. */
         private fun planOf(project: Project, shownKey: String, keys: List<String>, module: ModuleConfig?, config: Config): Plan {
-            val undeletable = OrphanKeyDeleter(project, module).undeletableFiles(keys.map { KeysSynchronizer().buildFullKey(it, config) })
+            val deleter = OrphanKeyDeleter(project, module)
+            val fullKeys = keys.map { KeysSynchronizer().buildFullKey(it, config) }
+            val undeletable = deleter.undeletableFiles(fullKeys)
             if (undeletable.isNotEmpty()) return refused(shownKey, OrphanKeyDeleter.unsupportedMessage(undeletable))
+            val inheriting = deleter.inheritingFiles(fullKeys)
+            if (inheriting.isNotEmpty()) return refusedInherited(shownKey, inheriting)
             return Plan(shownKey, keys, usagesOf(project, keys.toSet(), config), module)
         }
 

@@ -75,6 +75,10 @@ internal class OrphanKeyDeleter(
     fun undeletableFiles(fullKeys: List<FullKey>): List<String> =
         undeletableFilesOf(fullKeys.flatMap { TranslationKeyDeletion.valuesOf(it, findSources(it)) })
 
+    /** The files only inheriting one of [fullKeys], written under another key there: nothing of it is deleted. Needs a read action. */
+    fun inheritingFiles(fullKeys: List<FullKey>): List<String> =
+        fullKeys.flatMap { TranslationKeyDeletion.inheritingFilesOf(it, findSources(it)) }.distinct()
+
     /** The files [fullKey] may be in: its namespace's, or the default namespaces' for a key naming none ([TranslationFileRouting]). */
     private fun findSources(fullKey: FullKey): List<LocalizationSource> {
         val sourceService = project.service<LocalizationSourceService>()

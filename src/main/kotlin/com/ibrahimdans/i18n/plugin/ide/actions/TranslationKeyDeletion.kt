@@ -10,6 +10,7 @@ import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.review.ReviewSpot
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
+import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
@@ -30,7 +31,7 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     /**
      * Resolves [key] in the sources that may hold it ([TranslationFileRouting.filesOf]) and returns
      * the property elements (JsonProperty / YAMLKeyValue) holding its value, one per locale where
-     * the key exists.
+     * the key exists. A locale that only inherits the key (a YAML merge) has no property of its own.
      *
      * A key spelled without a namespace used to be resolved in every file of every locale: with
      * `common` as the default namespace, deleting its `menu.home` also deleted `auth`'s `menu.home`
@@ -45,17 +46,26 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
             .mapNotNull { source ->
                 val ref = resolveCompositeKey(fullKey.compositeKey, source) ?: return@mapNotNull null
                 val element = ref.element
-                if (ref.unresolved.isNotEmpty() || element == null) return@mapNotNull null
+                if (ref.unresolved.isNotEmpty() || element == null || element.isInherited()) return@mapNotNull null
                 val value = element.value()
                 TranslationPsi.propertyOf(value)
             }
     }
 
-    /** The values of [fullKey] in [sources]; a locale holding a group of keys there has keys of its own, left alone. */
+    /**
+     * The values of [fullKey] in [sources]; a locale holding a group of keys there has keys of its own, left
+     * alone, and one that inherits the key has it written under another key, which others may read.
+     */
     internal fun valuesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<PsiElement> =
+        nodesOf(fullKey, sources).filterNot { it.isTree() || it.isInherited() }.map { it.value() }
+
+    /** The files of [sources] that only inherit [fullKey] (a YAML merge, or below an alias). */
+    internal fun inheritingFilesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<String> =
+        TranslationPsi.fileNames(nodesOf(fullKey, sources).filter { it.isInherited() }.map { it.value() })
+
+    private fun nodesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<Tree<PsiElement>> =
         sources.mapNotNull { source ->
-            resolveCompositeKey(fullKey.compositeKey, source)
-                ?.takeIf { it.unresolved.isEmpty() }?.element?.takeUnless { it.isTree() }?.value()
+            resolveCompositeKey(fullKey.compositeKey, source)?.takeIf { it.unresolved.isEmpty() }?.element
         }
 
     /** [valuesOf] for [key] as the table spells it, in those of [sources] that may hold it: what deleting it deletes. */
