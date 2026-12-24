@@ -142,6 +142,7 @@ class CleanupUnusedKeysAction : AnAction() {
      */
     internal fun delete(project: Project, selected: List<Orphan>) {
         var entries = 0
+        var deleted = 0
         val left = mutableListOf<List<String>>()
         val anchored = mutableListOf<Pair<String, List<String>>>()
         val fallbacks = mutableMapOf<String, List<String>>()
@@ -149,12 +150,12 @@ class CleanupUnusedKeysAction : AnAction() {
             selected.groupBy({ it.first }, { it.second.key }).forEach { (module, keys) ->
                 val deletion = TranslationKeyDeletion.delete(project, keys, module)
                 entries += deletion.entries
+                deleted += deletion.deleted.size
                 left += deletion.left.values
                 anchored += deletion.anchored.toList()
                 fallbacks += deletion.fallbacks
             }
         }, PluginBundle.message("action.cleanup.command"), null)
-        val deleted = selected.size - left.size - anchored.size
         LOG.info("Clean Up Keys with No Reference: $deleted keys deleted, $entries locale entries, ${left.size + anchored.size} keys left")
         if (deleted > 0) {
             PluginNotifications.notify(

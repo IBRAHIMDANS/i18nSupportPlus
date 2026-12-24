@@ -116,7 +116,9 @@ class CleanupUnusedKeysActionTest : PlatformBaseTest() {
             }
         })
 
-        val rows = listOf(TranslationRow("common:dead", mapOf("en" to "x")), TranslationRow("home", mapOf("en" to "Home", "fr" to "Accueil")))
+        val rows = listOf(TranslationRow("common:dead", mapOf("en" to "x")), TranslationRow("translations:home", mapOf("en" to "Home", "fr" to "Accueil")),
+            // Held by no file any more: not counted either.
+            TranslationRow("common:gone", mapOf("en" to "x")))
         action.delete(project, rows.map { null to it })
 
         Assertions.assertNull(valueAt("locales/en/common.json", "dead"))

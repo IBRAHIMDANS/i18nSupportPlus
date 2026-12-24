@@ -479,7 +479,7 @@ class KeyMaintenanceTools(private val project: Project) {
         val left = deletion.left.mapValues { (_, files) -> "Not deleted: keys cannot be deleted from ${files.joinToString()} yet, remove it there by hand" } +
             deletion.anchored.mapValues { (_, files) -> "Not deleted: other keys refer to its YAML anchor in ${files.joinToString()}, give them their own text first" }
         val fallbacks = TranslationKeyDeletion.fallbackLines(deletion.fallbacks)
-        return DeleteResult((plan.keys - left.keys).sorted(), deletion.entries, (plan.rejected + left).toSortedMap(), fallbacks)
+        return DeleteResult(deletion.deleted.sorted(), deletion.entries, (plan.rejected + left).toSortedMap(), fallbacks)
     }
 
     // ── Shared ──────────────────────────────────────────────────────────────
