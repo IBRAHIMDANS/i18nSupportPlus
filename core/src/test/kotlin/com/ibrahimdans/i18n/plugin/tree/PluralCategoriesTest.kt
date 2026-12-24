@@ -14,6 +14,33 @@ class PluralCategoriesTest {
     }
 
     @Test
+    fun `the table follows the CLDR cardinal rules for every language`() {
+        val lines = javaClass.getResourceAsStream("/cldr/plural-cardinals.txt")!!.bufferedReader().readLines()
+        val mismatches = lines.filterNot { it.startsWith("#") }.flatMap { line ->
+            val (samples, languages) = line.split(" : ")
+            val smallest = samples.split(" ").associate { it.substringBefore('=') to it.substringAfter('=').toInt() }
+            // A `many` first reached at a million only names very large round numbers. `other` is
+            // asked of every language, the Slavic ones too, whose `other` has no integer sample.
+            val everyday = smallest.filterValues { it < 1_000_000 }.keys + "other"
+            // `vi` got a `one` in CLDR 49, but runtimes still on CLDR 48 pick `other`: asking for it would be false.
+            languages.split(" ").filter { it != "vi" }.flatMap { language ->
+                listOf(false to everyday, true to smallest.keys + "other")
+                    .filter { (large, expected) -> PluralCategories.of(language, large) != expected }
+                    .map { (large, expected) -> "$language (large=$large): $expected" }
+            }
+        }
+        assertEquals(emptyList<String>(), mismatches)
+    }
+
+    @Test
+    fun `languages the fallback got wrong need their own forms`() {
+        assertEquals(setOf("one", "few", "other"), PluralCategories.of("lt-LT"))
+        assertEquals(setOf("zero", "one", "other"), PluralCategories.of("lv"))
+        assertEquals(setOf("one", "two", "few", "many", "other"), PluralCategories.of("ga"))
+        assertEquals(setOf("one", "two", "few", "many", "other"), PluralCategories.of("mt"))
+    }
+
+    @Test
     fun `a decimal-only category is not asked for`() {
         // Czech `many` is for decimals: `t('key', { count: 5 })` lands on `other`.
         assertEquals(setOf("one", "few", "other"), PluralCategories.of("cs"))

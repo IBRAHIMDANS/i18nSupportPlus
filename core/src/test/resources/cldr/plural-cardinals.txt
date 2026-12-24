@@ -1,0 +1,22 @@
+# Extract of cldr-json 49.0.0, cldr-core/supplemental/plurals.json (cardinal rules).
+# <category>=<smallest @integer sample> ... : <languages>. A category without an integer sample is left out.
+one=0 few=2 other=11 : shi
+one=0 many=1000000 other=2 : fr pt
+one=0 other=2 : ak am as bho bn csw doi fa ff gu guw hi hy kab kn kok kok-Latn ln mg nso pa pcm si tg ti tzm vi wa zu
+one=0 other=4 : ceb fil tl
+one=1 few=0 other=20 : mo ro
+one=1 few=2 many=0 : be pl ru uk
+one=1 few=2 other=0 : bs cs hr lt sh sk sr
+one=1 many=1000000 other=0 : ca es gl it lld pt-PT scn vec
+one=1 other=0 : af an asa ast az bal bem bez bg brx ce cgg chr ckb da de dv ee el en eo et eu fi fo fur fy gsw ha haw hu ia ie io is jgo jmc ka kaj kcg kk kkj kl ks ksb ku ky lb lg lij mas mgo mk ml mn mr nah nb nd ne nl nn nnh no nr ny nyn om or os pap ps rm rof rwk saq sc sd sdh seh sn so sq ss ssy st sv sw syr ta te teo tig tk tn tr ts ug ur uz ve vo vun wae xh xog yi
+one=1 two=2 few=0 many=11 other=20 : mt
+one=1 two=2 few=0 other=3 : gv
+one=1 two=2 few=3 many=1000000 other=0 : br
+one=1 two=2 few=3 many=7 other=0 : ga
+one=1 two=2 few=3 other=0 : dsb gd hsb sgs sl
+one=1 two=2 other=0 : he iu naq sat se sma smi smj smn sms
+other=0 : bm bo dz hnj id ig ii ja jbo jv jw kde kea km ko lkt lo ms my nqo osa sah ses sg su th to tpi und wo yo yue zh
+zero=0 one=1 other=2 : blo cv ksh lag lv prg
+zero=0 one=1 two=2 few=3 many=11 other=100 : ar ars
+zero=0 one=1 two=2 few=3 many=21 other=4 : kw
+zero=0 one=1 two=2 few=3 many=6 other=4 : cy

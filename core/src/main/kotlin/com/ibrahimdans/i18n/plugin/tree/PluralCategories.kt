@@ -5,17 +5,18 @@ package com.ibrahimdans.i18n.plugin.tree
  * `Intl.PluralRules` — `ru` writes `item_one`, `item_few`, `item_many`, `item_other`, `ja` only
  * `item_other`.
  *
- * A short static table taken from the CLDR cardinal rules (`plurals.json`), not a plural engine:
- * the platform does not ship ICU4J. Only the categories an **integer** count reaches are listed —
- * `cs` and `sk` have a `many` for decimals, which `t('key', { count })` with an integer never
- * selects, so it is left out rather than asked of every Czech plural.
+ * A static table copied from CLDR 49 (`cldr-json` 49.0.0, `supplemental/plurals.json`, cardinal
+ * rules), not a plural engine: the platform does not ship ICU4J. Only the categories an **integer**
+ * count reaches are listed — `cs`, `sk` and `lt` have a `many` for decimals, which
+ * `t('key', { count })` with an integer never selects, so it is left out rather than asked of every
+ * Czech plural.
  *
- * The `many` that French, Spanish, Italian, Portuguese and Catalan use for very large round
+ * The `many` that French, Spanish, Italian, Portuguese, Catalan or Breton use for very large round
  * numbers (`1 000 000 de fichiers`) is real but almost never translated: it is only included when
  * [of] is asked for the large-number forms.
  *
- * A language missing from the table falls back to `one` / `other`, the English pair: asking for
- * less than the language needs is a missed report, asking for more would be a false one.
+ * A language missing from the table falls back to `one` / `other`, the English pair, which most
+ * languages use: only some of those are listed.
  *
  * Ordinal forms (`place_ordinal_few`) take other categories than the cardinal ones: [ordinalOf].
  */
@@ -37,20 +38,26 @@ object PluralCategories {
     private val ONE_FEW_MANY_OTHER = setOf(ONE, FEW, MANY, OTHER)
 
     private val BY_LANGUAGE: Map<String, Set<String>> = buildMap {
-        listOf("ja", "zh", "ko", "vi", "th", "id", "ms", "km", "lo", "my").forEach { put(it, OTHER_ONLY) }
+        listOf(
+            "bm", "bo", "dz", "hnj", "id", "ig", "ii", "in", "ja", "jbo", "jv", "jw", "kde", "kea", "km", "ko",
+            "lkt", "lo", "ms", "my", "nqo", "osa", "sah", "ses", "sg", "su", "th", "to", "tpi", "und", "vi", "wo",
+            "yo", "yue", "zh",
+        ).forEach { put(it, OTHER_ONLY) }
         listOf("en", "de", "nl", "sv", "da", "nb", "no", "nn", "fi", "et", "el", "hu", "tr", "bg", "hi")
             .forEach { put(it, ONE_OTHER) }
-        listOf("fr", "es", "it", "pt", "ca").forEach { put(it, ONE_OTHER) }
-        listOf("cs", "sk", "ro", "hr", "sr", "bs").forEach { put(it, ONE_FEW_OTHER) }
+        listOf("fr", "es", "it", "pt", "ca", "gl", "lld", "scn", "vec").forEach { put(it, ONE_OTHER) }
+        listOf("blo", "cv", "ksh", "lag", "lv", "prg").forEach { put(it, setOf(ZERO, ONE, OTHER)) }
+        listOf("he", "iw", "iu", "naq", "sat", "se", "sma", "smi", "smj", "smn", "sms")
+            .forEach { put(it, setOf(ONE, TWO, OTHER)) }
+        listOf("cs", "sk", "ro", "mo", "hr", "sr", "bs", "sh", "shi", "lt").forEach { put(it, ONE_FEW_OTHER) }
         listOf("ru", "uk", "pl", "be").forEach { put(it, ONE_FEW_MANY_OTHER) }
-        put("sl", setOf(ONE, TWO, FEW, OTHER))
-        put("he", setOf(ONE, TWO, OTHER))
-        put("ar", setOf(ZERO, ONE, TWO, FEW, MANY, OTHER))
-        put("cy", setOf(ZERO, ONE, TWO, FEW, MANY, OTHER))
+        listOf("sl", "br", "dsb", "gd", "gv", "hsb", "sgs").forEach { put(it, setOf(ONE, TWO, FEW, OTHER)) }
+        listOf("ga", "mt").forEach { put(it, setOf(ONE, TWO, FEW, MANY, OTHER)) }
+        listOf("ar", "ars", "cy", "kw").forEach { put(it, setOf(ZERO, ONE, TWO, FEW, MANY, OTHER)) }
     }
 
     /** The languages whose `many` only names very large round numbers. */
-    private val LARGE_NUMBER_MANY = setOf("fr", "es", "it", "pt", "ca")
+    private val LARGE_NUMBER_MANY = setOf("br", "ca", "es", "fr", "gl", "it", "lld", "pt", "scn", "vec")
 
     /**
      * The ordinal categories of every language that has more than `other`, copied from CLDR 49
