@@ -261,6 +261,19 @@ class MachineTranslationSettingsTest {
     }
 
     @Test
+    fun `a URL without a fixed host is explained, with nothing to confirm`() {
+        val libre = EngineState.of(TranslationEngines.preset("libretranslate")!!).copy(url = "https://{target}.example/translate")
+        val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(libre))
+        val panel = MachineTranslationPanel(copy, { engine, report -> report(engine.keyAccess(MemoryKeys())) }) { _, _, _ -> }
+        val note = find(panel, "translate.key.note") as JLabel
+
+        assertTrue(note.parent.isVisible)
+        assertTrue(PluginBundle.message("settings.translate.address.noHost", libre.url) in note.text, note.text)
+        assertTrue("{source}" in note.text, note.text)
+        assertFalse(find(panel, "translate.key.confirm")!!.isVisible)
+    }
+
+    @Test
     fun `a stored key is asked again once the URL typed points to another address`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl))
         val keys = MemoryKeys().also { deepl.bindKey(it, "secret") }

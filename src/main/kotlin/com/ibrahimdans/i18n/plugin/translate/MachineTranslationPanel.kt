@@ -313,13 +313,17 @@ internal class MachineTranslationPanel(
         withheld = access
         keyNote.isVisible = access != null
         if (access == null) return
-        val note = if (access.key.isEmpty()) "settings.translate.address.withheld" else "settings.translate.key.withheld"
+        val note = when {
+            !access.confirmable -> "settings.translate.address.noHost"
+            access.key.isEmpty() -> "settings.translate.address.withheld"
+            else -> "settings.translate.key.withheld"
+        }
         val confirm = if (access.key.isEmpty()) "settings.translate.address.confirm" else "settings.translate.key.confirm"
         confirmKeyButton.text = PluginBundle.message(confirm)
         keyNoteLabel.text = "<html><body width='${JBUI.scale(NOTE_WIDTH)}'>" +
             StringUtil.escapeXmlEntities(PluginBundle.message(note, access.address)) + "</body></html>"
         // Without a readable address there is nothing to save the key for.
-        confirmKeyButton.isVisible = shown?.second != null
+        confirmKeyButton.isVisible = access.confirmable
     }
 
     private fun fill(engine: EngineState?) = load(engine) { selected ->

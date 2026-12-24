@@ -36,7 +36,13 @@ internal sealed interface KeyAccess {
      * [key] was entered for another address than [address], the one the engine points to now. An empty [key]:
      * the engine has none, and the user never entered nor confirmed [address] on this machine.
      */
-    class Withheld(val address: String, val key: String) : KeyAccess
+    class Withheld(val address: String, val key: String) : KeyAccess {
+        /**
+         * Whether [address] names one host the user can confirm. Not `https://{target}/`: a locale is the name of a
+         * project's file, so confirming the URL as written would let the project choose the host.
+         */
+        val confirmable: Boolean get() = originOf(address) != null
+    }
 }
 
 private val AUTHORITY = Regex("""^(https?)://([^/?#]*)""", RegexOption.IGNORE_CASE)
@@ -130,8 +136,11 @@ internal fun ApiKeyStore.forgetEngine(engineId: String) {
 
 /** What the user reads when a key, or the texts of an engine without one, are withheld. */
 internal fun KeyAccess.Withheld.message(engineName: String): String =
-    if (key.isEmpty()) PluginBundle.message("translate.error.address", engineName, address)
-    else PluginBundle.message("translate.error.keyAddress", engineName, address)
+    when {
+        !confirmable -> PluginBundle.message("translate.error.noHost", engineName, address)
+        key.isEmpty() -> PluginBundle.message("translate.error.address", engineName, address)
+        else -> PluginBundle.message("translate.error.keyAddress", engineName, address)
+    }
 
 /** [engine] asked with its key, or failing every text, none sent, while the key or the address is withheld. */
 internal class KeyCheckedProvider(

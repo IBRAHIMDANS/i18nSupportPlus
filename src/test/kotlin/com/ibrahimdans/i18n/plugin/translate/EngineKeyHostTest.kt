@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNull
@@ -157,6 +158,26 @@ class EngineKeyHostTest {
         listOf("https://localhost.evil.example/", "http://192.168.1.10:5000/translate", "https://{target}/translate").forEach {
             assertTrue(keyless.copy(url = it).keyAccess(MemoryKeys()) is KeyAccess.Withheld, it)
         }
+    }
+
+    @Test
+    fun `a URL whose host holds a parameter is never confirmed, and the reason says so`() {
+        val keyless = deepl.copy(headers = "")
+        for (url in listOf("https://{target}/translate", "https://{target}.example.com/translate", "https://api.example.com:{source}/translate")) {
+            val keys = MemoryKeys()
+            val engine = keyless.copy(url = url)
+            val transport = Recorder()
+            engine.bindAddress(keys)
+
+            val answer = translate(engine, keys, transport)
+
+            assertEquals(emptyList<String>(), transport.sent, url)
+            assertEquals(PluginBundle.message("translate.error.noHost", engine.name, url), (answer as Translation.Failed).reason)
+        }
+        val inPath = keyless.copy(url = "https://api.example.com/{target}/translate").also { engine ->
+            assertTrue((engine.keyAccess(MemoryKeys()) as KeyAccess.Withheld).confirmable)
+        }
+        assertTrue(inPath.keyAccess(MemoryKeys().also(inPath::bindAddress)) is KeyAccess.Granted)
     }
 
     @Test
