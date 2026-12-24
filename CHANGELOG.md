@@ -34,7 +34,7 @@
 - [Import] **XLIFF 2.0 files are imported**, as translation tools save them.
 - [Export] **A control character in a translation no longer makes the XLIFF export unreadable**: it comes back as it was on import.
 - [Export] **An XLIFF export keeps the spacing of your texts**: translation tools are told to preserve it, and a key written on several lines is imported back under the same name.
-- [Checks] **A `#, fuzzy` PO entry no longer counts as translated** in `i18n-check`: it is reported as an empty value, as gettext leaves it out of the application.
+- [Checks] **A `#, fuzzy` PO entry no longer counts as translated**, as gettext leaves it out of the application: an `i18n-check` run may now report fuzzy entries as empty values.
 - [Export] **A CSV saved by a spreadsheet with `;` or tabs is imported**, and a file that is not UTF-8 is refused instead of importing broken accented letters.
 - [Export] **A translation starting with `=`, `+`, `-` or `@` is no longer run as a formula** by the spreadsheet that opens the export; importing the file gives the text back as it was.
 - [Plurals] **Each language is asked for its own plural forms**: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English, so forms went missing and correct ICU messages were reported. The table now follows CLDR 49.
