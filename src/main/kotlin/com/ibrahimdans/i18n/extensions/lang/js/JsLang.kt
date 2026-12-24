@@ -134,7 +134,7 @@ open class JsLang : Lang {
                     .any { it is KeyArgumentReader && it.readsKeyAt(expression) }
             }
         if (!read || jsRuleDecision(literal) == RuleDecision.EXCLUDE) return null
-        return (extractRawKey(literal) ?: RawKey(emptyList())).copy(keyElements = ComputedKeys.keyElementsOf(expression))
+        return (extractRawKey(literal) ?: RawKey(emptyList())).copy(keyElements = ComputedKeys.keyElementsOf(expression, literal))
     }
 
     /** Whether a string at [element]'s place is a key, whole or the piece of one. */

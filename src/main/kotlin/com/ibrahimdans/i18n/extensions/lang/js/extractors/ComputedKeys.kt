@@ -10,6 +10,7 @@ import com.intellij.lang.javascript.psi.JSLiteralExpression
 import com.intellij.lang.javascript.psi.JSParenthesizedExpression
 import com.intellij.lang.javascript.psi.ecma6.JSStringTemplateExpression
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 
 /** An extractor recognising the place its key is written at, whatever the expression there. */
 interface KeyArgumentReader {
@@ -42,11 +43,11 @@ internal object ComputedKeys {
     /** The computed key [literal] starts, or is as a template; null when it starts none. */
     fun startedBy(literal: JSLiteralExpression): JSExpression? {
         val sum = concatenationOf(literal) ?: return (literal as? JSStringTemplateExpression)?.takeIf { it.arguments.isNotEmpty() }
-        return sum.takeIf { operandsOf(it).first() === literal }
+        return sum.takeIf { operandsOf(it, literal).first() === literal }
     }
 
-    /** The strings of [expression] as written, its other parts as interpolations. */
-    fun keyElementsOf(expression: JSExpression): List<KeyElement> = operandsOf(expression).flatMap(::partsOf)
+    /** The strings of [expression] as written, its other parts as interpolations; a ternary holding [literal] counts for the branch it is in. */
+    fun keyElementsOf(expression: JSExpression, literal: JSLiteralExpression): List<KeyElement> = operandsOf(expression, literal).flatMap(::partsOf)
 
     private fun partsOf(operand: JSExpression): List<KeyElement> = when {
         operand is JSStringTemplateExpression -> generateSequence(operand.firstChild) { it.nextSibling }.mapNotNull {
@@ -63,10 +64,12 @@ internal object ComputedKeys {
     private fun isSum(element: PsiElement?): Boolean =
         element is JSBinaryExpression && element.operationSign == JSTokenTypes.PLUS
 
-    /** The parts [expression] adds, in order, parentheses seen through. */
-    private fun operandsOf(expression: JSExpression): List<JSExpression> = when {
-        isSum(expression) -> with(expression as JSBinaryExpression) { listOfNotNull(lOperand, rOperand).flatMap(::operandsOf) }
-        expression is JSParenthesizedExpression -> expression.innerExpression?.let(::operandsOf) ?: listOf(expression)
+    /** The parts [expression] adds, in order, parentheses seen through, and a ternary for its branch holding [literal]. */
+    private fun operandsOf(expression: JSExpression, literal: JSLiteralExpression): List<JSExpression> = when {
+        isSum(expression) -> with(expression as JSBinaryExpression) { listOfNotNull(lOperand, rOperand).flatMap { operandsOf(it, literal) } }
+        expression is JSParenthesizedExpression -> expression.innerExpression?.let { operandsOf(it, literal) } ?: listOf(expression)
+        expression is JSConditionalExpression -> listOfNotNull(expression.thenBranch, expression.elseBranch)
+            .firstOrNull { PsiTreeUtil.isAncestor(it, literal, false) }?.let { operandsOf(it, literal) } ?: listOf(expression)
         else -> listOf(expression)
     }
 }

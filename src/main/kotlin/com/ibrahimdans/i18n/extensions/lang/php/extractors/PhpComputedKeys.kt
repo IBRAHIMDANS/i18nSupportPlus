@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.utils.KeyElement
 import com.ibrahimdans.i18n.plugin.utils.type
 import com.ibrahimdans.i18n.plugin.utils.unQuote
 import com.intellij.psi.PsiElement
+import com.intellij.psi.util.PsiTreeUtil
 import com.jetbrains.php.lang.psi.elements.ConcatenationExpression
 import com.jetbrains.php.lang.psi.elements.ParenthesizedExpression
 import com.jetbrains.php.lang.psi.elements.PhpPsiElement
@@ -23,7 +24,7 @@ internal object PhpComputedKeys {
     /** The computed key [token] starts: its strings as written, its other parts as interpolations; null when it starts none. */
     fun startedBy(token: PsiElement): List<KeyElement>? {
         val literal = token.parent as? StringLiteralExpression ?: return null
-        val operands = operandsOf(concatenationOf(literal) ?: literal.takeIf { it.firstPsiChild != null } ?: return null)
+        val operands = operandsOf(concatenationOf(literal) ?: literal.takeIf { it.firstPsiChild != null } ?: return null, literal)
         if (operands.first() !== literal || childrenOf(literal).firstOrNull(::isText) !== token) return null
         return operands.flatMap(::partsOf)
     }
@@ -44,9 +45,13 @@ internal object PhpComputedKeys {
         }
     }
 
-    private fun operandsOf(expression: PsiElement): List<PsiElement> = when (expression) {
-        is ConcatenationExpression -> listOfNotNull(expression.leftOperand, expression.rightOperand).flatMap(::operandsOf)
-        is ParenthesizedExpression -> expression.argument?.let(::operandsOf) ?: listOf(expression)
+    /** The parts [expression] joins, in order, parentheses seen through, and a ternary for its branch holding [literal]. */
+    private fun operandsOf(expression: PsiElement, literal: PsiElement): List<PsiElement> = when (expression) {
+        is ConcatenationExpression -> listOfNotNull(expression.leftOperand, expression.rightOperand).flatMap { operandsOf(it, literal) }
+        is ParenthesizedExpression -> expression.argument?.let { operandsOf(it, literal) } ?: listOf(expression)
+        is TernaryExpression -> expression.children
+            .firstOrNull { it !== expression.condition && PsiTreeUtil.isAncestor(it, literal, false) }
+            ?.let { operandsOf(it, literal) } ?: listOf(expression)
         else -> listOf(expression)
     }
 

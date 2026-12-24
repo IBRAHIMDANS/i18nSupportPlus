@@ -73,6 +73,11 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a concatenation starting with a ternary reaches the keys of both branches`() {
+        assertEquals(listOf("c"), unused("""{"x": {"a": "a"}, "y": {"b": "b"}, "c": "c"}""", "export const m = (a: string, k: string) => i18n.t((a === 'k' ? 'x.' : 'y.') + k);"))
+    }
+
+    @Test
     fun `a concatenation passed to ngx-translate or Transloco counts`() {
         assertEquals(listOf("c"), unused("""{"a": {"x": "a"}, "b": {"y": "b"}, "c": "c"}""", "export class A { m(k: string) { return [this.translate.instant('a.' + k), this.translocoService.translate('b.' + k)]; } }", file = "src/app.ts"))
     }
@@ -112,6 +117,11 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     @Test
     fun `a PHP concatenation reaches the keys starting with its literal head`() {
         assertEquals(listOf("away"), laravel("""{"errors": {"notFound": "a"}, "away": "c"}""", "echo __('errors.' . \$code);"))
+    }
+
+    @Test
+    fun `a PHP concatenation starting with a ternary reaches the keys of both branches`() {
+        assertEquals(listOf("away"), laravel("""{"x": {"a": "a"}, "y": {"b": "b"}, "away": "c"}""", "echo __((\$on ? 'x.' : 'y.') . \$k);"))
     }
 
     @Test
