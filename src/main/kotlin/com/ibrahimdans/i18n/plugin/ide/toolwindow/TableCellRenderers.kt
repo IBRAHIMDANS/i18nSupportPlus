@@ -22,6 +22,7 @@ import java.time.format.DateTimeParseException
 import javax.swing.Icon
 import javax.swing.JTable
 import javax.swing.table.DefaultTableCellRenderer
+import javax.swing.table.TableColumn
 
 /**
  * The review a locale cell shows: what it means for the value held now, the stored review behind it,
@@ -390,12 +391,15 @@ internal fun layOutColumns(
 /**
  * Gives the [localeCount] locale columns after the [leading] ones of [table] what is left of
  * [viewportWidth], in proportion to the width each has. They never get less than the width they
- * start with: with many locales the table scrolls sideways, as before.
+ * start with: with many locales the table scrolls sideways, as before. A column [kept] holds to
+ * the width it has.
  */
-internal fun stretchLocaleColumns(table: JTable, leading: Int, localeCount: Int, viewportWidth: Int) {
+internal fun stretchLocaleColumns(
+    table: JTable, leading: Int, localeCount: Int, viewportWidth: Int, kept: (TableColumn) -> Boolean = { false },
+) {
     if (localeCount == 0 || viewportWidth <= 0 || table.columnCount < leading + localeCount) return
     val columns = table.columnModel.columns.toList()
-    val locales = columns.subList(leading, leading + localeCount)
+    val locales = columns.subList(leading, leading + localeCount).filterNot(kept)
     val current = locales.sumOf { it.preferredWidth }
     if (current == 0) return
     val available = viewportWidth - (columns.sumOf { it.preferredWidth } - current)

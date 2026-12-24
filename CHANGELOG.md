@@ -30,6 +30,7 @@
 
 ### Fixes
 
+- [Tool window] **A column you resize in the Table keeps its width** when the translations reload.
 - [Tool window] **A fuzzy PO draft counts as untranslated**: the table shows it with a warning and lists it under *Missing*, and *Stats* counts it as left to translate. Editing its value reviews it: the `fuzzy` flag is removed.
 - [Editor] **Editing an existing PO translation is now written to the file**, from the table or the translation dialog, without quotes around the value.
 - [Import] **An XLIFF file that is not in UTF-8 keeps its accented letters** on import.

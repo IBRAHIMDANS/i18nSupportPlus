@@ -31,6 +31,10 @@ import javax.swing.JScrollPane
 import javax.swing.JTable
 import javax.swing.RowSorter
 import javax.swing.SortOrder
+import javax.swing.event.ChangeEvent
+import javax.swing.event.ListSelectionEvent
+import javax.swing.event.TableColumnModelEvent
+import javax.swing.event.TableColumnModelListener
 import javax.swing.table.TableRowSorter
 
 /**
@@ -206,8 +210,13 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
     private val scrollPane = JScrollPane(table)
 
+    /** The widths the user dragged, by column name: a reload keeps them over the automatic layout. */
+    private val draggedWidths = mutableMapOf<String, Int>()
+
     private fun stretchLocales() =
-        stretchLocaleColumns(table, leadingColumns, shownLocales.size, scrollPane.viewport.width)
+        stretchLocaleColumns(table, leadingColumns, shownLocales.size, scrollPane.viewport.width) {
+            tableModel.getColumnName(it.modelIndex) in draggedWidths
+        }
 
     init {
         // Not AUTO_RESIZE_ALL_COLUMNS: that split the viewport in equal shares, so the key
@@ -220,6 +229,18 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         // whether to start the in-place editor and F4 which locale's file to open. With row
         // selection alone JTable reports no column at all, and both would have to guess.
         table.cellSelectionEnabled = true
+        table.columnModel.addColumnModelListener(object : TableColumnModelListener {
+            override fun columnMarginChanged(e: ChangeEvent) {
+                // Set only while a header border is dragged: the layout's own widths are not the user's.
+                val column = table.tableHeader.resizingColumn ?: return
+                draggedWidths[tableModel.getColumnName(column.modelIndex)] = column.width
+            }
+
+            override fun columnAdded(e: TableColumnModelEvent) = Unit
+            override fun columnRemoved(e: TableColumnModelEvent) = Unit
+            override fun columnMoved(e: TableColumnModelEvent) = Unit
+            override fun columnSelectionChanged(e: ListSelectionEvent) = Unit
+        })
         table.addMouseListener(object : MouseAdapter() {
             override fun mouseClicked(e: MouseEvent) {
                 // Only the read-only key column opens the edit dialog: on locale
@@ -439,6 +460,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
         layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited,
             namespaceNamed = filters.namespace is NamespaceFilter.Named, fuzzy = ::cellFuzzy)
+        table.columnModel.columns.toList().forEach { column ->
+            draggedWidths[tableModel.getColumnName(column.modelIndex)]?.let { column.preferredWidth = it }
+        }
         stretchLocales()
 
         val sorter = TableRowSorter(tableModel)

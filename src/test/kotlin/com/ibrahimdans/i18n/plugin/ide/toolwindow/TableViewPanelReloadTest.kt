@@ -100,6 +100,30 @@ class TableViewPanelReloadTest : PlatformBaseTest() {
         Assertions.assertEquals(listOf(0, 1), table.rowSorter.sortKeys.map { it.column })
     }
 
+    @Test
+    fun `a dragged column keeps its width over a reload, the others the automatic one`() {
+        stub(listOf("en", "fr"), "a" to mapOf("en" to "A", "fr" to "A"))
+        val panel = TableViewPanel(project)
+        val table = tableOf(panel)
+        reload(panel)
+        val automatic = table.columnModel.getColumn(2).preferredWidth
+        drag(table, 1, automatic + 165)
+
+        stub(listOf("en", "fr"), "a" to mapOf("en" to "A", "fr" to "A"), "b" to mapOf("en" to "B"))
+        reload(panel)
+
+        Assertions.assertEquals(automatic + 165, table.columnModel.getColumn(1).preferredWidth)
+        Assertions.assertEquals(automatic, table.columnModel.getColumn(2).preferredWidth)
+    }
+
+    /** What dragging the right border of column [index] does: the header names the column while it resizes. */
+    private fun drag(table: JTable, index: Int, width: Int) {
+        val column = table.columnModel.getColumn(index)
+        table.tableHeader.resizingColumn = column
+        column.width = width
+        table.tableHeader.resizingColumn = null
+    }
+
     private fun rowOf(table: JTable, key: String): Int = (0 until table.rowCount).first { table.getValueAt(it, 0) == key }
 
     @Test
