@@ -221,6 +221,10 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
     /** Loads started by [refresh] and not finished yet; the table paints busy while any is. */
     private var loading: Int = 0
 
+    /** Loads are numbered in the order they start: two may run at once and end in the other order. */
+    private var startedLoad = 0
+    private var appliedLoad = 0
+
     init {
         table.autoResizeMode = JTable.AUTO_RESIZE_ALL_COLUMNS
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION)
@@ -269,6 +273,7 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         loadRequested = true
         if (report == null) headline.text = PluginBundle.message("toolwindow.stats.loading")
         setLoading(+1)
+        val number = ++startedLoad
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the table painting busy for good.
             try {
@@ -280,6 +285,9 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
                 val reviews = viewModel.loadReviews(project, ReviewLocation.rootOf(project, moduleConfig), report.locales, config, moduleConfig)
                 val counts = reviewCounts(report, reviews, viewModel)
                 ApplicationManager.getApplication().invokeLater {
+                    // A load started later is already shown: this one read older files.
+                    if (number < appliedLoad) return@invokeLater
+                    appliedLoad = number
                     this.config = config
                     this.sources = sources
                     this.reviewCounts = counts

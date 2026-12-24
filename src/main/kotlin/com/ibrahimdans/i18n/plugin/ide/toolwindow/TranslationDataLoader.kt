@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
@@ -20,6 +21,7 @@ import com.intellij.json.psi.JsonProperty
 import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.diagnostic.Logger
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 
@@ -88,26 +90,40 @@ object TranslationDataLoader {
         val defaultNamespace = defaultNamespaces.first()
         val columns = localeColumns(allSources)
 
-        // One read action for the whole batch rather than one per source. Opening it per source
-        // let a write land between two iterations, invalidating the elements the next walk was
-        // about to read — the PsiInvalidElementAccessException the cache guard in
-        // LocalizationSourceService exists to prevent, reintroduced one step further down. The
-        // batch is bounded by the number of locale files, and the walk only reads PSI, so it
-        // holds the lock no longer than the work it replaces.
-        ReadAction.run<RuntimeException> {
-            for (source in inValueOrder(sources)) {
-                val locale = columns.getValue(extractLocale(source))
-                val namespace = extractNamespace(source, defaultNamespace)
-                val nsPrefix = if (namespace in defaultNamespaces) "" else namespace + KeySpelling.NAMESPACE_SEPARATOR
-                val tree = source.tree
+        // One read action per file, which a write cancels and restarts: reading them all in a blocking
+        // one held back typing for as long (953 ms for 11,000 keys in 10 locales).
+        for (source in inValueOrder(sources)) {
+            val locale = columns.getValue(extractLocale(source))
+            // Filled apart: a cancelled reading leaves nothing of what it read behind.
+            val leaves = CodeUsageIndexService.readStep {
+                val leaves = mutableMapOf<String, MutableMap<String, String>>()
+                val current = currentOf(project, source)
+                val tree = current?.tree
                 if (tree != null) {
-                    TranslationLeaves.collect(config, tree, nsPrefix, locale, reader, result)
+                    val namespace = extractNamespace(current, defaultNamespace)
+                    val nsPrefix = if (namespace in defaultNamespaces) "" else namespace + KeySpelling.NAMESPACE_SEPARATOR
+                    TranslationLeaves.collect(config, tree, nsPrefix, locale, reader, leaves)
                 } else {
-                    LOG.warn("loadAllTranslations: null tree for source '${source.displayPath}' (locale=$locale, ns=$namespace)")
+                    LOG.warn("loadAllTranslations: no tree for source '${source.displayPath}' (locale=$locale)")
                 }
+                leaves
             }
+            leaves.forEach { (key, values) -> result.getOrPut(key) { mutableMapOf() } += values }
         }
         return result
+    }
+
+    /**
+     * [source], or the one now read from the same file when a write since it was found left its PSI
+     * invalid; null when that file is gone. Called in a read action.
+     */
+    private fun currentOf(project: Project, source: LocalizationSource): LocalizationSource? {
+        // Read untyped, as in [fileNamespace].
+        val tree: Tree<*>? = source.tree
+        if ((tree?.value() as? PsiElement)?.isValid != false) return source
+        return project.getService(LocalizationSourceService::class.java).findAllSources(project).firstOrNull {
+            it.displayPath == source.displayPath && it.name == source.name && it.locale == source.locale && it.namespace == source.namespace
+        }
     }
 
     /**
@@ -262,9 +278,13 @@ object TranslationDataLoader {
      * language id: no YAML class is loaded without the optional YAML plugin. The key elements a YAML
      * tree lists name nothing here, and [TranslationLeaves] then names them through `entries()`.
      */
-    private fun extractNodeName(node: Tree<PsiElement>): String? = when (val psi = node.value()) {
-        is JsonStringLiteral -> psi.value
-        else -> TranslationPsi.nameOf(psi)
+    private fun extractNodeName(node: Tree<PsiElement>): String? {
+        // Asked of every node: this is where the reading of a large file gives way to a write.
+        ProgressManager.checkCanceled()
+        return when (val psi = node.value()) {
+            is JsonStringLiteral -> psi.value
+            else -> TranslationPsi.nameOf(psi)
+        }
     }
 
     /**
