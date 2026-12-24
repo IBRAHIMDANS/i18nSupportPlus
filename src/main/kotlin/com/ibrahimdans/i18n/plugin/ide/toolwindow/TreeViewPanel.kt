@@ -130,6 +130,10 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     /** Loads started by [refresh] and not finished yet; the tree paints busy while any is. */
     private var loading: Int = 0
 
+    /** Loads are numbered in the order they start: two may run at once and end in the other order. */
+    private var startedLoad = 0
+    private var appliedLoad = 0
+
     init {
         tree.cellRenderer = TranslationTreeCellRenderer()
         tree.addMouseListener(object : MouseAdapter() {
@@ -163,18 +167,24 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
      */
     fun refresh() {
         setLoading(+1)
+        val number = ++startedLoad
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the tree painting busy for good.
             try {
                 val translationRoot = viewModel.loadTranslations(project, moduleConfig)
-                allLocales = TranslationDataLoader.discoverLocales(project, moduleConfig)
+                val locales = TranslationDataLoader.discoverLocales(project, moduleConfig)
                 val config = Settings.getInstance(project).config()
-                nodeStatuses = viewModel.describeTree(translationRoot, allLocales, config::parentLocale)
-                val reference = ReferenceLocale.of(moduleConfig, config, allLocales)
-                lastTranslationRoot = translationRoot
-                val inherits = nodeStatuses.values.any { LocaleState.INHERITED in it.localeStates.values }
+                val statuses = viewModel.describeTree(translationRoot, locales, config::parentLocale)
+                val reference = ReferenceLocale.of(moduleConfig, config, locales)
+                val inherits = statuses.values.any { LocaleState.INHERITED in it.localeStates.values }
 
                 ApplicationManager.getApplication().invokeLater {
+                    // A load started later is already shown: this one read older files.
+                    if (number < appliedLoad) return@invokeLater
+                    appliedLoad = number
+                    allLocales = locales
+                    nodeStatuses = statuses
+                    lastTranslationRoot = translationRoot
                     inheritedLegend.isVisible = inherits
                     referenceLocale = reference
                     referenceCaption.text = reference?.let { PluginBundle.message("toolwindow.tree.legend.reference", it) }.orEmpty()

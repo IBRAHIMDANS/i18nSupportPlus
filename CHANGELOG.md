@@ -113,6 +113,7 @@
 - [Rename] **Renaming a key found in i18next's `fallbackNS` works from any call**: a name already taken is refused, where the two keys were merged, and a level of the key is renamed too. A hook's `keyPrefix` reading that level through the fallback follows; when it reads it from several namespaces, the confirmation names it.
 - [Rename] **Renaming a level of a key works with one file per language** (`locales/en.json`), where it was said not to be found, and a key's new name already taken there is refused.
 - [Delete] **Deleting a key always shows where it is still used**, also right after its translation file changed.
+- [Tool window] **Typing no longer waits for the Tree, the Table and Stats** while they read your translation files again: their reading gives way and goes on afterwards.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
 - [Usages] **A key named like a plural form counts its own calls**: `t('step_one')` did not count for `step_one`, shown as unused and deleted without a warning.
