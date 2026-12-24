@@ -608,6 +608,19 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertEquals("Pay", valueAt("locales/en/profile.json", "step_two"))
     }
 
+    /** `step_one` and `step_two` are no forms of `step` for the code, which writes them whole: their calls follow too. */
+    @Test
+    fun move_keysReadAsOnePlural_rewritesTheCallsNamingThem() {
+        addFileToProject("locales/en/common.json", """{"step_one":"Sign in","step_two":"Pay","ok":"OK"}""")
+        addFileToProject("locales/en/profile.json", """{}""")
+        myFixture.configureByText("Comp.tsx", "const a = t('common:step_one'); const b = t('common:step_two');")
+
+        val shown = move(ReadAction.compute<MoveI18nKeyHandler.ResolvedKey?, RuntimeException> { handler.resolveKey(project, "common:step_one", null) }!!)
+
+        Assertions.assertEquals(emptyList<String>(), shown)
+        Assertions.assertEquals("const a = t('profile:step_one'); const b = t('profile:step_two');", myFixture.editor.document.text)
+    }
+
     /** The check of the target reads a file still to create as the empty one the move writes. */
     @Test
     fun move_yamlTargetMissing_isCreated() {

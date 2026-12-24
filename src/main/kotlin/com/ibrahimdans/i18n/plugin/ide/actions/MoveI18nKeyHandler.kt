@@ -297,7 +297,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         // 0. Read before the PSI changes: where the reviews of the source entries live, and which
         //    code literals write the moved key — told by parsing them, which needs their key intact.
         val reviews = sourceLeaves.mapNotNull { ReviewMigration.moveOf(it, namespace = targetNs) }
-        val rewrites = codeUsages.distinct().mapNotNull { rewriteOf(it, compositeKey, targetNs, config) }
+        val movedKeys = movedKeysOf(sourceLeaves, compositeKey, config)
+        val rewrites = codeUsages.distinct().mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }
 
         // 1. Copy into the target namespace, one file per source locale (created if missing).
         sourceLeaves.forEach { leaf ->
@@ -389,14 +390,16 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      */
     internal fun usagesOf(project: Project, sourceLeaves: List<PsiElement>, resolved: ResolvedKey, targetNs: String): Pair<List<PsiElement>, List<String>> {
         val config = Settings.getInstance(project).config()
-        val (key, module) = ReadAction.compute<Pair<String?, ModuleConfig?>, RuntimeException> {
-            sourceLeaves.firstOrNull()?.let { DeleteI18nKeyAction.spelledKey(it, config) to ModuleSources.ownerOf(project, it.containingFile?.virtualFile) } ?: (null to null)
+        val (keys, module) = ReadAction.compute<Pair<List<String>, ModuleConfig?>, RuntimeException> {
+            sourceLeaves.mapNotNull { DeleteI18nKeyAction.spelledKey(it, config) }.distinct() to
+                sourceLeaves.firstOrNull()?.let { ModuleSources.ownerOf(project, it.containingFile?.virtualFile) }
         }
         val index = CodeUsageIndexService.getInstance(project)
-        val calls = if (key == null) emptyList() else index.usages(listOf(key), module).getValue(key).all.distinct()
+        val calls = if (keys.isEmpty()) emptyList() else index.usages(keys, module).values.flatMap { it.all }.distinct()
         return ReadAction.compute<Pair<List<PsiElement>, List<String>>, RuntimeException> {
             val found = calls.map { it to index.elementsOf(listOf(it)).firstOrNull() }
-            val left = found.filter { (_, element) -> element == null || rewriteOf(element, resolved.compositeKey, targetNs, config) == null }
+            val movedKeys = movedKeysOf(sourceLeaves, resolved.compositeKey, config)
+            val left = found.filter { (_, element) -> element == null || rewriteOf(element, movedKeys, targetNs, config) == null }
             val all = (collectCodeUsages(sourceLeaves, resolved.sourceCodeElement) + found.mapNotNull { it.second }).distinct()
             all to left.map { (usage, element) -> KeyCallSites.locationOf(element, usage) }.sorted()
         }
@@ -458,7 +461,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     )
 
     /**
-     * The rewrite of [literal] to [targetNs], or null when it does not write the moved key.
+     * The rewrite of [literal] to [targetNs], or null when it writes none of [movedKeys].
      *
      * The literal is read as the annotator reads it — the configured separators, a hook's namespace,
      * a module's key template — and compared on the key it names, not on its text: a textual
@@ -467,10 +470,10 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * the literal already uses when it names one. A call under a `keyPrefix` hook writes the tail
      * of the key only and cannot name a namespace: it is left alone, as is a flat key.
      */
-    private fun rewriteOf(literal: PsiElement, compositeKey: List<Literal>, targetNs: String, config: Config): Rewrite? {
+    private fun rewriteOf(literal: PsiElement, movedKeys: Set<List<String>>, targetNs: String, config: Config): Rewrite? {
         val rawKey = Extensions.LANG.extensionList.firstNotNullOfOrNull { it.extractRawKey(literal) } ?: return null
         val fullKey = RawKeyParser(literal.project).parse(rawKey, literal) ?: return null
-        if (fullKey.keyPrefix.isNotEmpty() || fullKey.compositeKey.map { it.text } != compositeKey.map { it.text }) return null
+        if (fullKey.keyPrefix.isNotEmpty() || fullKey.compositeKey.map { it.text } !in movedKeys) return null
 
         val text = literal.text
         val quoted = text.isQuoted()
@@ -512,6 +515,13 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val isForm = name != base && (form == base || ContextKey.split(form)?.first == base)
         return if (isForm) compositeKey.dropLast(1) + Literal(name) else compositeKey
     }
+
+    /**
+     * The keys a call of the moved translations may write: [compositeKey], and each form under its own name —
+     * `t('step_one')`, for a key merely named like a plural form.
+     */
+    private fun movedKeysOf(leaves: List<PsiElement>, compositeKey: List<Literal>, config: Config): Set<List<String>> =
+        (leaves.map { ownKeyOf(it, compositeKey, config) } + listOf(compositeKey)).map { key -> key.map { it.text } }.toSet()
 
     /**
      * Inserts [leaf]'s value into [moveTarget], the target namespace's source of the same locale —
