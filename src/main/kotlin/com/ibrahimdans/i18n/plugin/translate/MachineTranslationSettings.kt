@@ -32,6 +32,9 @@ data class EngineState(
 ) : RemoteGlossaryStore {
     constructor() : this("", "", "", "", "", "", "", false, false)
 
+    /** [local] says the engine can run on this machine; it does while its [url] stays on it. */
+    fun runsHere(): Boolean = local && originOf(url)?.let { LOOPBACK.matches(it) } == true
+
     fun toConfig(glossary: Glossary = Glossary.EMPTY, style: Style = Style.EMPTY): EngineConfig {
         val presetConfig = TranslationEngines.preset(preset)
         // An entry saved before its preset's request took `{glossary}`, `{instruction}`, then `{formality}`, sends
@@ -42,7 +45,7 @@ data class EngineState(
             headers = headers.lines().mapNotNull { line ->
                 line.indexOf(':').takeIf { it > 0 }?.let { line.substring(0, it).trim() to line.substring(it + 1).trim() }
             }.toMap(),
-            body = sent, responsePath = responsePath.trim(), unescapeHtml = unescapeHtml, local = local,
+            body = sent, responsePath = responsePath.trim(), unescapeHtml = unescapeHtml, local = runsHere(),
             // The batch form is the preset's, valid while the entry still sends the preset's request:
             // a changed URL (DeepL Pro) keeps it, a rewritten body does not.
             batch = presetConfig?.takeIf { it.body == sent && it.responsePath == responsePath.trim() }?.batch,
@@ -60,6 +63,8 @@ data class EngineState(
          * prompt, or a whole field of DeepL's JSON — DeepL takes `"formality": "default"`, not an empty one.
          */
         private val OPTIONAL_SLOTS = listOf(", \"formality\": \"{formality}\"", INSTRUCTION_SLOT, "{glossary}")
+
+        private val LOOPBACK = Regex("""https?://(localhost|127(\.\d{1,3}){3}|\[::1])(:\d+)?""")
 
         /** A new entry filled from [preset], with an id of its own. */
         fun of(preset: EngineConfig): EngineState = EngineState(

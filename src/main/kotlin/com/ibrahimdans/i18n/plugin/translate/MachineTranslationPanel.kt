@@ -315,7 +315,7 @@ internal class MachineTranslationPanel(
         unescapeBox.isSelected = selected?.unescapeHtml == true
         keyField.text = selected?.let { keys[it.id] }.orEmpty()
         testResult.text = " "
-        localNote.isVisible = selected?.local == true
+        localNote.isVisible = selected?.runsHere() == true
         listOf(presetCombo, nameField, urlField, headersArea, bodyArea, pathField, unescapeBox, keyField, testButton)
             .forEach { it.isEnabled = selected != null }
         val index = selected?.let { settings.engines.indexOf(it) } ?: -1
@@ -382,7 +382,7 @@ internal class MachineTranslationPanel(
     }
 
     override fun onItemChanged() {
-        localNote.isVisible = editor.selected()?.local == true
+        localNote.isVisible = editor.selected()?.runsHere() == true
     }
 
     private companion object {

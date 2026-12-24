@@ -77,6 +77,7 @@
 - [Settings] **Changes made on the Machine Translation page after *Apply* are kept**: what you typed next, with the page still open, was lost, and glossary terms took effect before being applied.
 - [Translate] **A translation engine's API key no longer follows a redirect** to another address.
 - [Translate] **An engine's API key is only sent to the address you entered it for**: when an engine's URL changes, in your settings or in the project's files, nothing is sent until you enter or confirm the key on the *Machine Translation* page. Keys already saved keep working at the address of the engine's preset; for any other (DeepL Pro, OpenAI, a gateway), confirm them once. Removing an engine also removes its key.
+- [Translate] **An engine is called local only when its URL is on this machine**: an OpenAI-compatible or LibreTranslate engine pointed to a remote address was still shown with *nothing leaves this machine*.
 
 ## 1.24.0 - 2026-12-21
 

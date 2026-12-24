@@ -173,4 +173,16 @@ class EngineKeyHostTest {
         assertEquals("http://[::1]:5000", originOf("http://[::1]:5000/translate"))
         listOf("", "ftp://a.test", "a.test/x", "https://", "https:///x", "https://a b/", "https://a.test:x/").forEach { assertNull(originOf(it), it) }
     }
+
+    @Test
+    fun `an engine is local only while its URL stays on this machine`() {
+        val ollama = EngineState.of(TranslationEngines.preset("openai-compatible")!!)
+
+        assertTrue(ollama.toConfig().local)
+        assertTrue(ollama.copy(url = "http://127.0.0.1:1234/v1/chat/completions").toConfig().local)
+        assertTrue(ollama.copy(url = "http://[::1]:1234/v1/chat/completions").toConfig().local)
+        assertFalse(ollama.copy(url = "https://api.openai.com/v1/chat/completions").toConfig().local)
+        assertFalse(ollama.copy(url = "https://localhost.evil.example/v1").toConfig().local)
+        assertFalse(ollama.copy(url = "https://127.0.0.1.evil.example/v1").toConfig().local)
+    }
 }
