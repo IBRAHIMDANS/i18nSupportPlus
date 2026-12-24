@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.Extensions
+import com.ibrahimdans.i18n.IdeI18nRegistry
 import com.ibrahimdans.i18n.Lang
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.arb.ArbMetadata
@@ -20,6 +21,8 @@ import com.ibrahimdans.i18n.plugin.review.ReviewMove
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.tree.Tree
+import com.ibrahimdans.i18n.plugin.utils.FallbackNamespaces
+import com.ibrahimdans.i18n.plugin.utils.IdeWorkspace
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
@@ -46,7 +49,9 @@ import java.util.concurrent.ConcurrentHashMap
  *  - each code literal whose key resolves under that property, rewritten at that one segment, however
  *    it is written: `common:button.save`, `button.save` under `useTranslation('common')`;
  *  - a hook's `keyPrefix` going through the level (`useTranslation('common', { keyPrefix: 'button' })`),
- *    so the `t('save')` calls under it keep resolving without being touched.
+ *    so the `t('save')` calls under it keep resolving without being touched — also when the hook
+ *    reads the level from i18next's `fallbackNS`, unless the level exists in another namespace it
+ *    reads: no single prefix suits its calls then, and it is listed in the confirmation ([Plan.splitPrefixes]).
  * Nothing else: `other:button.save` and `form.button.save` resolve elsewhere and are left alone.
  *
  * Keys built at runtime (`` t(`button.${action}`) ``) cannot be rewritten: they are listed in the
@@ -71,7 +76,8 @@ internal class KeyLevelRename(
 
     /**
      * What renaming the level to a new name does, or why it cannot. [reviews] moves the reviews of
-     * the keys under the level, to be applied in the same command as [edits].
+     * the keys under the level, to be applied in the same command as [edits]. [splitPrefixes] are the
+     * key prefixes whose calls read the level from several namespaces: some of them lose their key.
      */
     data class Plan(
         val edits: List<Edit>,
@@ -80,6 +86,7 @@ internal class KeyLevelRename(
         val dynamicUsages: List<String>,
         val conflict: Boolean,
         val reviews: List<ReviewMove> = emptyList(),
+        val splitPrefixes: List<String> = emptyList(),
     )
 
     val levelName: String get() = path.last()
@@ -115,7 +122,7 @@ internal class KeyLevelRename(
         val fileEdits = levelNodes.mapNotNull { renamedProperty(it, newName) } + levelNodes.mapNotNull { renamedArbBlock(it, newName) }
         val found = codeEdits(newName)
         val reviews = levelNodes.mapNotNull { node -> ReviewMigration.moveOf(node) { it.dropLast(1) + renamed(it.last(), newName) } }.distinct()
-        return Plan((fileEdits + found.edits).distinct(), fileEdits.map { it.document }.distinct().size, found.edits.size, found.dynamic, false, reviews)
+        return Plan((fileEdits + found.edits).distinct(), fileEdits.map { it.document }.distinct().size, found.edits.size, found.dynamic, false, reviews, found.splitPrefixes)
     }
 
     /** The node at [keyPath] in [source], or the forms of the plural group it names. */
@@ -146,7 +153,7 @@ internal class KeyLevelRename(
         return Edit(document, block.nameElement.textRange, "\"${ArbMetadata.renamedBlock(renamed)}\"")
     }
 
-    private class Found(val edits: List<Edit>, val dynamic: List<String>)
+    private class Found(val edits: List<Edit>, val dynamic: List<String>, val splitPrefixes: List<String>)
 
     /**
      * The code literals and key prefixes to rewrite, found by searching the level's name as a word —
@@ -156,6 +163,8 @@ internal class KeyLevelRename(
         // Concurrent sets: the search calls the processor from several threads at once.
         val edits: MutableSet<Edit> = ConcurrentHashMap.newKeySet()
         val dynamic: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        val splitPrefixes: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        val fallbacks = FallbackNamespaces.of(IdeWorkspace(project), config, IdeI18nRegistry)
         val languages = Extensions.LANG.extensionList
         val sites = languages.mapNotNull { it.renameSites() }
         val parser = RawKeyParser(project)
@@ -169,7 +178,14 @@ internal class KeyLevelRename(
                     return@processElementsWithWord true
                 }
                 // A key prefix is no key: no language resolves it as one, so it is looked at as found.
-                sites.firstNotNullOfOrNull { it.prefixRewrite(element, path, newName, namespaces, config) }?.let(::editOf)?.let(edits::add)
+                sites.firstNotNullOfOrNull { it.keyPrefixAt(element, path, newName, config) }?.let { prefix ->
+                    val own = prefix.namespace?.let { listOf(it) } ?: config.defaultNamespaces()
+                    val readsLevel = own.any { it in namespaces } || prefix.namespace == null && namespaces.isEmpty()
+                    if (!readsLevel && fallbacks.none { it in namespaces }) return@let
+                    val split = namespaces.isNotEmpty() && (own + fallbacks).any { it !in namespaces && holdsLevel(it) }
+                    if (readsLevel || !split) editOf(prefix.rewrite)?.let(edits::add)
+                    if (split) splitPrefixes += locationOf(prefix.rewrite.element)
+                }
                 val literal = languages.firstNotNullOfOrNull { it.resolveLiteral(element) }
                 if (literal != null) {
                     val reference = listOfNotNull(literal, literal.parent)
@@ -189,7 +205,7 @@ internal class KeyLevelRename(
             UsageSearchContext.ANY,
             true
         )
-        return Found(edits.toList(), dynamic.sorted())
+        return Found(edits.toList(), dynamic.sorted(), splitPrefixes.sorted())
     }
 
     /**
@@ -197,6 +213,11 @@ internal class KeyLevelRename(
      * other characters — a flat key such as `home.title` is no word of the index.
      */
     private val searchWord: String get() = levelName.split(NON_WORD).maxByOrNull { it.length }?.takeIf { it.isNotEmpty() } ?: levelName
+
+    /** Whether [namespace], not a renamed one, holds a level of the same path. */
+    private fun holdsLevel(namespace: String): Boolean =
+        project.service<LocalizationSourceService>().findSources(listOf(namespace), caller)
+            .any { source -> treesAt(source, path).any { it.value() !in levelNodes } }
 
     private fun underLevel(element: PsiElement): Boolean = levelNodes.any { PsiTreeUtil.isAncestor(it, element, false) }
 

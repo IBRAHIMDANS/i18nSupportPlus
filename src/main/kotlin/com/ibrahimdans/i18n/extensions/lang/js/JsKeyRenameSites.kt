@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.extensions.lang.js
 
 import com.ibrahimdans.i18n.extensions.lang.js.extractors.ParaglideMessageExtractor
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyRenameSites
+import com.ibrahimdans.i18n.plugin.ide.actions.KeyRenameSites.KeyPrefix
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyRenameSites.Rewrite
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.rules.FrameworkPresets
@@ -28,7 +29,7 @@ object JsKeyRenameSites : KeyRenameSites {
     private val PARAGLIDE_MESSAGE = ParaglideMessageExtractor()
     private val IDENTIFIER = Regex("[A-Za-z_$][\\w$]*")
 
-    override fun prefixRewrite(element: PsiElement, path: List<String>, newName: String, namespaces: List<String>, config: Config): Rewrite? {
+    override fun keyPrefixAt(element: PsiElement, path: List<String>, newName: String, config: Config): KeyPrefix? {
         val string = element as? JSLiteralExpression ?: element.parent as? JSLiteralExpression ?: return null
         if (!string.isQuotedLiteral) return null
         val property = string.parent as? JSProperty ?: return null
@@ -40,14 +41,12 @@ object JsKeyRenameSites : KeyRenameSites {
             is JSArrayLiteralExpression -> (first.expressions.firstOrNull() as? JSLiteralExpression)?.stringValue
             else -> null
         }
-        val inNamespace = if (hookNamespace == null) namespaces.isEmpty() || namespaces.any { it in config.defaultNamespaces() } else hookNamespace in namespaces
-        if (!inNamespace) return null
         val prefix = string.stringValue ?: return null
         val segments = prefix.split(config.keySeparator).toMutableList()
         if (segments.size < path.size || segments.take(path.size) != path) return null
         segments[path.size - 1] = newName
         val text = string.text
-        return Rewrite(string, "${text.first()}${segments.joinToString(config.keySeparator)}${text.last()}")
+        return KeyPrefix(Rewrite(string, "${text.first()}${segments.joinToString(config.keySeparator)}${text.last()}"), hookNamespace)
     }
 
     /** The Paraglide member at or just above [element] — its name, its index literal — in a module allowing Paraglide. */

@@ -285,9 +285,11 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         if (refusedChar(project, newName, plan.edits.map { it.document.getText(it.range) }, title)) return
         val dynamic = if (plan.dynamicUsages.isEmpty()) ""
             else "\n\n" + PluginBundle.message("action.rename.level.dynamic", plan.dynamicUsages.joinToString("\n") { "  $it" })
+        val split = if (plan.splitPrefixes.isEmpty()) ""
+            else "\n\n" + PluginBundle.message("action.rename.level.splitPrefix", level.path.joinToString("."), plan.splitPrefixes.joinToString("\n") { "  $it" })
         val confirmed = Messages.showYesNoDialog(
             project,
-            PluginBundle.message("action.rename.level.confirm", level.levelName, newName, plan.files, plan.callSites) + dynamic,
+            PluginBundle.message("action.rename.level.confirm", level.levelName, newName, plan.files, plan.callSites) + dynamic + split,
             title,
             Messages.getQuestionIcon()
         ) == Messages.YES

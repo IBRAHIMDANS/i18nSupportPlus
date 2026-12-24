@@ -150,7 +150,8 @@ class I18nMcpToolset : McpToolset {
             "does: only its last segment changes ('common:button.save' to 'common:button.store'); a level holding other " +
             "keys ('common:button') or a plural group ('common:item' for item_one, item_other) moves whole. Refused when " +
             "the new key exists. 'dynamicUsages' lists keys built at runtime that may spell the old key: they are not " +
-            "rewritten, fix them by hand."
+            "rewritten, fix them by hand. 'splitPrefixes' lists hooks' key prefixes whose calls read the old key from " +
+            "several namespaces: check those calls, some no longer find their key."
     )
     suspend fun i18n_rename_key(
         @McpDescription(description = "Key to rename, e.g. 'common:button.save'") key: String,

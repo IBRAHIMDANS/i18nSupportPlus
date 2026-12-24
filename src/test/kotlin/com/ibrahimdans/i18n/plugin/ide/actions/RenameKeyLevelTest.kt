@@ -105,6 +105,53 @@ class RenameKeyLevelTest : PlatformBaseTest() {
         assertTrue(text("src/Explicit.js").contains("t('common:actions.ok')"), text("src/Explicit.js"))
     }
 
+    private fun addFallbackProject(admin: String) {
+        addFileToProject("locales/en/admin.json", admin)
+        addFileToProject("locales/en/common.json", """{"shared": {"ok": "OK"}}""")
+        addFileToProject(
+            "src/Prefix.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const P = () => { const { t } = useTranslation('admin', { keyPrefix: 'shared' }); return t('ok'); };"
+        )
+    }
+
+    /** `admin` has no `shared`: every call under the prefix reads the fallback namespace. */
+    @Test
+    fun aKeyPrefixReadThroughTheFallbackNamespaceFollowsIt() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFallbackProject("""{"title": "Admin"}""")
+        myFixture.configureByText("First.js", "export const a = (t) => t('common:sha<caret>red.ok');")
+
+        renameAtCaret("actions")
+
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
+        assertFalse(shown.any { it.contains("Prefix.tsx") }, "$shown")
+    }
+
+    /** `shared` exists in both: one prefix cannot name the two levels. */
+    @Test
+    fun aKeyPrefixReadingTheLevelFromTwoNamespacesIsNamed() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFallbackProject("""{"shared": {"title": "Admin"}}""")
+        myFixture.configureByText("First.js", "export const a = (t) => t('common:sha<caret>red.ok');")
+
+        renameAtCaret("actions")
+
+        assertTrue(text("locales/en/common.json").contains("\"actions\": {"), text("locales/en/common.json"))
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'shared'"), text("src/Prefix.tsx"))
+        assertTrue(shown.any { it.contains("Prefix.tsx:2") }, "$shown")
+    }
+
+    /** The other way round: the hook's own level is renamed, its calls to the fallback's are named. */
+    @Test
+    fun aKeyPrefixOfTheRenamedNamespaceNamesItsCallsToTheFallback() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFallbackProject("""{"shared": {"title": "Admin"}}""")
+        myFixture.configureByText("First.js", "export const a = (t) => t('admin:sha<caret>red.title');")
+
+        renameAtCaret("actions")
+
+        assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
+        assertTrue(shown.any { it.contains("Prefix.tsx:2") }, "$shown")
+    }
+
     /** One file per locale, none named after a namespace. */
     @Test
     fun aLevelMovesInFilesNamedAfterTheirLocale() {

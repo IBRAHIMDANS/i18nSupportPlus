@@ -77,8 +77,11 @@ class KeyMaintenanceTools(private val project: Project) {
     /** [dynamic]: a key built at runtime (`` t(`status.${'$'}{kind}`) ``) may reach it, which no search lists. */
     data class UsagePage(val module: String, val key: String, val defined: Boolean, val total: Int, val dynamic: Boolean, val usages: List<Usage>)
 
-    /** [dynamicUsages]: the keys built at runtime that may still spell the old key, not rewritten. */
-    data class RenameResult(val key: String, val newKey: String, val files: Int, val callSites: Int, val dynamicUsages: List<String>)
+    /**
+     * [dynamicUsages]: the keys built at runtime that may still spell the old key, not rewritten.
+     * [splitPrefixes]: the hooks' key prefixes some calls of which no longer find their key ([KeyLevelRename.Plan.splitPrefixes]).
+     */
+    data class RenameResult(val key: String, val newKey: String, val files: Int, val callSites: Int, val dynamicUsages: List<String>, val splitPrefixes: List<String>)
 
     /**
      * [usages] is null when the code was not searched (the IDE indexing) or cannot be; [usageNote] then
@@ -300,7 +303,7 @@ class KeyMaintenanceTools(private val project: Project) {
             )
         }
         val stamps = DocumentStamps.of(plan.edits.map { it.document })
-        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages), plan, stamps)
+        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes), plan, stamps)
     }
 
     /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned. Runs on the EDT. */

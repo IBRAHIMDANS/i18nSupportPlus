@@ -14,12 +14,15 @@ interface KeyRenameSites {
     /** [element]'s whole text replaced by [text]. */
     data class Rewrite(val element: PsiElement, val text: String)
 
+    /** A key prefix going through a renamed level: its [rewrite], and the [namespace] its hook names, null for the default ones. */
+    data class KeyPrefix(val rewrite: Rewrite, val namespace: String?)
+
     /**
-     * The rewrite of a key prefix [element] writes — a `keyPrefix` of a hook on one of [namespaces]
-     * (the default ones when the hook names none) — when the prefix goes through [path], whose last
-     * segment becomes [newName]. Null when [element] writes no such prefix.
+     * The key prefix [element] writes — a hook's `keyPrefix` — when it goes through [path], whose last
+     * segment becomes [newName]. Null when [element] writes no such prefix. Whether the level it reads
+     * is the renamed one is the caller's to tell, from the hook's namespace.
      */
-    fun prefixRewrite(element: PsiElement, path: List<String>, newName: String, namespaces: List<String>, config: Config): Rewrite?
+    fun keyPrefixAt(element: PsiElement, path: List<String>, newName: String, config: Config): KeyPrefix?
 
     /** The member at or just above [element] naming a message directly, in a module allowing it; null otherwise. */
     fun messageMemberAt(element: PsiElement): PsiElement?
