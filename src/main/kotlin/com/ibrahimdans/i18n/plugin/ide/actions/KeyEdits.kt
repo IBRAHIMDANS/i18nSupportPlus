@@ -28,11 +28,12 @@ object KeyEdits {
      * The files are made writable first — a file a VCS such as Perforce keeps read-only is checked
      * out, or the rename is dropped when the user refuses — rather than failing halfway through.
      *
-     * [more] runs last in the same command, on [moreFiles], made writable with the others.
+     * [more] runs last in the same command, on [moreFiles], made writable with the others. Returns whether the
+     * edits were applied: false when a file stayed read-only, nothing written.
      */
-    fun apply(project: Project, edits: List<Edit>, command: String, reviews: List<ReviewMove>, moreFiles: List<VirtualFile> = emptyList(), more: () -> Unit = {}) {
+    fun apply(project: Project, edits: List<Edit>, command: String, reviews: List<ReviewMove>, moreFiles: List<VirtualFile> = emptyList(), more: () -> Unit = {}): Boolean {
         val files = edits.mapNotNull { FileDocumentManager.getInstance().getFile(it.document) }.plus(moreFiles).distinct()
-        if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(files).hasReadonlyFiles()) return
+        if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(files).hasReadonlyFiles()) return false
         WriteCommandAction.writeCommandAction(project)
             .withName(command)
             .withGlobalUndo()
@@ -48,5 +49,6 @@ object KeyEdits {
                 ReviewMigration.move(project, reviews)
                 more()
             }
+        return true
     }
 }

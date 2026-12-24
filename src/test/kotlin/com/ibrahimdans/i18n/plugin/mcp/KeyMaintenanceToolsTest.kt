@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.check.ValueProblem
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -308,6 +309,24 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
 
         Assertions.assertEquals(KeyMaintenanceTools.CREATE_CHANGED, refused.message)
         Assertions.assertTrue("\"archive\": \"Stored\"" in text(en) && "\"Archive\"" !in text(en), text(en))
+    }
+
+    /** It answered as if the key had been renamed. */
+    @Test
+    fun `a rename in a read-only file is refused, nothing renamed`() = myFixture.runWithConfig(config) {
+        val (en, fr) = seed()
+        val before = text(en) to text(fr)
+        val plan = readOffEdt { tools().planRename(null, "common:title", "common:heading") }
+
+        WriteAction.run<RuntimeException> { fr.virtualFile.isWritable = false }
+        val refused = try {
+            Assertions.assertThrows(TranslationAgentTools.Refused::class.java) { tools().applyRename(plan) }
+        } finally {
+            WriteAction.run<RuntimeException> { fr.virtualFile.isWritable = true }
+        }
+
+        Assertions.assertEquals(KeyMaintenanceTools.READ_ONLY, refused.message)
+        Assertions.assertEquals(before, text(en) to text(fr))
     }
 
     @Test

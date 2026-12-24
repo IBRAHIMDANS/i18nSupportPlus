@@ -307,11 +307,11 @@ class KeyMaintenanceTools(private val project: Project) {
         return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes), plan, stamps)
     }
 
-    /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned. Runs on the EDT. */
+    /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned or is read-only. Runs on the EDT. */
     internal fun applyRename(plan: RenamePlan): RenameResult {
         if (plan.stamps.changed()) throw Refused(CHANGED)
         val edits = plan.plan.edits.map { KeyEdits.Edit(it.document, it.range, it.text) }
-        KeyEdits.apply(project, edits, PluginBundle.message("action.rename.title"), plan.plan.reviews)
+        if (!KeyEdits.apply(project, edits, PluginBundle.message("action.rename.title"), plan.plan.reviews)) throw Refused(READ_ONLY)
         return plan.result
     }
 
@@ -486,6 +486,7 @@ class KeyMaintenanceTools(private val project: Project) {
     internal fun scopes(): List<Pair<String, ModuleConfig?>> = moduleScopes.all()
 
     companion object {
+        const val READ_ONLY = "A file to change is read-only: nothing was renamed"
         const val MAX_CODE = 200
         const val EMPTY = "Empty value"
         const val PLACEHOLDERS = "Placeholders differ from the reference value:"
