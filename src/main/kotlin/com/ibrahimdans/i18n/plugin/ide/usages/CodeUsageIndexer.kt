@@ -132,7 +132,10 @@ internal class CodeUsageIndexer(private val project: Project, private val config
         }
     }
 
-    /** The keys [literal] uses without naming them: those a template or a concatenation may produce. */
+    /**
+     * The keys [literal] uses without naming them: those a template or a concatenation may produce, and
+     * those under the object a call reads whole (`t('menu', { returnObjects: true })`).
+     */
     private fun dynamicSites(literal: PsiElement, literalKey: RawKey?, host: String): List<DynamicSite> {
         val computed = languages.firstNotNullOfOrNull { it.computedKeyOf(literal) }
         val rawKey = computed ?: literalKey
@@ -140,8 +143,12 @@ internal class CodeUsageIndexer(private val project: Project, private val config
             // `'menu.' + 'home'` computes nothing: left open, so that its key is reached as any other.
             ?.let { if (Interpolation.isIn(it)) it else it + DynamicReach.COMPUTED }
             ?: literal.text.unQuote()
-        return dynamicSpellings(written, rawKey).mapNotNull { spelling ->
-            DynamicReach.shapeOf(spelling)?.let { DynamicSite(spelling, it, computed != null, host) }
+        // With no key separator, no key is under another.
+        val readsObject = config.keySeparator.isNotEmpty() && languages.any { it.allowsObjectValue(literal) }
+        val text = if (readsObject) DynamicReach.under(written, config.keySeparator) else written
+        val anyNamespace = readsObject && rawKey?.arguments.isNullOrEmpty()
+        return dynamicSpellings(text, rawKey).mapNotNull { spelling ->
+            DynamicReach.shapeOf(spelling)?.let { DynamicSite(spelling, it.copy(anyNamespace = anyNamespace), readsObject || computed != null, host) }
         }
     }
 

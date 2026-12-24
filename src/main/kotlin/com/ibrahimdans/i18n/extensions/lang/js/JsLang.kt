@@ -19,6 +19,7 @@ import com.ibrahimdans.i18n.plugin.utils.type
 import com.intellij.lang.javascript.patterns.JSPatterns
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.patterns.ElementPattern
+import com.intellij.lang.javascript.psi.JSArgumentList
 import com.intellij.lang.javascript.psi.JSFunction
 import com.intellij.lang.javascript.psi.JSCallExpression
 import com.intellij.lang.javascript.psi.JSReferenceExpression
@@ -75,6 +76,9 @@ open class JsLang : Lang {
         private val NEXT_INTL_HAS = NextIntlMethodExtractor(setOf(NextIntlMethodExtractor.HAS))
 
         private val NEXT_INTL_RAW = NextIntlMethodExtractor(setOf(NextIntlMethodExtractor.RAW))
+
+        /** vue-i18n's `tm`, of `useI18n()`, and the global `$tm`: the messages under a key. */
+        private val VUE_OBJECT_FUNCTIONS = setOf("tm", "\$tm")
 
         private val SVELTE_I18N = SvelteI18nExtractor()
 
@@ -217,10 +221,16 @@ open class JsLang : Lang {
     /**
      * next-intl's `t.raw('list')` returns the message as written, so it may be an object or an array;
      * svelte-i18n's `$json('nav')` returns the messages under its key; i18next's
-     * `t('key', { returnObjects: true })` the object or array under its key.
+     * `t('key', { returnObjects: true })` the object or array under its key, vue-i18n's `tm('key')` too.
      */
-    override fun allowsObjectValue(element: PsiElement): Boolean =
-        NEXT_INTL_RAW.canExtract(element) || SVELTE_I18N_JSON.canExtract(element) || OptionsExtractor.returnsObjects(element)
+    override fun allowsObjectValue(element: PsiElement): Boolean {
+        val literal = ComputedKeys.literalOf(element) ?: return false
+        // The call's other strings — `defaultValue: 'Menu'` — name nothing.
+        val argument = PsiTreeUtil.findFirstParent(literal) { it.parent is JSArgumentList } ?: return false
+        if ((argument.parent as JSArgumentList).arguments.firstOrNull() !== argument) return false
+        return NEXT_INTL_RAW.canExtract(literal) || SVELTE_I18N_JSON.canExtract(literal) || OptionsExtractor.returnsObjects(literal) ||
+            ((argument.parent.parent as? JSCallExpression)?.methodExpression as? JSReferenceExpression)?.referenceName in VUE_OBJECT_FUNCTIONS
+    }
 
     override fun defaultTextOf(element: PsiElement): String? = OptionsExtractor.defaultValue(element)
 

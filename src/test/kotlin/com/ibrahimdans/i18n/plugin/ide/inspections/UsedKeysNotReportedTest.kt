@@ -93,6 +93,44 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
         )
     }
 
+    // ── A call reading an object ──────────────────────────────────────────────
+
+    @Test
+    fun `returnObjects uses every key under its own`() {
+        assertEquals(listOf("x"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const m = () => i18n.t('menu', { returnObjects: true });"))
+    }
+
+    @Test
+    fun `without returnObjects a call uses its own key only`() {
+        assertEquals(listOf("home", "help", "x"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const m = () => i18n.t('menu', { count: 1 });"))
+    }
+
+    @Test
+    fun `the other strings of a call reading an object are not read`() {
+        assertEquals(listOf("home", "help"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const m = () => i18n.t('menus', { returnObjects: true, defaultValue: 'menu' });"))
+    }
+
+    @Test
+    fun `t raw uses every key under its own in its hook's namespace`() {
+        assertEquals(listOf("help"), unused("""{"page": {"menu": {"home": "a"}}, "menu": {"help": "b"}}""", "import { useTranslations } from 'next-intl';\nexport const A = () => { const t = useTranslations('page'); return t.raw('menu'); };", locale = "messages/en.json"))
+    }
+
+    @Test
+    fun `tm uses every key under its own`() {
+        assertEquals(listOf("x"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "import { useI18n } from 'vue-i18n';\nexport const a = () => { const { tm } = useI18n(); return tm('menu'); };", file = "src/a.ts"))
+    }
+
+    @Test
+    fun `svelte-i18n's json uses every key under its own`() {
+        assertEquals(listOf("x"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const a = () => \$json('menu');", file = "src/a.ts"))
+    }
+
+    /** As the call counts for `common:menu` itself: nothing says which namespace it reads. */
+    @Test
+    fun `an object read declaring no namespace reaches every namespace`() {
+        assertEquals(listOf("x"), unused("""{"menu": {"home": "a", "sub": {"help": "b"}}, "menus": {"x": "c"}}""", "export const m = () => i18n.t('menu', { returnObjects: true });", locale = "locales/en/common.json"))
+    }
+
     // ── What the call itself shows ────────────────────────────────────────────
 
     private fun unresolved(code: String, file: String = "App.tsx"): List<String> {
