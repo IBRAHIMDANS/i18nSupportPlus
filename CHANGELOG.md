@@ -55,6 +55,7 @@
 - [Extraction] **Extracting never leaves the code pointing at a key that was not written**: *Batch Extract* and *Internationalize* refuse a key that clashes with another one, and a text whose key cannot be written stays in the code. *Batch Extract* also says when a key already holds another text.
 - [Extraction] **Batch Extract can be cancelled and undone as a whole**: *Cancel* on a value writes nothing, where it created the key, and one Ctrl+Z undoes every text extracted.
 - [Extraction] **Batch Extract follows `useTranslation('account')`**: the new keys go to the namespace of the component's hook, and a key reused from the default namespace is written with its namespace.
+- [Extraction] **Internationalize reuses a key of another namespace as it is**: the call names the right namespace, and the key is no longer written a second time in another file.
 - [Extraction] **The key proposed can be written**: when the name is already a group of keys or another text's key, *Extract i18n key* proposes a free one (`statusLabel`), and *Internationalize* no longer proposes a key that would clash with a group.
 - [Translate] **A machine translation that fails says why**: the preview gives the engine's reason in full, and its button is disabled when there is nothing to write.
 - [Settings] **The settings pages fit a small window** without scrolling sideways, and are easier to read: the machine translation warning, the setup wizard's steps, the example of a reviewer name, and a sentence instead of a greyed form when no module, rule or engine is selected.

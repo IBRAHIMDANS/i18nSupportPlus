@@ -185,6 +185,8 @@ internal class I18nizeApply private constructor(
         if (!file.isValid) return null
         val document = PsiDocumentManager.getInstance(project).getDocument(file) ?: return null
         val extractors = I18nizeSources.extractors()
+        // What the keys writing no namespace read: a key of another one says it.
+        val hookNamespace = Settings.getInstance(project).config().defaultNamespaces().first()
         val entries = work.entries.filter { it !in excluded && it.entry.candidate.literal.isValid }
         val hooks = linkedMapOf<JSFunction, String>()
         val intlHooks = linkedSetOf<JSFunction>()
@@ -196,7 +198,7 @@ internal class I18nizeApply private constructor(
             if (extractor is SvelteMarkupTextExtractor) svelte = true
             var call = CallTemplate.template(extractor, literal, entryWork.entry.candidate.originalText)("'${entryWork.entry.key}'")
             HookInsertion.componentNeedingHook(literal)?.let { component ->
-                hooks.putIfAbsent(component, entryWork.entry.namespace)
+                hooks.putIfAbsent(component, hookNamespace)
                 call = HookInsertion.callThroughHook(call)
             }
             if (call.startsWith("<${ReactIntlCall.FORMATTED_MESSAGE} ")) intlImports += ReactIntlCall.FORMATTED_MESSAGE
