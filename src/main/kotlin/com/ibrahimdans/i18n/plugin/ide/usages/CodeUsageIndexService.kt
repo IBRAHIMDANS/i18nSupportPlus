@@ -61,6 +61,7 @@ import com.intellij.psi.PsiTreeChangeEvent
 import com.intellij.psi.search.FileTypeIndex
 import com.intellij.psi.search.GlobalSearchScope
 import com.intellij.psi.search.UsageSearchContext
+import com.intellij.psi.util.PsiModificationTracker
 import com.intellij.util.concurrency.annotations.RequiresEdt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -204,7 +205,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     /** What the code of [module] — the whole project for none — uses of each key in [keys]. */
     fun usages(keys: Collection<String>, module: ModuleConfig?): Map<String, Found> {
         val config = refresh()
-        val asked = readStep { Asked(project, config, module) }
+        val asked = askedOf(config, module)
         return synchronized(this) { keys.distinct().associateWith { key -> asked.found(key) } }
     }
 
@@ -214,7 +215,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
      */
     fun calls(bareKey: String, namespaces: List<String>, module: ModuleConfig?): Set<KeyUsage> {
         val config = refresh()
-        val asked = readStep { Asked(project, config, module) }
+        val asked = askedOf(config, module)
         return synchronized(this) { asked.calls(bareKey, namespaces) }
     }
 
@@ -409,7 +410,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
     fun dynamicallyReached(keys: Collection<String>, module: ModuleConfig?): Set<String> {
         if (keys.isEmpty()) return emptySet()
         val config = refresh()
-        val asked = readStep { Asked(project, config, module) }
+        val asked = askedOf(config, module)
         // The words the dynamic search looked for, on behalf of the whole batch: a literal it found for one
         // key may reach another.
         val spelled = keys.associateWith { asked.scopeSpelled(it) ?: it }
@@ -421,6 +422,35 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         }
         val reached = DynamicReach.reached((keys + spelled.values).distinct(), shapes, config.nsSeparator, config.keySeparator)
         return keys.filterTo(mutableSetOf()) { it in reached || spelled[it] in reached }
+    }
+
+    /** The last [Asked], with what it was read under. */
+    @Volatile
+    private var lastAsked: Pair<List<Any?>, Asked>? = null
+
+    /** Moves with each change of [sites], [hosts] or [linked]. */
+    private val revision = AtomicLong()
+
+    /** How many times an [Asked] was read. */
+    private val askedRead = AtomicLong()
+
+    @TestOnly
+    fun askedRead(): Long = askedRead.get()
+
+    /**
+     * What the questions on [module]'s code are answered with, kept while nothing it reads changed: an inspection
+     * asks one key at a time, and each question went through every file of the project.
+     */
+    private fun askedOf(config: Config, module: ModuleConfig?): Asked = readStep {
+        val state = listOf(
+            module, config, revision.get(), filesStamp(),
+            PsiModificationTracker.getInstance(project).modificationCount,
+            DumbService.getInstance(project).modificationTracker.modificationCount,
+        )
+        lastAsked?.takeIf { it.first == state }?.second ?: Asked(project, config, module).also {
+            askedRead.incrementAndGet()
+            lastAsked = state to it
+        }
     }
 
     /** The places using one key, as the searches it replaces sorted them: the calls, the linking values, the prefixed calls. */
@@ -578,6 +608,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
                 hosts.clear()
                 readers.clear()
                 linked = emptyList()
+                revision.incrementAndGet()
             }
             dirty.clear()
             linkedFiles.clear()
@@ -592,6 +623,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             val listed = readStep { codeFiles(config) }
             val known = synchronized(this) {
                 (hosts.keys - listed.mapTo(mutableSetOf()) { it.path }).forEach { path -> sites.remove(path); hosts -= path }
+                revision.incrementAndGet()
                 hosts.toMap()
             }
             // A file deleted and created again at the same path — a `git checkout` — is another file: read it.
@@ -634,7 +666,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         // Changed, but outside the files listed.
         marks.forEach { (file, mark) -> if (file !in listed) linkedDirty.remove(file, mark) }
         val all = linkedFiles.values.flatMap { it.sites }
-        synchronized(this) { linked = all }
+        synchronized(this) { linked = all; revision.incrementAndGet() }
         // Where it stood before the reading: a change during it is for the next question.
         linkedReadAt = now
         linkedListedAt = stamp
@@ -669,6 +701,7 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             synchronized(this) {
                 // Marked again while it was read: the next question reads it again.
                 if (!dirty.remove(file, marked)) return@synchronized
+                revision.incrementAndGet()
                 if (read == null) {
                     // A file deleted since, whose path another file holds now: that one's sites stay.
                     if (hosts[file.path].let { it != null && it != file }) return@synchronized

@@ -6,6 +6,8 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.utils.IdeWorkspace
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiFile
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
@@ -55,6 +57,23 @@ class TsCatalogTechnologyTest : PlatformBaseTest() {
         )
 
         Assertions.assertEquals(listOf("pt-BR"), catalogOf(file).map { it.first })
+    }
+
+    @Test
+    fun aCatalogAddedOrWrittenAfterASearchIsFound() = myFixture.runWithConfig(Config()) {
+        val sources = { technology.findSourcesByConfiguration(IdeWorkspace(project)).map { it.displayPath.substringAfterLast('/') }.sorted() }
+        addFileToProject("src/i18n/translations.ts", "export const translations = { en: { a: 'A' } };")
+        Assertions.assertEquals(listOf("translations.ts#en"), sources())
+
+        val added = addFileToProject("src/i18n/messages.ts", "export const other = 1;")
+        Assertions.assertEquals(listOf("translations.ts#en"), sources())
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            val document = myFixture.getDocument(added)
+            document.setText("export const messages = { fr: { a: 'A' } };")
+            PsiDocumentManager.getInstance(project).commitDocument(document)
+        }
+        Assertions.assertEquals(listOf("messages.ts#fr", "translations.ts#en"), sources())
     }
 
     /**

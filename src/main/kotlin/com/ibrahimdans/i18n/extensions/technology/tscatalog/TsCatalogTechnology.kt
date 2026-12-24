@@ -11,6 +11,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.settings.filesOfTypes
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.ProjectFileLookup
 import com.ibrahimdans.i18n.plugin.utils.pathToRoot
 import com.ibrahimdans.i18n.plugin.utils.project
 import com.intellij.lang.javascript.psi.JSArgumentList
@@ -25,6 +26,7 @@ import com.intellij.openapi.roots.ProjectFileIndex
 import com.intellij.openapi.roots.ProjectRootManager
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.PsiManager
@@ -59,6 +61,8 @@ class TsCatalogTechnology : Technology {
 
     companion object {
         private val SOURCES_CACHE = Key.create<SoftReference<CachedSources>>("i18n.tscatalog.sources")
+
+        private val CANDIDATES_CACHE = Key.create<SoftReference<Candidates>>("i18n.tscatalog.candidates")
 
         /**
          * Opening and parsing every `.ts` file of a project on each key resolution is not an
@@ -140,10 +144,18 @@ class TsCatalogTechnology : Technology {
     private fun computeSources(project: Project, config: Config): List<LocalizationSource> {
         val localization = tsLocalization() ?: return emptyList()
         val basePath = project.basePath ?: ""
-        return config.filesOfTypes(project, fileTypes())
-            .filter { isCandidate(it, project, config, basePath) }
+        return candidates(project, config, basePath)
             .mapNotNull { PsiManager.getInstance(project).findFile(it) }
             .flatMap { file -> sourcesOf(file, localization, basePath) }
+    }
+
+    /** The files a catalog may be in, by name and place alone: a keystroke in a component leaves them as they are. */
+    private fun candidates(project: Project, config: Config, basePath: String): List<VirtualFile> {
+        val files = ProjectFileLookup.getInstance(project).content.modificationCount + VirtualFileManager.getInstance().structureModificationCount
+        project.getUserData(CANDIDATES_CACHE)?.get()?.takeIf { it.files == files && it.config == config }?.let { return it.candidates }
+        return config.filesOfTypes(project, fileTypes())
+            .filter { isCandidate(it, project, config, basePath) }
+            .also { project.putUserData(CANDIDATES_CACHE, SoftReference(Candidates(files, config, it))) }
     }
 
     private fun sourcesOf(
@@ -250,6 +262,9 @@ class TsCatalogTechnology : Technology {
 
     /** Everything [findSourcesByConfiguration] depends on; any change invalidates the scan. */
     private data class CacheStamps(val psi: Long, val roots: Long, val config: Int)
+
+    /** [candidates] as [files], a count of the changes of the project's files, stood. */
+    private class Candidates(val files: Long, val config: Config, val candidates: List<VirtualFile>)
 
     private class CachedSources(val stamps: CacheStamps, val sources: List<LocalizationSource>)
 }
