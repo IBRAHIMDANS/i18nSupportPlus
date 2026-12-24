@@ -75,6 +75,37 @@ class AddLanguageActionTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a resource bundle gets a file ending with the language, as Java spells it`() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+
+        Assertions.assertTrue(create("pt-BR").single().endsWith("resources/messages_pt_BR.properties"))
+
+        Assertions.assertEquals("", textAt("src/main/resources/messages_pt_BR.properties"))
+        Assertions.assertTrue("pt_BR" in TranslationDataLoader.discoverLocales(project, null))
+    }
+
+    @Test
+    fun `a Laravel folder is laid out with files returning no key yet`() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("composer.json", """{"require": {"laravel/framework": "^11.0"}}""")
+        myFixture.addFileToProject("lang/en/messages.php", "<?php\n\nreturn [\n    'home' => 'Home',\n];\n")
+
+        Assertions.assertTrue(create("de").single().endsWith("lang/de/messages.php"))
+
+        Assertions.assertEquals("<?php\n\nreturn [\n];\n", textAt("lang/de/messages.php"))
+    }
+
+    /** Asked for a language, then told that nothing could be written. */
+    @Test
+    fun `whether a language can be added is known before it is asked for`() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        Assertions.assertFalse(AddLanguageAction.languagesOf(project, null).creatable)
+
+        myFixture.addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+        Assertions.assertTrue(AddLanguageAction.languagesOf(project, null).creatable)
+    }
+
+    @Test
     fun `one undo removes the language`() = myFixture.runWithConfig(Config()) {
         myFixture.addFileToProject("locales/en/common.json", """{"save": "Save"}""")
         myFixture.addFileToProject("locales/en/menu.json", """{"home": "Home"}""")

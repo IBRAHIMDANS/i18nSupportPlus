@@ -4,6 +4,7 @@
 
 ### Features
 
+- [Resource bundles, Laravel] **Delete, move or merge a key, and add a language** in `.properties` and PHP files too, comments and layout kept.
 - [Tool window] **The Tree shows your texts**: each key is followed by its value in the reference language, and only what is wrong is written (*missing in de*, *empty in fr*) instead of a mark per language on every line. Groups say *7 of 9 keys complete*.
 - [Extraction] **Extracting and creating a key look the same, and are easier to read**: namespace, group and name line up, the path of the files is written once, long texts are shown whole, and one box copies the reference text to the empty languages. A note for translators can be written while you extract.
 - [Settings] **The settings start with what a project sets first**: reference locale, translations directory and default namespace open the page, rarely changed options and the export close it. *Modules*, *Key Assistance Rules* and *Machine Translation* say what they are for while they are empty, instead of a greyed-out form. A long request no longer widens *Machine Translation* past its window.
@@ -13,10 +14,11 @@
 - [Tool window] **The Table uses the whole width**: the translation columns share the room left, and still scroll when there are many locales. *No reference* is no longer cut. Filtered on one namespace, the keys no longer repeat it. The Menu key opens the menu of the selected cell.
 - [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* (Tools menu) translates only the keys your branch adds or changes that the other languages did not follow, with a preview.
 - [Translate] **Have your translations proofread**: *Proofread Translations…* (Tools menu) asks your LLM engine to read a language again and lists the doubtful translations with a reason and a proposal. The remarks you keep go to their review threads; no translation is changed. In the Table, *Proofread Selection…* on a right-click reads only the selected keys.
-- [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured. JSON and YAML files.
+- [Translate] **Add a language in one step**: *Add Language…* (Tools menu) creates the files of a new language next to the reference locale's, then offers to translate them when an engine is configured.
 - [Translate] **Say what a key is for**: a key has a description and a maximum length, sent to the translation engines and to AI agents. They are kept in `.i18n-context.json`, committed with your project, and follow the key when it is renamed, moved or deleted.
 - [Git] **Translation changes copied for a pull request**: *Copy as Markdown* in *Translation Changes* gives a summary per locale and the old and new values.
-- [Browser] **Your running application can open or correct a translation**: two settings, off by default, let a script of your development server open the translation of a text in the IDE, and write your corrections to the project's files. The [requests to send](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application) are documented; no ready-made script on npm yet.
+- [Browser] **Your running application can open or correct a translation**: two settings, off by default, let a script of your development server open the translation of a text in the IDE, and write your corrections to the project's files. The [requests to send](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application) are documented, and for i18next [`@ibrahimdans/i18n-support-plus-browser`](https://www.npmjs.com/package/@ibrahimdans/i18n-support-plus-browser) does it: Alt+click a text of the page.
+- [Browser] **The keys your running application misses are listed in the IDE**: a tab of the I18n tool window shows each one, and *Create…* opens the dialog with the default text of the call filled in. Under the setting that lets the application open keys, with version 0.2.0 of the i18next package.
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**: the same checks as `i18n-check`, from a terminal, a pre-commit hook or CI, on Linux, macOS and Windows.
 - [CI] **A comment on each pull request says which translations are left behind**: with `comment: true`, the GitHub action lists the keys added or changed and the languages that did not follow, in one comment kept up to date.
 - [Checks] **A translation longer than its key allows is reported**: the *Maximum length* set in *Edit Translation* is now checked in every locale.
@@ -32,9 +34,25 @@
 - [MCP] **An AI agent can internationalize your application**: `i18n_hardcoded_texts` lists the hard-coded texts of a file, a folder or the project, with the key *Internationalize…* would give each.
 - [MCP] **An AI agent can move a key to another namespace**: `i18n_move_key` follows it in every locale and call, never over an existing key, and lists the calls to fix by hand.
 - [MCP] **An AI agent can describe a key**: `i18n_describe_key` writes its description and maximum length in `.i18n-context.json`, for the next translations.
+- [Interface] **The plugin speaks your IDE's language**: next to English and French, its interface now follows the IDE in Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese, once the language pack is installed. These translations are machine-made: report a mistake in a [GitHub issue](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
 
 ### Fixes
 
+- [Laravel] **The calls of a key are counted**: `__('messages.title')` was not seen as using `title` of `messages.php`, while the strings of the translation files were, so *Clean Up*, *Delete* and *Merge* could not tell whether a key is used.
+- [Laravel] **Shift+F6 renames a group of keys from the code**: with the caret on `auth` in `__('messages.auth.failed')`, it was not found.
+- [Reviews] **The review of a PO or Symfony XLIFF key follows it when it is renamed**, as in the other formats.
+- [Rename] **Renaming a key of a resource bundle tells you when its default file still holds the old name**, as deleting and moving do.
+- [Rename] **Keys of resource bundles, PHP arrays, PO and XLIFF files are renamed from the Translations table and by AI agents too**, groups of keys included, and `__('messages.title')` follows. A file that cannot be renamed is named, and nothing changes.
+- [Properties] **Deleting or moving a key of a resource bundle takes out every line that writes it**, a duplicate included, and says when the default file (`messages.properties` next to `messages_en.properties`) still holds it.
+- [Quick fixes] **A quick fix that could not write a translation says why**: adding a missing key or plural form, adding an orphan key to the reference locale, aligning a value with it.
+- [MCP] **An agent is told when a value or a move was refused, and why**, instead of being told that it was written.
+- [Delete, Move, Rename] **An action the plugin cannot do in a file's format says so first**: *Delete* and *Move* are greyed out with the reason, *Add Language* stops before asking for one, and renaming a key of a TypeScript catalogue no longer changes the code only.
+- [Move Key] **A key is never deleted from its files when its new file does not take it**: the move stops, the code is left unchanged and a message names the file and the reason.
+- [Import] **The import summary counts only what was written**, and names the values refused with the reason. Files under a VCS that locks them are checked out first, and one Ctrl+Z undoes the import in every file.
+- [Sync Keys] **A read-only file no longer stops Sync Keys halfway**: files under a VCS that locks them are checked out first, one Ctrl+Z undoes every file, and the keys that could not be added are named.
+- [Extraction] **A text stays in the code when no translation file takes its key**, and a message says why: it was replaced by a key that did not exist, for example with a TypeScript catalogue built from other objects.
+- [Translations] **A translation that could not be written tells why**, with the file or the key it concerns, when you save it from the dialog or fill several at once.
+- [Translations] **A value the plugin cannot write is no longer reported as saved**: a gettext entry with plural forms, a value of a TypeScript catalogue, or an expression in a PHP array.
 - [MCP] An AI agent filling a locale is offered its fuzzy PO drafts, with the text of each, as *Fill Missing Translations* does.
 - A `null` value in a JSON or YAML file now reads as not translated: empty in the table, hover, folding, hints and exports, never the word "null".
 - [Tool window] **Accept a fuzzy draft as it is**: right-click the selected cells in the Table and choose *Accept Fuzzy Translation*; the flag is removed, and one Ctrl+Z brings it back.
@@ -137,6 +155,7 @@
 - [YAML] **Keys shared with a YAML merge or alias are read** (`<<: *defaults`, `home: *home`): they were reported as missing, and *Sync Keys* offered to add them. An anchor (`&title`) is no longer shown as part of the text, nor lost by an edit. Editing an inherited key changes the shared value, and deleting, moving or renaming it is refused, which would change the key for all that share it.
 - [Tool window] **An edit goes to the file whose value you see** when two files of a project hold the same namespace and language: the table, *Replace in Translation Values…* and the import could change the other one, or add the key there a second time.
 - [Git] **Translation files saved with a UTF-8 byte order mark are read in the git history**: a translation whose source had changed was not reported as stale. `i18n-check` reads them too.
+- [Interface] Eight French texts no longer show a doubled or a missing apostrophe.
 
 ## 1.24.0 - 2026-12-21
 

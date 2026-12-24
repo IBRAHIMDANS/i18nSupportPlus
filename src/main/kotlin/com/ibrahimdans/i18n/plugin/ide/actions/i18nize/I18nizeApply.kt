@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions.i18nize
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.extensions.lang.js.ReactIntlCall
 import com.ibrahimdans.i18n.extensions.lang.js.SvelteMarkupTextExtractor
 import com.ibrahimdans.i18n.plugin.factory.CallTemplate
@@ -149,10 +150,10 @@ internal class I18nizeApply private constructor(
                             }
                         }
                         when (CreateKeyQuickFix.writeKey(source, entry.fullKey, value)) {
-                            CreateKeyQuickFix.WriteResult.WRITTEN ->
+                            WriteResult.WRITTEN ->
                                 if (locale != null) marks.written(work.module, locale, entry.entry, value, translatedFrom)
-                            CreateKeyQuickFix.WriteResult.KEPT -> kept++
-                            CreateKeyQuickFix.WriteResult.BLOCKED -> if (locale == null) blocked += entry
+                            WriteResult.KEPT -> kept++
+                            else -> if (locale == null) blocked += entry
                         }
                     }
                 }

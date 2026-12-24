@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.quickfix
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.dialog.BatchPlaceholderDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.PlaceholderStrategy
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
@@ -154,6 +155,7 @@ class CreateKeyQuickFix internal constructor(
      */
     private fun write(project: Project, editor: Editor, writes: List<Write>) {
         val written = linkedSetOf<FullKey>()
+        val refused = mutableListOf<Pair<String, WriteResult>>()
         WriteCommandAction.writeCommandAction(project)
             .withName(commandCaption)
             .withGlobalUndo()
@@ -161,27 +163,20 @@ class CreateKeyQuickFix internal constructor(
             .run<RuntimeException> {
                 writes.forEach { write ->
                     val results = write.selected.map { writeKey(it, write.key, write.value) }
-                    if (results.all { it == WriteResult.BLOCKED }) return@forEach
+                    if (results.all { it.refused }) {
+                        results.mapTo(refused) { write.key.source to it }
+                        return@forEach
+                    }
                     written += write.key
                     write.remaining.forEach { writeKey(it, write.key, write.placeholder) }
                 }
                 onWritten(written)
             }
-        val blocked = writes.map { it.key }.filter { it !in written }
-        if (blocked.isNotEmpty()) {
+        if (refused.isNotEmpty()) {
             HintManager.getInstance().showErrorHint(
-                editor, PluginBundle.message("quickfix.create.key.blocked", blocked.joinToString { it.source })
+                editor, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString(" "))
             )
         }
-    }
-
-    /** What [writeKey] did. */
-    internal enum class WriteResult {
-        WRITTEN,
-        /** The file already holds the key: its value is kept, and the code can point at it. */
-        KEPT,
-        /** The key cannot be there: a level of it is a translation, or it already holds keys. */
-        BLOCKED
     }
 
     companion object : CompositeKeyResolver<PsiElement> {
@@ -189,19 +184,21 @@ class CreateKeyQuickFix internal constructor(
         private const val MAX_NAMES = 60
 
         /**
-         * Writes [fullKey] = [value] into [source], never over an existing value.
+         * Writes [fullKey] = [value] into [source], never over an existing value: [WriteResult.KEPT] then, and
+         * the code can point at the key.
          *
          * The key is resolved here, inside the caller's write action: resolution walks the file's
          * PSI, and the tree cannot change between the lookup and the write.
          */
         internal fun writeKey(source: LocalizationSource, fullKey: FullKey, value: String): WriteResult {
             val reference = resolveCompositeKey(fullKey.compositeKey, source)
-            val element = reference?.element ?: return WriteResult.BLOCKED
-            if (reference.unresolved.isEmpty()) return if (element.isTree()) WriteResult.BLOCKED else WriteResult.KEPT
+            val element = reference?.element ?: return WriteResult.UNSUPPORTED
+            if (reference.unresolved.isEmpty()) return if (element.isTree()) WriteResult.CONFLICT else WriteResult.KEPT
             val generator = source.localization.contentGenerator()
-            if (!generator.isSuitable(element.value())) return WriteResult.BLOCKED
+            if (!generator.isSuitable(element.value())) return WriteResult.CONFLICT
             val file = element.value().containingFile
-            generator.generate(element.value(), fullKey, element.pathToCreate(reference.unresolved), value)
+            val result = generator.generate(element.value(), fullKey, element.pathToCreate(reference.unresolved), value)
+            if (!result.written) return result
             // The next key of a batch must find this one: the first key of an empty YAML file only
             // becomes a mapping once parsed again. A block of a component is left to its host file.
             if (source.host == null) {
@@ -211,7 +208,7 @@ class CreateKeyQuickFix internal constructor(
                     documents.commitDocument(it)
                 }
             }
-            return WriteResult.WRITTEN
+            return result
         }
 
         /**

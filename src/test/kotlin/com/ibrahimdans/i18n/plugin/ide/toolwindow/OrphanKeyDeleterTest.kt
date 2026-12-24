@@ -62,23 +62,23 @@ class OrphanKeyDeleterTest : PlatformBaseTest() {
         PlatformTestUtil.waitForPromise(OrphanKeyDeleter(project, config).delete(KeysSynchronizer().buildFullKey(key)))
     }
 
-    /** No key can be deleted from a `.properties` file: the others go, and the file is named. */
+    /** No key can be deleted from a TypeScript catalogue: the others go, and the file is named. */
     @Test
     fun keysOfAFormatWithoutDeletion_areTold() {
         addFileToProject("locales/en/common.json", """{"dead":"x","alive":"yes"}""")
-        val properties = addFileToProject("src/main/resources/messages.properties", "dead=Dead\n")
-        addFileToProject("src/main/resources/messages_fr.properties", "dead=Mort\n")
+        val catalogue = addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { dead: 'Dead' },\n  fr: { dead: 'Mort' },\n};\n")
+        val before = ReadAction.compute<String, RuntimeException> { catalogue.text }
         val shown = mutableListOf<String>()
         TestDialogManager.setTestDialog { shown += it; Messages.OK }
         try {
-            deleteAll("common:dead", "messages:dead")
+            deleteAll("common:dead", "dead")
         } finally {
             TestDialogManager.setTestDialog(TestDialog.DEFAULT)
         }
 
         Assertions.assertNull(valueAt("locales/en/common.json", "dead"))
-        Assertions.assertEquals("dead=Dead\n", ReadAction.compute<String, RuntimeException> { properties.text })
-        Assertions.assertTrue("messages.properties" in shown.single(), "$shown")
+        Assertions.assertEquals(before, ReadAction.compute<String, RuntimeException> { catalogue.text })
+        Assertions.assertTrue("translations.ts" in shown.single(), "$shown")
     }
 
     /** A key without a namespace is the default namespace's: `auth:title` is another key, on its own row. */

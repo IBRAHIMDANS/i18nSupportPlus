@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.FrameworkDetector
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableKeyActions
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.review.ReviewState
@@ -150,6 +151,23 @@ class AngularNativeI18nActionsTest : ExtractionTestBase() {
     }
 
     // ── Rename ────────────────────────────────────────────────────────────────
+
+    @Test
+    fun anIdIsRenamedFromTheTable() = myFixture.runWithConfig(Config()) {
+        addWorkspace()
+        addFileToProject("src/app/home.ts", "const title = \$localize`:@@home.title:Welcome`;\n")
+        setTestInputDialog(object : TestInputDialog {
+            override fun show(message: String): String = "home.heading"
+            override fun show(message: String, validator: InputValidator?): String = "home.heading"
+        })
+
+        TableKeyActions(project, null) {}.rename("home.title")
+
+        Assertions.assertEquals("const title = \$localize`:@@home.heading:Welcome`;\n", textOf("src/app/home.ts"))
+        for (file in listOf("src/locale/messages.xlf", "src/locale/messages.fr.xlf")) {
+            Assertions.assertTrue("<trans-unit id=\"home.heading\"" in textOf(file), textOf(file))
+        }
+    }
 
     private fun renameAtCaret(newId: String) {
         setTestInputDialog(object : TestInputDialog {

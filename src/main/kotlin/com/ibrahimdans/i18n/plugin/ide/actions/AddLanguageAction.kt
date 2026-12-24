@@ -23,13 +23,13 @@ import com.intellij.openapi.ui.Messages
  * locale's and empty, then — with a translation engine configured — *Fill Missing Translations* on that
  * language, with its estimate and its preview. Without one, its keys simply show as missing.
  *
- * JSON and YAML files only, those [GeneratePseudoLocaleAction.emptyLocaleFiles] lays out; a file
- * already there is never written over.
+ * The files are those [GeneratePseudoLocaleAction.emptyLocaleFiles] lays out, in the formats that declare an
+ * empty file; a file already there is never written over.
  */
 class AddLanguageAction : AnAction() {
 
-    /** What a module can be given a language from: its [locales], and the [reference] whose files are mirrored. */
-    internal data class Languages(val locales: List<String>, val reference: String?)
+    /** What a module can be given a language from: its [locales], and the [reference] whose files are mirrored, when one is [creatable]. */
+    internal data class Languages(val locales: List<String>, val reference: String?, val creatable: Boolean)
 
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 
@@ -45,6 +45,10 @@ class AddLanguageAction : AnAction() {
             notify(project, PluginBundle.message("action.add.language.noReference"), NotificationType.WARNING)
             return
         }
+        if (!languages.creatable) {
+            notify(project, PluginBundle.message("action.add.language.formats", reference), NotificationType.WARNING)
+            return
+        }
         val locale = Messages.showInputDialog(
             project, PluginBundle.message("action.add.language.prompt", languages.locales.joinToString(", ")), title(), null, "",
             object : InputValidatorEx {
@@ -56,7 +60,7 @@ class AddLanguageAction : AnAction() {
 
         val written = create(project, scope.config, locale)
         if (written.isEmpty()) {
-            notify(project, PluginBundle.message("action.add.language.unsupported", reference), NotificationType.WARNING)
+            notify(project, PluginBundle.message("action.add.language.formats", reference), NotificationType.WARNING)
             return
         }
         val files = written.joinToString("<br/>") { it.removePrefix("${project.basePath}/") }
@@ -65,6 +69,9 @@ class AddLanguageAction : AnAction() {
     }
 
     internal companion object {
+
+        /** Stands for the language to add when asking whether one can be. */
+        private const val ANY_LOCALE = "xx"
 
         private fun title() = PluginBundle.message("action.add.language.title")
 
@@ -85,10 +92,13 @@ class AddLanguageAction : AnAction() {
         /** Needs a read action. */
         fun languagesOf(project: Project, module: ModuleConfig?): Languages {
             val locales = TranslationDataLoader.discoverLocales(project, module)
-            return Languages(locales, ReferenceLocale.of(module, Settings.getInstance(project).config(), locales))
+            return Languages(
+                locales, ReferenceLocale.of(module, Settings.getInstance(project).config(), locales),
+                creatable = GeneratePseudoLocaleAction.emptyLocaleFiles(project, module, ANY_LOCALE).isNotEmpty(),
+            )
         }
 
-        /** Creates [locale]'s files in [module], in one command; the paths written, none when the reference has no JSON or YAML file. */
+        /** Creates [locale]'s files in [module], in one command; the paths written, none when the reference has no file of a format that can be created. */
         fun create(project: Project, module: ModuleConfig?, locale: String): List<String> {
             val files = reading(project) { GeneratePseudoLocaleAction.emptyLocaleFiles(project, module, locale) }
             return GeneratePseudoLocaleAction.write(project, files, PluginBundle.message("action.add.language.command", locale), keepExisting = true)

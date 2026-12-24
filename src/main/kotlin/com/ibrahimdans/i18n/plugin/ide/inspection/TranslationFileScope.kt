@@ -40,6 +40,18 @@ internal object TranslationFileScope {
     }
 
     /**
+     * Whether [file] only holds translations although it is written in a language of code, told by its place: the
+     * strings of Laravel's `lang/en/messages.php` are its keys and texts, never calls using a key.
+     */
+    fun isTranslationsInCode(file: PsiFile): Boolean {
+        val virtualFile = file.originalFile.virtualFile ?: return false
+        return Extensions.LOCALIZATION.extensionList.any { localization ->
+            localization.types().any { it.languageFileType == virtualFile.fileType } &&
+                localization.fileNamespace(virtualFile) != null && localization.elementsTree(file) != null
+        }
+    }
+
+    /**
      * False when [virtualFile] cannot be among [LocalizationSourceService.findAllSources], told without
      * running it.
      *

@@ -24,6 +24,8 @@ import javax.swing.Icon
 class JsonLocalization : Localization<JsonStringLiteral> {
     override fun types(): List<LocalizationFileType> = listOf(JsonFileType.INSTANCE, Json5FileType.INSTANCE).map { LocalizationFileType(it) }
     override fun contentGenerator(): ContentGenerator = JsonContentGenerator()
+    // An ARB catalogue is read through this format too, and written like it.
+    override fun writes() = FormatWrites(values = true, deletion = true, renaming = true, emptyFile = "{}")
     override fun referenceAssistant(): TranslationReferenceAssistant<JsonStringLiteral> = JsonReferenceAssistant()
     override fun elementsTree(file: PsiElement): Tree<PsiElement>? {
         return if (file is JsonFile) JsonElementTree.create(file)
@@ -78,10 +80,10 @@ private class JsonContentGenerator: ContentGenerator {
      * [key] is the key's text, quoted here: `JsonElementGenerator.createProperty` pastes its name
      * between quotes as given, so a key holding `"` broke the file.
      */
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) = addEntry(item, key, value, null)
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult = addEntry(item, key, value, null)
 
     /** See [generateTranslationEntry]; [position] places the key in a file not kept sorted, last without one. */
-    private fun addEntry(item: PsiElement, key: String, value: String, position: ((List<String>) -> Int)?) {
+    private fun addEntry(item: PsiElement, key: String, value: String, position: ((List<String>) -> Int)?): WriteResult {
         val obj = item as JsonObject
         val project = item.project
         val property = JsonElementGenerator(project).createValue<JsonObject>("{${JsonStrings.quote(key)}: $value}").propertyList.first()
@@ -106,20 +108,21 @@ private class JsonContentGenerator: ContentGenerator {
         if (config.sortKeysAlphabetically) {
             (item.containingFile as? JsonFile)?.let { JsonKeySorter.sort(it, project) }
         }
+        return WriteResult.WRITTEN
     }
 
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) =
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?): WriteResult =
         addChain(element, fullKey, unresolved, translationValue, null)
 
     override fun generate(
         element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: (List<String>) -> Int,
-    ) = addChain(element, fullKey, unresolved, translationValue, position)
+    ): WriteResult = addChain(element, fullKey, unresolved, translationValue, position)
 
     private fun addChain(
         element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: ((List<String>) -> Int)?,
-    ) {
-        val first = unresolved.firstOrNull() ?: return
-        addEntry(element, first.text, generateContent(unresolved.drop(1), translationValue ?: fullKey.source), position)
+    ): WriteResult {
+        val first = unresolved.firstOrNull() ?: return WriteResult.KEPT
+        return addEntry(element, first.text, generateContent(unresolved.drop(1), translationValue ?: fullKey.source), position)
     }
 }
 

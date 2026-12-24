@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportEntry
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportPlan
@@ -70,6 +71,20 @@ class ImportTranslationsActionTest {
         val summary = ImportTranslationsAction.summaryOf(plan, routed).lines()
         assertEquals(PluginBundle.message("action.import.summary.applied", 2, 1, 1), summary[0], "two written, not three planned")
         assertTrue(summary[1].contains("billing:total (en)"), "the entry left out is named: ${summary[1]}")
+    }
+
+    /** Every value a file was found for was counted as imported, written or not. */
+    @Test
+    fun `a value refused is not counted as imported, and its reason is told`() {
+        val refused = entry("menu", creation = false)
+        val plan = ImportPlan(listOf(entry("menu.home"), refused), ignoredKeys = emptyList(), ignoredColumns = emptyList())
+
+        val summary = ImportTranslationsAction.summaryOf(
+            plan, ImportTranslationsAction.routePlan(plan, perNamespace, commonByDefault), listOf(refused to WriteResult.CONFLICT)
+        ).lines()
+
+        assertEquals(PluginBundle.message("action.import.summary.applied", 1, 1, 0), summary[0])
+        assertTrue("menu (en)" in summary[1] && WriteResult.CONFLICT.reason() in summary[1], summary[1])
     }
 
     @Test

@@ -81,10 +81,14 @@ class PlainObjectTextTree(val element: PsiElement): Tree<PsiElement> {
          * The msgid literal of the entry [value] belongs to — the msgstr a key resolves to — or null
          * outside a PO entry: what renaming a key rewrites in a catalogue, the msgid being the key.
          */
-        fun msgidOf(value: PsiElement): PsiElement? {
-            val section = generateSequence(value) { it.parent }.take(3).firstOrNull { it.type() == SECTION } ?: return null
-            return section.children.firstOrNull { it.type() == ID_LINE }
-                ?.children?.firstOrNull { it.type() == STRING_LITERAL }
-        }
+        fun msgidOf(value: PsiElement): PsiElement? =
+            idLineOf(value)?.children?.firstOrNull { it.type() == STRING_LITERAL }
+
+        /** The key of the entry [value] belongs to, as [entries] names it; null outside a PO entry. */
+        fun keyOf(value: PsiElement): String? = idLineOf(value)?.toString()
+
+        private fun idLineOf(value: PsiElement): PsiElement? =
+            generateSequence(value) { it.parent }.take(3).firstOrNull { it.type() == SECTION }
+                ?.children?.firstOrNull { it.type() == ID_LINE }
     }
 }

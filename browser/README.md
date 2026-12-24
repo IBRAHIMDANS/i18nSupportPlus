@@ -6,17 +6,19 @@ In development, on your own application:
   your project are changed, and the page at once. Or open them in your JetBrains IDE.
 - **Alt+Shift+click anywhere** to show the page in each language in turn and list the texts cut off, sticking out of
   their box, not translated, or shown as a raw key. Each one opens its translations.
+- **Keys your pages miss are listed in the IDE**, in the *Missing in the Application* tab of the I18n tool window, where
+  you create them with the default text of the call already filled in.
 
 It works with **i18next** (react-i18next included) and the
 [I18n Support Plus](https://plugins.jetbrains.com/plugin/com.ibrahimdans.i18n) plugin.
 
 ## Set it up
 
-The package is not on npm yet. Until then, run `npm pack` in this folder and install the archive it writes in place of step 2.
+It needs version 1.25.0 or later of the plugin.
 
 1. In the IDE, turn on **Settings | Tools | i18n Support Plus | Let the running application open keys**, and
    **Let it change translations too** to correct them from the page. With the first alone, Alt+click opens the
-   translation in the IDE.
+   translation in the IDE, and missing keys are listed there.
 2. `npm install --save-dev @ibrahimdans/i18n-support-plus-browser`
 3. In `vite.config.ts`:
 
@@ -46,6 +48,9 @@ your development server: Express, webpack-dev-server and any other taking `(requ
   belongs under `import.meta.env.DEV`, never in production nor in tests. They are removed from what you copy.
 - A correction is one command in the IDE: undo it there. A text changed in the project since the page read it is not
   overwritten.
+- Missing keys are read from what i18next resolves: `saveMissing`, `missingKeyHandler` and your backend are left alone.
+  Each key is sent once per page load, 500 at most. When the IDE does not take them (closed, its setting off, an older
+  plugin), nothing is said on the page and nothing more is sent: reload the page to try again.
 - The layout check compares with the fallback language: a text already cut there is taken as cut on purpose. It checks
   the page as displayed, at its present width, not the menus and dialogs that are closed.
 - Nothing leaves your computer. Your development server reads the IDE's token from your home folder and never sends it

@@ -103,12 +103,12 @@ class CleanupUnusedKeysActionTest : PlatformBaseTest() {
         Assertions.assertEquals("Nom", valueAt("locales/fr/common.json", "user", "name"))
     }
 
-    /** No key can be deleted from a `.properties` file: the clean-up counted it as deleted. */
+    /** No key can be deleted from a TypeScript catalogue: the clean-up counted it as deleted. */
     @Test
     fun delete_tellsTheKeysOfAFormatWithoutDeletion() {
         addFileToProject("locales/en/common.json", """{"dead":"x","ok":"OK"}""")
-        addFileToProject("src/main/resources/messages.properties", "home=Home\n")
-        addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        val before = textOf("src/i18n/translations.ts")
         val shown = mutableListOf<String>()
         project.messageBus.connect(testRootDisposable).subscribe(Notifications.TOPIC, object : Notifications {
             override fun notify(notification: Notification) {
@@ -116,13 +116,15 @@ class CleanupUnusedKeysActionTest : PlatformBaseTest() {
             }
         })
 
-        val rows = listOf(TranslationRow("common:dead", mapOf("en" to "x")), TranslationRow("home", mapOf("en" to "Home", "fr" to "Accueil")))
+        val rows = listOf(TranslationRow("common:dead", mapOf("en" to "x")), TranslationRow("translations:home", mapOf("en" to "Home", "fr" to "Accueil")),
+            // Held by no file any more: not counted either.
+            TranslationRow("common:gone", mapOf("en" to "x")))
         action.delete(project, rows.map { null to it })
 
         Assertions.assertNull(valueAt("locales/en/common.json", "dead"))
-        Assertions.assertEquals("home=Home\n", textOf("src/main/resources/messages.properties"))
+        Assertions.assertEquals(before, textOf("src/i18n/translations.ts"))
         Assertions.assertEquals(PluginBundle.message("action.cleanup.done", 1, 1), shown.first())
-        Assertions.assertTrue("messages.properties" in shown.last() && "messages_fr.properties" in shown.last(), "$shown")
+        Assertions.assertTrue("translations.ts" in shown.last(), "$shown")
     }
 
     @Test

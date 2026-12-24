@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.php
 
 import com.ibrahimdans.i18n.ContentGenerator
+import com.ibrahimdans.i18n.FormatWrites
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationConfig
 import com.ibrahimdans.i18n.LocalizationConfigImpl
@@ -32,6 +33,7 @@ import javax.swing.Icon
 class PhpArrayLocalization : Localization<StringLiteralExpression> {
     override fun types(): List<LocalizationFileType> = listOf(LocalizationFileType(PhpFileType.INSTANCE))
     override fun contentGenerator(): ContentGenerator = PhpArrayContentGenerator()
+    override fun writes() = FormatWrites(values = true, deletion = true, renaming = true, emptyFile = "<?php\n\nreturn [\n];\n")
     override fun referenceAssistant(): TranslationReferenceAssistant<StringLiteralExpression> = PhpArrayReferenceAssistant()
     // The scan of all sources reads any file under the translation root, or next to a locale-named
     // stem (`app/en.php`): only a file of a locale directory is a translation file.

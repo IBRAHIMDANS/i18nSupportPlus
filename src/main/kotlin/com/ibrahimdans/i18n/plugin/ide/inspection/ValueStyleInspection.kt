@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
 import com.intellij.codeInspection.LocalInspectionTool
 import com.intellij.codeInspection.LocalQuickFix
@@ -136,6 +137,7 @@ private class AlignWithReferenceFix(private val newValue: String) : LocalQuickFi
         val source = TranslationFileScope.sourceOf(literal.containingFile ?: return) ?: return
         val config = Settings.getInstance(project).config()
         val key = TranslationFileKeys.pathOf(literal).fold("") { spelled, segment -> KeySpelling.child(config, spelled, segment) }
-        DialogViewModel(project).saveTranslation(source, KeysSynchronizer().buildFullKey(key, config), newValue)
+        val result = DialogViewModel(project).saveTranslation(source, KeysSynchronizer().buildFullKey(key, config), newValue)
+        PluginNotifications.notifyRefused(project, listOf(source.displayPath to result))
     }
 }

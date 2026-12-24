@@ -15,8 +15,9 @@ import com.intellij.psi.util.CachedValuesManager
  * separator as nested levels (`user` › `name`), as `t('user.name')` resolves them in the other formats.
  *
  * A node is a [path] of the file's keys: the root has none, a leaf is a key the file holds and no
- * longer key extends. The root's value is the file; a level's, the first key below it, where the
- * IDE navigates; a leaf's, the value of its key — the key itself when that value is empty.
+ * longer key extends. The root's value is the file; a level's, the name of the first key below it, where
+ * the IDE navigates — never its property, which is the value of a leaf left empty; a leaf's, the value of
+ * its key — the property itself when that value is empty.
  * A key both written and extended (`user=…` beside `user.name=…`) reads as a level.
  */
 class PropertiesElementTree private constructor(
@@ -33,7 +34,9 @@ class PropertiesElementTree private constructor(
 
     override fun value(): PsiElement {
         if (path == null) return file
-        if (isTree()) return keys().getValue(below(path).first()).psiElement
+        if (isTree()) return keys().getValue(below(path).first()).psiElement.let { first ->
+            first.node.findChildByType(PropertiesTokenTypes.KEY_CHARACTERS)?.psi ?: first
+        }
         val property = keys().getValue(path)
         return valueOf(property) ?: property.psiElement
     }
@@ -87,6 +90,9 @@ class PropertiesElementTree private constructor(
             file.containingFile.node
             return file.properties
         }
+
+        /** The property [file] is read to hold [key] in, or null. */
+        fun propertyOf(file: PropertiesFile, key: String): IProperty? = keysOf(file.containingFile)[key]
 
         /**
          * Each key of [file], unescaped, with its property, the first one winning on a duplicate, read

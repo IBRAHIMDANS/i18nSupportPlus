@@ -147,7 +147,9 @@ class I18nMcpToolset : McpToolset {
             "keys ('common:button') or a plural group ('common:item' for item_one, item_other) moves whole. Refused when " +
             "the new key exists. 'dynamicUsages' lists keys built at runtime that may spell the old key: they are not " +
             "rewritten, fix them by hand. 'splitPrefixes' lists hooks' key prefixes whose calls read the old key from " +
-            "several namespaces: check those calls, some no longer find their key."
+            "several namespaces: check those calls, some no longer find their key. 'notRewritten' lists the calls of a " +
+            "resource bundle's key left as they were: fix them by hand. 'leftInFallback' lists the default files of a " +
+            "resource bundle (messages.properties) still holding the old key."
     )
     suspend fun i18n_rename_key(
         @McpDescription(description = "Key to rename, e.g. 'common:button.save'") key: String,
@@ -163,7 +165,8 @@ class I18nMcpToolset : McpToolset {
         description = "Moves one key, with the forms of its plural, to another existing namespace, in every locale and call " +
             "site, in one command the user can undo. Refused when the namespace already holds the key. 'notRewritten' " +
             "lists the calls that could not name the new namespace (key prefix, key built at runtime): they no longer " +
-            "find the key, fix them by hand."
+            "find the key, fix them by hand. 'leftInFallback' lists the default files of a resource bundle " +
+            "(messages.properties) still holding it."
     )
     suspend fun i18n_move_key(
         @McpDescription(description = "Key to move, e.g. 'common:button.save'") key: String,
@@ -192,8 +195,8 @@ class I18nMcpToolset : McpToolset {
     ): String = maintain { tools, _ ->
         val plan = readAction { tools.planCreate(module, key, values, allowDuplicate) }
         plan.done ?: run {
-            withContext(Dispatchers.EDT) { tools.applyCreate(plan) }
-            readAction { tools.created(plan) }
+            val refused = withContext(Dispatchers.EDT) { tools.applyCreate(plan) }
+            readAction { tools.created(plan, refused) }
         }
     }
 
@@ -217,7 +220,8 @@ class I18nMcpToolset : McpToolset {
     @McpDescription(
         description = "Deletes keys from every locale, their reviews included, in one command the user can undo. Only a key " +
             "no code uses is deleted: one still used, possibly built at runtime, or kept by the project's keep list is " +
-            "refused with the reason. Pass the keys i18n_check lists as 'unused'."
+            "refused with the reason. Pass the keys i18n_check lists as 'unused'. 'leftInFallback' lists the default " +
+            "files of a resource bundle (messages.properties) still holding a deleted key."
     )
     suspend fun i18n_delete_unused_keys(
         @McpDescription(description = "Keys to delete, as i18n_check spells them") keys: List<String>,

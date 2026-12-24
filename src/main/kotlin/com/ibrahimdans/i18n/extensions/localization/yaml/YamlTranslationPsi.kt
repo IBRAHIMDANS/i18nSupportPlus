@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.extensions.localization.yaml
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.format.YamlTranslationTree
 import com.ibrahimdans.i18n.plugin.utils.TranslationEntry
 import com.intellij.openapi.project.Project
@@ -90,14 +91,17 @@ internal object YamlTranslationPsi {
      * when they can carry it ([YamlScalars.spell]). Its anchor stays, for the aliases to it. A mapping
      * or a sequence is left: see [holdsEntries].
      */
-    fun replaceValue(element: PsiElement, newValue: String, project: Project) {
-        if (holdsEntries(element)) return
-        val keyValue = element as? YAMLKeyValue ?: PsiTreeUtil.getParentOfType(element, YAMLKeyValue::class.java) ?: return
+    fun replaceValue(element: PsiElement, newValue: String, project: Project): WriteResult {
+        if (holdsEntries(element)) return WriteResult.CONFLICT
+        val keyValue = element as? YAMLKeyValue ?: PsiTreeUtil.getParentOfType(element, YAMLKeyValue::class.java)
+            ?: return WriteResult.UNSUPPORTED
         val current = if (element is YAMLScalar) element else keyValue.value
         val spelling = YamlScalars.spell(newValue, YamlScalars.styleOf(current?.let(::spellingOf).orEmpty()))
         val anchor = anchorOf(current)?.let { it.text + " " }.orEmpty()
-        val replacement = YAMLElementGenerator.getInstance(project).createYamlKeyValue(keyValue.keyText, anchor + spelling).value ?: return
-        current?.replace(replacement)
+        val replacement = YAMLElementGenerator.getInstance(project).createYamlKeyValue(keyValue.keyText, anchor + spelling).value
+        if (current == null || replacement == null) return WriteResult.UNSUPPORTED
+        current.replace(replacement)
+        return WriteResult.WRITTEN
     }
 
     /** Whether a text written on [element] would replace the keys of a mapping or the items of a sequence, aliased ones included. */

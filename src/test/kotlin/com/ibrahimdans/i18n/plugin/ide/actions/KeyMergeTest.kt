@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.inspection.DuplicateTranslationValueInspection
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.psi.PsiDocumentManager
@@ -79,12 +80,39 @@ class KeyMergeTest : PlatformBaseTest() {
 
     @Test
     fun `keys of a format without deletion are not merged`() = myFixture.runWithConfig(config) {
-        addFileToProject("src/main/resources/messages.properties", "a=Open\nb=Open\n")
-        addFileToProject("src/main/resources/messages_fr.properties", "a=Ouvrir\nb=Ouvrir\n")
+        addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { a: 'Open', b: 'Open' },\n  fr: { a: 'Ouvrir', b: 'Ouvrir' },\n};\n")
 
-        val refusal = KeyMerge.plan(project, null, "b", "a").refusal
+        val refusal = KeyMerge.plan(project, null, "translations:b", "translations:a").refusal
 
-        Assertions.assertTrue(refusal != null && "messages.properties" in refusal, "$refusal")
+        Assertions.assertTrue(refusal != null && "translations.ts" in refusal, "$refusal")
+    }
+
+    /** The call was not seen: the key was deleted under it. */
+    @Test
+    fun `keys of a Laravel file are merged, their calls following`() = myFixture.runWithConfig(Config()) {
+        addFileToProject("composer.json", """{"require": {"laravel/framework": "^11.0"}}""")
+        val en = addFileToProject("lang/en/messages.php", "<?php\nreturn ['a' => 'Open', 'b' => 'Open'];\n")
+        val code = addFileToProject("app/Home.php", "<?php echo __('messages.b');")
+
+        val plan = KeyMerge.plan(project, null, "messages:b", "messages:a")
+        Assertions.assertNull(plan.refusal)
+        KeyMerge.apply(project, plan)
+
+        Assertions.assertEquals("<?php\nreturn ['a' => 'Open'];\n", ReadAction.compute<String, RuntimeException> { en.text })
+        Assertions.assertEquals("<?php echo __('messages.a');", ReadAction.compute<String, RuntimeException> { code.text })
+    }
+
+    @Test
+    fun `keys of a resource bundle are merged`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("src/main/resources/messages.properties", "a=Open\nb=Open\n# Last\nc=C\n")
+        val fr = addFileToProject("src/main/resources/messages_fr.properties", "a=Ouvrir\nb=Ouvrir\n")
+
+        val plan = KeyMerge.plan(project, null, "b", "a")
+        Assertions.assertNull(plan.refusal)
+        KeyMerge.apply(project, plan)
+
+        Assertions.assertEquals("a=Open\n# Last\nc=C\n", textOf(en))
+        Assertions.assertEquals("a=Ouvrir", textOf(fr).trim())
     }
 
     @Test

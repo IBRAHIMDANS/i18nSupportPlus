@@ -1,6 +1,6 @@
 {
   "name": "@ibrahimdans/i18n-support-plus-browser",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Alt+click a text of your running application to correct its translations or open them in your JetBrains IDE, with the I18n Support Plus plugin (i18next)",
   "keywords": [
     "i18n",

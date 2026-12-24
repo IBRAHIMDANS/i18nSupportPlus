@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.usages
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.extensions.technology.paraglide.ParaglideOutdir
 import com.ibrahimdans.i18n.plugin.KeyUsage
+import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationKeyUsages
 import com.ibrahimdans.i18n.plugin.ide.references.translation.LinkedMessages
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -90,6 +91,7 @@ internal class CodeUsageIndexer(private val project: Project, private val config
 
     /** The sites of [file], read in the caller's read action. */
     fun sitesOf(file: PsiFile): List<CodeSite> {
+        if (TranslationFileScope.isTranslationsInCode(file)) return emptyList()
         val host = file.viewProvider.virtualFile.path
         val sites = mutableListOf<CodeSite>()
         val literals = HashSet<PsiElement>()

@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.I18nToolWindowPanel
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.CommonBundle
 import com.intellij.icons.AllIcons
@@ -68,14 +69,14 @@ internal object BundleReportContent {
         window.show()
     }
 
-    /** Names the tool window's own tab while a report sits beside it, and unnames it once the last one closes. */
-    private fun nameTheTranslations(manager: ContentManager) {
-        val translations = manager.contents.firstOrNull { it.component !is BundleReportPanel } ?: return
+    /** Names the tool window's own tab while another sits beside it, and unnames it once alone again. */
+    fun nameTheTranslations(manager: ContentManager) {
+        val translations = manager.contents.firstOrNull { it.component is I18nToolWindowPanel } ?: return
         if (translations.displayName.isNullOrEmpty()) {
             translations.displayName = PluginBundle.message("toolwindow.content.translations")
             manager.addContentManagerListener(object : ContentManagerListener {
                 override fun contentRemoved(event: ContentManagerEvent) {
-                    if (manager.contents.none { it.component is BundleReportPanel }) {
+                    if (manager.contents.size == 1) {
                         translations.displayName = ""
                         manager.removeContentManagerListener(this)
                     }

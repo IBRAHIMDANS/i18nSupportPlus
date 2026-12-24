@@ -4,6 +4,9 @@ import com.ibrahimdans.i18n.plugin.ide.actions.KeyEdits
 import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.extensions.localization.xliff.XliffDocument
+import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIdRename
+import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIds
 import com.ibrahimdans.i18n.plugin.check.LocaleCheck
 import com.ibrahimdans.i18n.plugin.check.LocaleProblems
 import com.ibrahimdans.i18n.plugin.check.ValueCheck
@@ -80,8 +83,19 @@ class KeyMaintenanceTools(private val project: Project) {
     /**
      * [dynamicUsages]: the keys built at runtime that may still spell the old key, not rewritten.
      * [splitPrefixes]: the hooks' key prefixes some calls of which no longer find their key ([KeyLevelRename.Plan.splitPrefixes]).
+     * [notRewritten]: the calls of a resource bundle's key left as they were ([KeyLevelRename.Plan.platformCalls]).
+     * [leftInFallback]: the default files of a resource bundle still holding the old key ([KeyLevelRename.Plan.fallbacks]).
      */
-    data class RenameResult(val key: String, val newKey: String, val files: Int, val callSites: Int, val dynamicUsages: List<String>, val splitPrefixes: List<String>)
+    data class RenameResult(
+        val key: String,
+        val newKey: String,
+        val files: Int,
+        val callSites: Int,
+        val dynamicUsages: List<String>,
+        val splitPrefixes: List<String>,
+        val notRewritten: List<String> = emptyList(),
+        val leftInFallback: List<String> = emptyList(),
+    )
 
     /**
      * [usages] is null when the code was not searched (the IDE indexing) or cannot be; [usageNote] then
@@ -104,7 +118,8 @@ class KeyMaintenanceTools(private val project: Project) {
         val refused: String? = null,
     )
 
-    data class DeleteResult(val deleted: List<String>, val entries: Int, val rejected: Map<String, String>)
+    /** [leftInFallback]: the default files of a resource bundle still holding deleted keys ([TranslationKeyDeletion.Deletion.fallbacks]). */
+    data class DeleteResult(val deleted: List<String>, val entries: Int, val rejected: Map<String, String>, val leftInFallback: List<String> = emptyList())
 
     /**
      * A key checked under a read action: the values to write ([accepted], `locale -> text`) and those
@@ -292,10 +307,11 @@ class KeyMaintenanceTools(private val project: Project) {
         if (form != key && key in translations && translations.keys.count { PluralKey.stripSuffix(it, config.pluralSeparator) == form } > 1) {
             throw Refused("'$key' is a plural form: rename its group, '$form', and every form follows")
         }
-        val (property, plural) = propertyOf(module, key, translations) ?: throw Refused(nothingToRename(module, key, translations))
-        val level = KeyLevelRename.inTranslationFile(property, plural) ?: throw Refused("'$key' is not in a translation file of this module")
-        val plan = level.plan(newName)
+        val sources = ModuleSources.sourcesOf(project, module)
+        val plan = if (AngularI18nIdRename.isId(sources, key, config)) idPlan(KeySpelling.pathOf(key), KeySpelling.pathOf(newKey))
+            else KeyLevelRename.ofKey(project, sources, key)?.plan(newName) ?: throw Refused(nothingToRename(module, key, translations))
         if (plan.conflict) throw Refused("'$newKey' already exists: a key is never merged into another")
+        if (plan.unsupported.isNotEmpty()) throw Refused("Not renamed: keys cannot be renamed in ${plan.unsupported.joinToString()} yet, rename it there by hand")
         if (plan.files == 0) throw Refused(nothingToRename(module, key, translations))
         KeyLevelRename.unwritableChar(newName, plan.edits.map { it.document.getText(it.range) })?.let { char ->
             throw Refused(
@@ -304,14 +320,18 @@ class KeyMaintenanceTools(private val project: Project) {
             )
         }
         val stamps = DocumentStamps.of(plan.edits.map { it.document })
-        return RenamePlan(RenameResult(key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes), plan, stamps)
+        val result = RenameResult(
+            key, newKey, plan.files, plan.callSites, plan.dynamicUsages, plan.splitPrefixes, plan.platformCalls,
+            TranslationKeyDeletion.fallbackLines(plan.fallbacks),
+        )
+        return RenamePlan(result, plan, stamps)
     }
 
-    /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned. Runs on the EDT. */
+    /** Applies [plan] in one undoable command; refused when one of its files changed since it was planned or is read-only. Runs on the EDT. */
     internal fun applyRename(plan: RenamePlan): RenameResult {
         if (plan.stamps.changed()) throw Refused(CHANGED)
         val edits = plan.plan.edits.map { KeyEdits.Edit(it.document, it.range, it.text) }
-        KeyEdits.apply(project, edits, PluginBundle.message("action.rename.title"), plan.plan.reviews)
+        if (!KeyEdits.apply(project, edits, PluginBundle.message("action.rename.title"), plan.plan.reviews)) throw Refused(READ_ONLY)
         return plan.result
     }
 
@@ -323,12 +343,16 @@ class KeyMaintenanceTools(private val project: Project) {
         return "'$key' is inherited in ${files.joinToString()} through a YAML merge or alias: rename the key it comes from, or write its own value"
     }
 
-    /** The property of [key] in [module], and whether it stands for a plural group rather than itself. */
-    private fun propertyOf(module: ModuleConfig?, key: String, translations: Map<String, Map<String, String>>): Pair<PsiElement, Boolean>? {
-        val sources = namespaceSources(ModuleSources.sourcesOf(project, module), key)
-        TranslationKeyDeletion.leafProperties(sources, key, config).firstOrNull()?.let { return it to false }
-        val form = translations.keys.sorted().firstOrNull { it != key && PluralKey.stripSuffix(it, config.pluralSeparator) == key } ?: return null
-        return TranslationKeyDeletion.leafProperties(sources, form, config).firstOrNull()?.let { it to true }
+    /** The rename of an Angular message [id], one key whatever it holds, in the XLIFF files and the markers naming it. */
+    private fun idPlan(id: String, newId: String): KeyLevelRename.Plan {
+        if (AngularI18nIds.idOf("@@$newId") != newId) throw Refused("'$newId' is not an id an Angular marker can write")
+        val edits = AngularI18nIdRename.editsOf(project, id, newId) ?: return KeyLevelRename.Plan(emptyList(), 0, 0, emptyList(), conflict = true)
+        val documents = PsiDocumentManager.getInstance(project)
+        val (units, markers) = edits.partition { XliffDocument.rootOf(documents.getPsiFile(it.document)) != null }
+        return KeyLevelRename.Plan(
+            edits.map { KeyLevelRename.Edit(it.document, it.range, it.text) }, units.distinctBy { it.document }.size, markers.size, emptyList(),
+            conflict = false, reviews = AngularI18nIdRename.reviewMovesOf(project, id, newId),
+        )
     }
 
     // ── Create ──────────────────────────────────────────────────────────────
@@ -379,23 +403,24 @@ class KeyMaintenanceTools(private val project: Project) {
 
     /**
      * Writes [plan]'s values in one undoable command; refused, nothing written, when one of the module's
-     * files changed since it was planned. Runs on the EDT.
+     * files changed since it was planned. Returns why a locale's file refused its value (`locale -> reason`),
+     * for [created]. Runs on the EDT.
      */
-    internal fun applyCreate(plan: CreatePlan) {
-        if (plan.done != null) return
+    internal fun applyCreate(plan: CreatePlan): Map<String, String> {
+        if (plan.done != null) return emptyMap()
         if (plan.stamps.changed()) throw Refused(CREATE_CHANGED)
-        MachineFill.write(
+        return MachineFill.write(
             project, plan.module, plan.accepted.mapValues { (_, text) -> mapOf(plan.key to text) },
             command = PluginBundle.message("quickfix.create.key"),
-        )
+        ).associate { it.locale to "Not written: ${it.result.reason()}" }
     }
 
-    /** What [applyCreate] wrote of [plan], each value it could not write told apart. Needs a read action. */
-    internal fun created(plan: CreatePlan): CreateResult {
+    /** What [applyCreate] wrote of [plan], each value it could not write told apart, with its reason in [refused]. Needs a read action. */
+    internal fun created(plan: CreatePlan, refused: Map<String, String> = emptyMap()): CreateResult {
         plan.done?.let { return it }
         val now = TranslationDataLoader.loadAllTranslations(project, plan.module)[plan.key].orEmpty()
         val rejected = sortedMapOf<String, String>().apply { putAll(plan.rejected) }
-        plan.accepted.keys.filter { now[it] != plan.accepted[it] }.forEach { rejected[it] = NOT_WRITTEN }
+        plan.accepted.keys.filter { now[it] != plan.accepted[it] }.forEach { rejected[it] = refused[it] ?: NOT_WRITTEN }
         return CreateResult(plan.key, plan.accepted.keys.filter { now[it] == plan.accepted[it] }, rejected, plan.existing)
     }
 
@@ -453,7 +478,8 @@ class KeyMaintenanceTools(private val project: Project) {
         val deletion = TranslationKeyDeletion.delete(project, plan.keys, plan.module)
         val left = deletion.left.mapValues { (_, files) -> "Not deleted: keys cannot be deleted from ${files.joinToString()} yet, remove it there by hand" } +
             deletion.anchored.mapValues { (_, files) -> "Not deleted: other keys refer to its YAML anchor in ${files.joinToString()}, give them their own text first" }
-        return DeleteResult((plan.keys - left.keys).sorted(), deletion.entries, (plan.rejected + left).toSortedMap())
+        val fallbacks = TranslationKeyDeletion.fallbackLines(deletion.fallbacks)
+        return DeleteResult(deletion.deleted.sorted(), deletion.entries, (plan.rejected + left).toSortedMap(), fallbacks)
     }
 
     // ── Shared ──────────────────────────────────────────────────────────────
@@ -485,6 +511,7 @@ class KeyMaintenanceTools(private val project: Project) {
     internal fun scopes(): List<Pair<String, ModuleConfig?>> = moduleScopes.all()
 
     companion object {
+        const val READ_ONLY = "A file to change is read-only: nothing was renamed"
         const val MAX_CODE = 200
         const val EMPTY = "Empty value"
         const val PLACEHOLDERS = "Placeholders differ from the reference value:"

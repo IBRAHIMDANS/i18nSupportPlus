@@ -66,6 +66,10 @@ Flat table: a **Namespace** column while the rows span several namespaces, the *
 ![Tool Window namespace filter](img/toolwindow-table-namespace-filter.png)
 ![Tool Window keys with no reference](img/toolwindow-table-orphans.png)
 
+### Missing in the Application
+
+While [your running application](configuration.md#running-application) reports keys it did not find, this tab lists them with their namespace, the locale displayed and the default text of the call. **Create…**, *Enter* or a double-click opens *Create Translation* with that text filled in. A key leaves the list once it exists, and the tab closes with the last one.
+
 ### Reviews
 
 A module with a `.i18n-reviews/` folder keeps a review per key and locale, versioned with the code so the whole team shares it. The table then shows each cell's review (an icon and a tooltip), the status filter adds *To review*, *Stale* and *Changes requested*, and right-clicking locale cells approves them, requests changes, marks them for review or opens their thread. In a JSON or YAML translation file, the gutter shows the same icon next to each reviewed value; click it to approve the value, request changes or open its thread. A change request can carry a suggested value, applied in one click with *Apply suggestion*, and each entry of a thread can be replied to and resolved. The reviewer name is set in *Settings | Tools | i18n Support Plus | Reviews*.

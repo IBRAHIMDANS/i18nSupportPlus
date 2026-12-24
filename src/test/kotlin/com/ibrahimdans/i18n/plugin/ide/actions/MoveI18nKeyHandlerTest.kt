@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -544,6 +545,24 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertTrue("fr/profile.json" in shown.single(), "$shown")
     }
 
+    /** Written nowhere, the value was deleted from its own file all the same. */
+    @Test
+    fun execute_targetRefusesTheKey_keepsTheSourceEntry() {
+        addFileToProject("locales/en/common.json", """{"user":{"name":"John"}}""")
+        addFileToProject("locales/en/profile.json", """{"user":"User"}""")
+        var refused = emptyList<Pair<String, WriteResult>>()
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            refused = handler.execute(
+                project, listOf(leaf(jsonFile("locales/en/common.json"), "user", "name")), emptyList(), literals("user", "name"), "profile"
+            )
+        }
+
+        Assertions.assertEquals(listOf(WriteResult.CONFLICT), refused.map { it.second })
+        Assertions.assertEquals("John", valueAt("locales/en/common.json", "user", "name"))
+        Assertions.assertEquals("User", valueAt("locales/en/profile.json", "user"))
+    }
+
     @Test
     fun move_targetHoldsAGroupAtTheKey_changesNothing() {
         addFileToProject("locales/en/common.json", """{"user":"User"}""")
@@ -581,18 +600,52 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertTrue("fr/common.json" in shown.single(), "$shown")
     }
 
-    /** No key can be deleted from a `.properties` file: the move left it in both namespaces. */
+    /** A bundle writes its language in the name of its file: `errors.properties` holds another one's texts than `messages_fr`. */
     @Test
-    fun move_formatWithoutDeletion_isRefused() {
+    fun move_resourceBundle_keepsEachLanguageApart() {
         val source = addFileToProject("src/main/resources/messages.properties", "user=Name\n")
         val target = addFileToProject("src/main/resources/errors.properties", "failed=Failed\n")
         addFileToProject("src/main/resources/messages_fr.properties", "user=Nom\n")
+        addFileToProject("src/main/resources/messages_de.properties", "user=Benutzer\n")
         addFileToProject("src/main/resources/errors_fr.properties", "failed=Echec\n")
 
         val shown = moveAtCaret("const a = t('messages:us<caret>er');")
 
-        Assertions.assertEquals("user=Name\n", psiText(source))
-        Assertions.assertEquals("failed=Failed\n", psiText(target))
+        Assertions.assertEquals(emptyList<String>(), shown)
+        Assertions.assertEquals("", psiText(source).trim())
+        Assertions.assertEquals(listOf("failed=Failed", "user=Name"), psiText(target).lines().filter { it.isNotBlank() })
+        Assertions.assertEquals("user=Benutzer", documentText("src/main/resources/errors_de.properties").trim())
+        Assertions.assertTrue("user=Nom" in documentText("src/main/resources/errors_fr.properties"))
+        Assertions.assertEquals("const a = t('errors:user');", myFixture.editor.document.text)
+    }
+
+    /** `messages.properties` is no locale's file beside `messages_en`: it keeps the key, which was not said. */
+    @Test
+    fun move_resourceBundle_tellsTheDefaultFileStillHoldingTheKey() {
+        val fallback = addFileToProject("src/main/resources/messages.properties", "user=Name\n")
+        for (locale in listOf("en", "fr")) {
+            addFileToProject("src/main/resources/messages_$locale.properties", "user=Name\nok=OK\n")
+            addFileToProject("src/main/resources/errors_$locale.properties", "failed=Failed\n")
+        }
+
+        val shown = moveAtCaret("const a = t('messages:us<caret>er');")
+
+        Assertions.assertTrue("resources/messages.properties: user" in shown.single(), "$shown")
+        Assertions.assertEquals("user=Name", psiText(fallback).trim())
+        Assertions.assertTrue("user=Name" in documentText("src/main/resources/errors_en.properties"))
+    }
+
+    /** `user` is a level there, not a key: its first key was taken for it. */
+    @Test
+    fun move_levelOfAResourceBundle_isRefused() {
+        val source = addFileToProject("src/main/resources/messages.properties", "user.name=\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "user.name=Nom\n")
+        addFileToProject("src/main/resources/errors.properties", "failed=Failed\n")
+        addFileToProject("src/main/resources/errors_fr.properties", "failed=Echec\n")
+
+        val shown = moveAtCaret("const a = t('messages:us<caret>er', { returnObjects: true });")
+
+        Assertions.assertEquals("user.name=\n", psiText(source))
         Assertions.assertTrue("messages.properties" in shown.single(), "$shown")
     }
 

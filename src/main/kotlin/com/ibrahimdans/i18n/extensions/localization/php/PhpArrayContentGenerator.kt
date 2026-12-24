@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.php
 
 import com.ibrahimdans.i18n.ContentGenerator
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
@@ -35,10 +36,10 @@ class PhpArrayContentGenerator : ContentGenerator {
      * the comma joining it to its neighbour second, as for JSON: a failure in between leaves no
      * dangling comma.
      */
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) {
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult {
         val array = item as ArrayCreationExpression
         val project = item.project
-        val entry = createEntry(project, key, value) ?: return
+        val entry = createEntry(project, key, value) ?: return WriteResult.UNSUPPORTED
         val entries = array.hashElements.toList()
         val config = Settings.getInstance(project).config()
         val before = if (config.extractSorted) {
@@ -47,7 +48,7 @@ class PhpArrayContentGenerator : ContentGenerator {
             entries
         }
         val inserted = when {
-            entries.isEmpty() -> array.addAfter(entry, openingBracket(array) ?: return)
+            entries.isEmpty() -> array.addAfter(entry, openingBracket(array) ?: return WriteResult.UNSUPPORTED)
             before.isEmpty() -> array.addBefore(entry, entries.first()).also {
                 array.addAfter(PhpPsiElementFactory.createComma(project), it)
             }
@@ -58,11 +59,12 @@ class PhpArrayContentGenerator : ContentGenerator {
         array.addBefore(PhpPsiElementFactory.createNewLine(project), inserted)
         val start = inserted.prevSibling?.textRange?.startOffset ?: inserted.textRange.startOffset
         CodeStyleManager.getInstance(project).reformatRange(array, start, inserted.textRange.endOffset)
+        return WriteResult.WRITTEN
     }
 
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) {
-        val first = unresolved.firstOrNull() ?: return
-        generateTranslationEntry(element, first.text, arrayOf(unresolved.drop(1), translationValue ?: fullKey.source, 0))
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?): WriteResult {
+        val first = unresolved.firstOrNull() ?: return WriteResult.KEPT
+        return generateTranslationEntry(element, first.text, arrayOf(unresolved.drop(1), translationValue ?: fullKey.source, 0))
     }
 
     /**

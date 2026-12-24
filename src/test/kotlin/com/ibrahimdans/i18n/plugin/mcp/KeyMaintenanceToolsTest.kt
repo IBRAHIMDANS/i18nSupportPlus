@@ -4,7 +4,9 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.check.ValueProblem
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -310,6 +312,24 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         Assertions.assertTrue("\"archive\": \"Stored\"" in text(en) && "\"Archive\"" !in text(en), text(en))
     }
 
+    /** It answered as if the key had been renamed. */
+    @Test
+    fun `a rename in a read-only file is refused, nothing renamed`() = myFixture.runWithConfig(config) {
+        val (en, fr) = seed()
+        val before = text(en) to text(fr)
+        val plan = readOffEdt { tools().planRename(null, "common:title", "common:heading") }
+
+        WriteAction.run<RuntimeException> { fr.virtualFile.isWritable = false }
+        val refused = try {
+            Assertions.assertThrows(TranslationAgentTools.Refused::class.java) { tools().applyRename(plan) }
+        } finally {
+            WriteAction.run<RuntimeException> { fr.virtualFile.isWritable = true }
+        }
+
+        Assertions.assertEquals(KeyMaintenanceTools.READ_ONLY, refused.message)
+        Assertions.assertEquals(before, text(en) to text(fr))
+    }
+
     @Test
     fun `keys whose files change between the search and the delete are refused, nothing deleted`() = myFixture.runWithConfig(config) {
         val (en, _) = seed()
@@ -321,6 +341,45 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
 
         Assertions.assertEquals(KeyMaintenanceTools.DELETE_CHANGED, refused.message)
         Assertions.assertTrue("\"unused\": \"Unused still\"" in text(en), text(en))
+    }
+
+    @Test
+    fun `a key of a resource bundle is renamed in its files and calls`() = myFixture.runWithConfig(Config()) {
+        val default = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\nmenu=Menu\n")
+        val fr = myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val app = myFixture.addFileToProject("src/App.js", "export const a = (t) => t('home');")
+
+        val result = tools().applyRename(readOffEdt { tools().planRename(null, "home", "start") })
+
+        Assertions.assertEquals(listOf(2, 1), listOf(result.files, result.callSites))
+        Assertions.assertEquals("start=Home\nmenu=Menu\n", text(default))
+        Assertions.assertEquals("start=Accueil\n", text(fr))
+        Assertions.assertEquals("export const a = (t) => t('start');", text(app))
+    }
+
+    @Test
+    fun `a rename tells the default file of the bundle still holding the old key`() = myFixture.runWithConfig(Config()) {
+        val default = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        val en = myFixture.addFileToProject("src/main/resources/messages_en.properties", "home=Home\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+
+        val result = tools().applyRename(readOffEdt { tools().planRename(null, "home", "start") })
+
+        Assertions.assertEquals(listOf("resources/messages.properties: home"), result.leftInFallback)
+        Assertions.assertEquals("home=Home\n", text(default))
+        Assertions.assertEquals("start=Home\n", text(en))
+    }
+
+    @Test
+    fun `a rename is refused in a format whose keys are not renamed`() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        val key = readOffEdt { TranslationDataLoader.loadAllTranslations(project, null) }.keys.single()
+
+        val refused = Assertions.assertThrows(TranslationAgentTools.Refused::class.java) {
+            readOffEdt { tools().planRename(null, key, key.replace("home", "start")) }
+        }
+
+        Assertions.assertTrue("translations.ts" in refused.message.orEmpty(), refused.message)
     }
 
     private fun edit(file: PsiFile, replacement: Pair<String, String>) = WriteCommandAction.runWriteCommandAction(project) {
@@ -347,18 +406,40 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         Assertions.assertTrue("\"unused\": \"Unused\"" in text(en), "one Ctrl+Z: ${text(en)}")
     }
 
-    /** The key left in a `.properties` file was reported as deleted. */
+    /** The key left in a file no key is deleted from was reported as deleted. */
     @Test
     fun `a key of a format without deletion is rejected, not told as deleted`() = myFixture.runWithConfig(Config()) {
-        val file = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\n")
-        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val file = myFixture.addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        val before = text(file)
 
-        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("translations:home")) })
 
         Assertions.assertEquals(emptyList<String>(), result.deleted)
         Assertions.assertEquals(0, result.entries)
-        Assertions.assertTrue("messages.properties" in result.rejected.getValue("home"), result.rejected.toString())
-        Assertions.assertEquals("home=Home\n", text(file))
+        Assertions.assertTrue("translations.ts" in result.rejected.getValue("translations:home"), result.rejected.toString())
+        Assertions.assertEquals(before, text(file))
+    }
+
+    @Test
+    fun `a key of a resource bundle is deleted from every locale`() = myFixture.runWithConfig(Config()) {
+        val file = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\nmenu=Menu\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\nmenu=Menu\n")
+
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+
+        Assertions.assertEquals(listOf("home"), result.deleted)
+        Assertions.assertEquals(2, result.entries)
+        Assertions.assertEquals("menu=Menu\n", text(file))
+    }
+
+    @Test
+    fun `a deleted key the default file of its bundle still holds is told`() = myFixture.runWithConfig(Config()) {
+        for (suffix in listOf("", "_en", "_fr")) myFixture.addFileToProject("src/main/resources/messages$suffix.properties", "home=Home\nmenu=Menu\n")
+
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+
+        Assertions.assertEquals(listOf("home"), result.deleted)
+        Assertions.assertEquals(listOf("resources/messages.properties: home"), result.leftInFallback)
     }
 
     @Test

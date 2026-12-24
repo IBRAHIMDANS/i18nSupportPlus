@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.Extensions
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.factory.CallTemplate
 import com.ibrahimdans.i18n.plugin.factory.TranslationExtractor
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogKeyNotes
@@ -92,7 +93,7 @@ class ExtractI18nIntentionAction(private val extractor: TranslationExtractor? = 
     /**
      * Writes the translations [answer] asks for and replaces the text with the call, in one
      * command: one Ctrl+Z undoes the extraction as a whole. [range] follows the text through any
-     * edit made while the dialog was open.
+     * edit made while the dialog was open. A key no file takes leaves the text in the code.
      */
     private fun apply(
         editor: Editor,
@@ -107,19 +108,25 @@ class ExtractI18nIntentionAction(private val extractor: TranslationExtractor? = 
             is ExtractAnswer.Reuse -> model.reusePreview(answer.key)
             is ExtractAnswer.Create -> model.preview(answer.namespace, answer.key, answer.variables)
         }
+        var refused = emptyList<Pair<String, WriteResult>>()
         WriteCommandAction.runWriteCommandAction(project, getText(), null, {
             if (answer is ExtractAnswer.Create) {
                 val key = model.fullKey(answer.namespace, answer.key)
                 val viewModel = DialogViewModel(project)
-                model.writes(answer).forEach { write ->
+                val results = model.writes(answer).map { write ->
                     val written = if (write.suffix.isEmpty()) key else model.fullKey(answer.namespace, answer.key + write.suffix)
-                    viewModel.saveTranslation(write.source, written, write.value, write.overwrite)
+                    write.source.displayPath to viewModel.saveTranslation(write.source, written, write.value, write.overwrite)
                 }
+                refused = results.filter { (_, result) -> result.refused }
+                if (results.isNotEmpty() && refused.size == results.size) return@runWriteCommandAction
                 if (!answer.note.isEmpty) DialogKeyNotes.keep(project, model.noteKey(answer), model.sources(answer.namespace), answer.note)
             }
             editor.document.replaceString(range.startOffset, range.endOffset, call)
             extractor.postProcess(editor, range.startOffset)
         })
+        if (refused.isNotEmpty()) HintManager.getInstance().showErrorHint(
+            editor, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString(" "))
+        )
         editor.caretModel.primaryCaret.removeSelection()
     }
 

@@ -40,6 +40,7 @@ const PAGE = `<!doctype html><meta charset="utf-8"><style>
   })
   render()
   document.getElementById('save').onclick = () => { window.saved = true }
+  window.render = render
   window.ready = true
 </script>`
 
@@ -55,8 +56,13 @@ before(async () => {
   ide = await listen(async (request, response) => {
     let body = ''
     for await (const chunk of request) body += chunk
-    const { locale, value, expected } = JSON.parse(body)
+    const { locale, value, expected, keys } = JSON.parse(body)
     const action = request.url.split('/').at(-1)
+    // An IDE older than this request answers a page of its own.
+    if (action === 'missing') {
+      missing.push(keys)
+      return knowsMissing ? response.end('{"result":"listed"}') : response.writeHead(404).end('<html>404 Not Found</html>')
+    }
     const answer = action === 'open' ? { result: 'opened' }
       : !allowed ? { result: 'not allowed' }
         : action === 'values' ? { result: 'values', reference: 'en', values: Object.entries(values).map(([locale, value]) => ({ locale, value })) }
@@ -85,14 +91,19 @@ after(async () => {
   if (folder) await rm(folder, { recursive: true })
 })
 
-let asked
+let asked, missing, knowsMissing, said
 
-async function load({ editing }) {
+async function load({ editing, lists = true }) {
   allowed = editing
+  knowsMissing = lists
   asked = []
+  missing = []
   values = { de: 'Speichern', en: 'Save', fr: null }
   await page?.close()
   page = await browser.newPage()
+  said = []
+  page.on('console', message => said.push(message.text()))
+  page.on('pageerror', error => said.push(String(error)))
   await page.goto(`http://127.0.0.1:${dev.address().port}/`)
   await page.waitForFunction('window.ready')
 }
@@ -164,4 +175,17 @@ test('the layout check tells what only a translation breaks, and puts the langua
     'de · common:late — not translated',
   ])
   assert.equal(plain(await page.$eval('#save', element => element.textContent)), 'Speichern')
+})
+
+test('the keys the page misses are sent once, to an older IDE too, and nothing is said on the page', options, async () => {
+  for (const lists of [true, false]) {
+    await load({ editing: true, lists })
+    await page.waitForNetworkIdle({ idleTime: 1_500 })
+    assert.deepEqual(missing, [[{ namespace: 'common', key: 'gone', locale: 'de' }]])
+    await page.evaluate('render()')
+    await new Promise(resolve => setTimeout(resolve, 1_500))
+    assert.equal(missing.length, 1)
+    assert.deepEqual(said, [])
+    assert.equal(await page.evaluate(`!!(${PANEL})`), false)
+  }
 })

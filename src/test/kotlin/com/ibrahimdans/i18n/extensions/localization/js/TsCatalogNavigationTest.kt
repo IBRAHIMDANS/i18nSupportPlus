@@ -98,11 +98,11 @@ class TsCatalogNavigationTest : PlatformBaseTest() {
     private fun documentText(path: String): String =
         FileDocumentManager.getInstance().getDocument(myFixture.findFileInTempDir(path))!!.text
 
-    private fun createKey(text: String, value: String) {
+    private fun createKey(text: String, value: String, onComplete: () -> Unit = {}) {
         val key = RawKeyParser(project).parse(RawKey(listOf(KeyElement.literal(text))))!!
         val previous = TestDialogManager.setTestInputDialog(answering(value))
         try {
-            CreateKeyQuickFix(key, AllSourcesSelector(), "Create key", value).invoke(project, myFixture.editor)
+            CreateKeyQuickFix(key, AllSourcesSelector(), "Create key", value, onComplete).invoke(project, myFixture.editor)
             waitForAsyncWork()
         } finally {
             TestDialogManager.setTestInputDialog(previous)
@@ -203,6 +203,21 @@ class TsCatalogNavigationTest : PlatformBaseTest() {
 
         assertEquals(built, documentText("src/i18n/translations.ts"))
         assertTrue(notifications.any { "greeting" in it.content && "translations.ts" in it.content }, notifications.map { it.content }.toString())
+    }
+
+    /** The key was told as written: the extracted text gave way to a call of a key that does not exist. */
+    @Test
+    fun theCodeIsLeftWhenNoFileTakesTheKey() = myFixture.runWithConfig(Config()) {
+        addFileToProject(
+            "src/i18n/translations.ts",
+            "const common = { ok: 'OK' };\nexport const translations = {\n  en: {\n    ...common,\n    title: 'Home',\n  },\n};\n"
+        )
+        myFixture.configureFromExistingVirtualFile(addFileToProject("src/screens/A.ts", "t('x')").virtualFile)
+        var completed = false
+
+        createKey("greeting", "Hello") { completed = true }
+
+        assertTrue(!completed, "no file holds the key: the code must not name it")
     }
 
     @Test

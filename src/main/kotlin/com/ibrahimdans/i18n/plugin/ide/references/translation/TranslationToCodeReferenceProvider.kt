@@ -29,6 +29,7 @@ import com.intellij.psi.PsiReferenceBase
 import com.intellij.psi.ResolveResult
 import com.intellij.psi.search.PsiSearchHelper
 import com.ibrahimdans.i18n.plugin.ide.inspection.IndirectKeyUsages
+import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import java.util.Collections.synchronizedList
 @Service
 internal class TranslationToCodeReferenceProvider : KeyComposer<PsiElement> {
@@ -103,7 +104,8 @@ class ReferencesAccumulator(
         // An Angular marker names its key inside metadata (`:@@home.title:Welcome`): its id is compared.
         val angularId = languages.firstNotNullOfOrNull { it.metadataKeyOf(entry) }
         val text = angularId ?: entry.text.unQuote()
-        if (!generated && namesKey(text) && underExpectedNamespace(entry, text, languages)) {
+        if (!generated && namesKey(text) && underExpectedNamespace(entry, text, languages) &&
+            entry.containingFile?.let(TranslationFileScope::isTranslationsInCode) != true) {
             if (angularId != null) res.add(entry)
             else languages.stream().map {lang -> lang.resolveLiteral(entry)}.filter {it!=null}.findFirst().ifPresent { res.add(it) }
         }

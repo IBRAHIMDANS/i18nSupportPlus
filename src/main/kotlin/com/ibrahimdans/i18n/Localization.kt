@@ -18,9 +18,27 @@ data class LocalizationFileType(val languageFileType: FileType, val auxExtension
     fun extensions(): List<String> = auxExtensions + languageFileType.defaultExtension
 }
 
+/**
+ * What the plugin can do in the files of a format besides adding a key, which [ContentGenerator] does or
+ * refuses: an action on a key asks it first, so that it stops before anything is written.
+ */
+data class FormatWrites(
+    /** An existing value is replaced. */
+    val values: Boolean,
+    /** A key is deleted, which moving or merging it needs too. */
+    val deletion: Boolean,
+    /** A key is renamed. */
+    val renaming: Boolean,
+    /** The text of a new file holding no key, or null when the plugin creates none. */
+    val emptyFile: String?,
+)
+
 interface Localization <T: PsiElement> : TranslationFormat {
     fun types(): List<LocalizationFileType>
     fun contentGenerator(): ContentGenerator
+
+    /** What the plugin can do in this format's files. Without a default: each format says so. */
+    fun writes(): FormatWrites
     fun referenceAssistant(): TranslationReferenceAssistant<T>
     fun elementsTree(file: PsiElement): Tree<PsiElement>?
     /**
@@ -59,11 +77,29 @@ interface TranslationValues {
     /** The name element of the key whose value is [value] — what renaming the key rewrites — or null. */
     fun keyOf(value: PsiElement): PsiElement?
 
+    /**
+     * The key-value whose value is [value], which [delete] deletes, or null when [value] is no value of a
+     * translation. Whatever the value is, a group of keys included.
+     */
+    fun entryOf(value: PsiElement): PsiElement?
+
+    /** The names of the keys from the root down to the one [element] is, or belongs to; empty outside a translation. */
+    fun pathOf(element: PsiElement): List<String>
+
+    /** Whether [value] is a text that [readValue] gives whole: written elsewhere, it says the same. */
+    fun isText(value: PsiElement): Boolean
+
+    /** Whether [value] holds other keys. */
+    fun isGroup(value: PsiElement): Boolean
+
+    /** Deletes [entry], given by [entryOf], with its separator, and the key above it when it held nothing else. */
+    fun delete(entry: PsiElement)
+
     /** The text of the value [element], its escapes read, or null for any other element. */
     fun readValue(element: PsiElement): String?
 
-    /** Replaces the value [element] stands for with [newValue]; nothing for any other element. */
-    fun replaceValue(element: PsiElement, newValue: String, project: Project)
+    /** Replaces the value [element] stands for with [newValue]; anything but a text is left, and the result says why. */
+    fun replaceValue(element: PsiElement, newValue: String, project: Project): WriteResult
 }
 
 val SOURCE_ROOT = Key<Boolean>("i18n#sourceRoot")
@@ -131,13 +167,15 @@ interface ContentGenerator {
      * @param {PsiElement} parent element in translation file
      * @param {String} key Translation key
      * @param {String} value Translation value
+     * @return whether the entry was added, or why not
      */
-    fun generateTranslationEntry(item: PsiElement, key: String, value: String)
+    fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult
 
     /**
-     * Generates content and psi element
+     * Adds the [unresolved] end of [fullKey] to [element], and says whether it did: a caller that takes the
+     * write for done deletes the only copy of a value, or replaces a text of the code by a missing key.
      */
-    fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?)
+    fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?): WriteResult
 
     /**
      * [generate], the entry placed among the keys of [element] by [position]: given their names in
@@ -146,5 +184,5 @@ interface ContentGenerator {
      */
     fun generate(
         element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?, position: (List<String>) -> Int,
-    ) = generate(element, fullKey, unresolved, translationValue)
+    ): WriteResult = generate(element, fullKey, unresolved, translationValue)
 }

@@ -138,13 +138,13 @@ class DeleteI18nKeyActionTest : PlatformBaseTest() {
 
     @Test
     fun aFormatWithoutDeletionSaysSoInsteadOfAsking() = myFixture.runWithConfig(config) {
-        val file = addFileToProject("src/main/resources/messages.properties", "home=Home\n")
-        addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val file = addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        val before = ReadAction.compute<String, RuntimeException> { file.text }
         var deleted = false
         val shown = mutableListOf<String>()
         TestDialogManager.setTestDialog { shown += it; Messages.YES }
         try {
-            val plan = ReadAction.compute<DeleteI18nKeyAction.Plan, RuntimeException> { DeleteI18nKeyAction.planOf(project, "home", null) }
+            val plan = ReadAction.compute<DeleteI18nKeyAction.Plan, RuntimeException> { DeleteI18nKeyAction.planOf(project, "translations:home", null) }
             val closed = DeleteI18nKeyAction.confirmAndDelete(project, plan, "title") { deleted = true }
             waitForAsyncWork()
             assertEquals(false, closed)
@@ -152,8 +152,8 @@ class DeleteI18nKeyActionTest : PlatformBaseTest() {
             TestDialogManager.setTestDialog(TestDialog.DEFAULT)
         }
         assertEquals(false, deleted)
-        assertTrue("messages.properties" in shown.single(), "$shown")
-        assertEquals("home=Home\n", ReadAction.compute<String, RuntimeException> { file.text })
+        assertTrue("translations.ts" in shown.single(), "$shown")
+        assertEquals(before, ReadAction.compute<String, RuntimeException> { file.text })
     }
 
     /** The call of a group deleted every key below it, the confirmation naming the group only. */

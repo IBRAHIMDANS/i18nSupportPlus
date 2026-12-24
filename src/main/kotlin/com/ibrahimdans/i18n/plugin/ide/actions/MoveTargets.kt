@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.ide.actions.MoveI18nKeyHandler.MoveTarget
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -13,6 +14,7 @@ import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
+import com.ibrahimdans.i18n.plugin.utils.hostVirtualFile
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -33,7 +35,11 @@ internal object MoveTargets : CompositeKeyResolver<PsiElement> {
      *     (`locales/{ns}/{lang}.json` puts `profile` in `locales/profile/fr.json`), created when missing;
      *  2. else a source of that namespace and locale the project already has — beside the source file
      *     first, for a format naming its files its own way (`errors_fr.properties`), else wherever it lives;
-     *  3. else `<targetNs>.<ext>` beside the source file, created when missing.
+     *  3. else `<targetNs>.<ext>` beside the source file, created when missing — a resource bundle keeping its
+     *     locale, `errors_fr.properties`: `errors.properties` is another language's.
+     *
+     * None for a namespace the place of a file makes, a Laravel package's (`courier::messages`): no file beside
+     * the source holds it, nor does one beside a package's file hold the application's.
      *
      * The sibling file used to be the only answer: in a folder-per-namespace module the key landed in
      * `locales/common/profile.json`, a file no template designates and nothing reads.
@@ -56,7 +62,13 @@ internal object MoveTargets : CompositeKeyResolver<PsiElement> {
         }
 
         val directory = virtualFile.parent ?: return null
-        return MoveTarget.File(directory, "", "$targetNs.$extension", localization)
+        if (extension == PHP_EXTENSION) {
+            val own = localization.fileNamespace(virtualFile) ?: return null
+            if (PACKAGE_SEPARATOR in own || PACKAGE_SEPARATOR in targetNs) return null
+        }
+        val stem = virtualFile.nameWithoutExtension
+        val suffix = if (extension == PropertiesBundle.EXTENSION) stem.removePrefix(PropertiesBundle.nameOf(stem).base) else ""
+        return MoveTarget.File(directory, "", "$targetNs$suffix.$extension", localization)
     }
 
     /**
@@ -64,18 +76,28 @@ internal object MoveTargets : CompositeKeyResolver<PsiElement> {
      * when a segment of its path is a text there, or when the key itself is a group. Read-only, like [targetSourceFor].
      */
     fun accepts(project: Project, target: MoveTarget, key: List<Literal>): Boolean {
-        val source = when (target) {
-            is MoveTarget.Existing -> target.source
-            is MoveTarget.File -> {
-                val existing = target.anchor.findFileByRelativePath(pathOf(target))
-                val file = if (existing != null) PsiManager.getInstance(project).findFile(existing)
-                    else emptyFile(project, target.name, target.localization)
-                file?.let { sourceFrom(it, target.name, "", target.localization) }
-            }
-        } ?: return false
+        // A file created empty takes any key.
+        if (target is MoveTarget.File && existingFile(target) == null) return emptyContentOf(target.name, target.localization) != null
+        val source = existingSource(project, target) ?: return false
         val found = resolveCompositeKey(key, source) ?: return false
         val value = found.element?.value() ?: return false
         return if (found.unresolved.isEmpty()) TranslationPsi.isText(value) else source.localization.contentGenerator().isSuitable(value)
+    }
+
+    /** The value [target] holds at [key], a group of keys too, or null. Read-only. */
+    fun valueIn(project: Project, target: MoveTarget, key: List<Literal>): PsiElement? =
+        existingSource(project, target)?.let { resolveCompositeKey(key, it) }?.takeIf { it.unresolved.isEmpty() }?.element?.value()
+
+    /** The file of [target] when there is one already: what a move writes over. */
+    fun existingFile(target: MoveTarget): VirtualFile? = when (target) {
+        is MoveTarget.Existing -> target.source.tree?.value()?.hostVirtualFile()
+        is MoveTarget.File -> target.anchor.findFileByRelativePath(pathOf(target))
+    }
+
+    private fun existingSource(project: Project, target: MoveTarget): LocalizationSource? = when (target) {
+        is MoveTarget.Existing -> target.source
+        is MoveTarget.File -> existingFile(target)?.let { PsiManager.getInstance(project).findFile(it) }
+            ?.let { sourceFrom(it, target.name, "", target.localization) }
     }
 
     /** The file of [target] as a message names it, `fr/profile.json`. */
@@ -145,7 +167,7 @@ internal object MoveTargets : CompositeKeyResolver<PsiElement> {
     /** A file [name] holding no key, in memory. */
     private fun emptyFile(project: Project, name: String, localization: Localization<PsiElement>): PsiFile =
         PsiFileFactory.getInstance(project)
-            .createFileFromText(name, localization.contentGenerator().getLanguage(), emptyRootContent(name.substringAfterLast('.')))
+            .createFileFromText(name, localization.contentGenerator().getLanguage(), emptyContentOf(name, localization).orEmpty())
 
     private fun sourceFrom(file: PsiFile, name: String, parent: String, localization: Localization<PsiElement>): LocalizationSource? {
         val tree = localization.elementsTree(file) ?: return null
@@ -158,6 +180,12 @@ internal object MoveTargets : CompositeKeyResolver<PsiElement> {
     private fun localizationOf(extension: String): Localization<PsiElement>? =
         Extensions.LOCALIZATION.extensionList.find { loc -> loc.types().any { it.extensions().contains(extension) } }
 
-    private fun emptyRootContent(ext: String): String =
-        if (ext == "json" || ext == "json5") "{}" else ""
+    /** What a new file [name] holds before its first key, or null when none is created: an ARB catalogue holds more, its `@@locale`. */
+    private fun emptyContentOf(name: String, localization: Localization<PsiElement>): String? =
+        localization.writes().emptyFile.takeUnless { name.endsWith(".arb") }
+
+    private const val PHP_EXTENSION = "php"
+
+    /** Laravel's, between a package and its file. */
+    private const val PACKAGE_SEPARATOR = "::"
 }

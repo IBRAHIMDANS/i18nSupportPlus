@@ -11,6 +11,10 @@ import com.ibrahimdans.i18n.plugin.ide.launchActionAndWait
 import com.ibrahimdans.i18n.plugin.ide.quickfix.CreateKeyDialogQuickFix
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.review.ReviewKey
+import com.ibrahimdans.i18n.plugin.review.ReviewLocation
+import com.ibrahimdans.i18n.plugin.review.ReviewState
+import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
@@ -171,6 +175,26 @@ class LinguiPoCatalogueTest : PlatformBaseTest() {
         assertTrue(french.contains("msgid \"nav.start\"\nmsgstr \"Accueil\""), "every locale's msgid follows: $french")
         val nav = FileDocumentManager.getInstance().getDocument(myFixture.findFileInTempDir("src/Nav.tsx"))!!.text
         assertTrue(nav.contains("i18n._(\"nav.start\")"), nav)
+    }
+
+    @Test
+    fun theReviewOfAnEntryFollowsItsRename() = withCatalogue("msgid \"nav.home\"\nmsgstr \"Home\"\n") {
+        myFixture.addFileToProject(FRENCH, "$HEADER\nmsgid \"nav.home\"\nmsgstr \"Accueil\"\n")
+        val store = ReviewStore.getInstance(project).apply { reviewer = { "Alice <alice@example.com>" } }
+        val root = ReviewLocation.rootOf(project, null)!!
+        WriteCommandAction.runWriteCommandAction(project) {
+            store.enable(root)
+            store.decide(root, "fr", ReviewKey("messages", "nav.home"), ReviewState.APPROVED, "Accueil")
+        }
+        myFixture.configureByText("App.tsx", component("i18n._(\"nav.ho<caret>me\")"))
+        TestDialogManager.setTestInputDialog(object : TestInputDialog {
+            override fun show(message: String): String = "nav.start"
+            override fun show(message: String, validator: InputValidator?): String = "nav.start"
+        })
+
+        RenameI18nKeyHandler().invoke(project, myFixture.editor, myFixture.file, DataContext.EMPTY_CONTEXT)
+
+        assertTrue(store.reviews(root, "fr").keys == setOf(ReviewKey("messages", "nav.start")), "${store.reviews(root, "fr").keys}")
     }
 
     // ── Written without a call site: Sync Keys, Fill missing, import ──────────

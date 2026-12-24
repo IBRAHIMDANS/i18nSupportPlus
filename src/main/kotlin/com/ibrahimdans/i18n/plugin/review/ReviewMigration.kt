@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
@@ -19,7 +20,7 @@ data class ReviewSpot(val root: VirtualFile, val locale: String, val key: Review
 /**
  * The reviews at [from] — the key's own and every key below it — to be filed under [to].
  *
- * [flat] for a key whose dots are part of its name, an Angular `@@id`: only its own review moves,
+ * [flat] for a key whose dots are part of its name, an Angular `@@id`, a PO or Symfony XLIFF key: only its own review moves,
  * `home.title` stays when `home` is renamed, whatever the module's key separator.
  */
 data class ReviewMove(val from: ReviewSpot, val to: ReviewKey, val flat: Boolean = false)
@@ -120,7 +121,7 @@ object ReviewMigration {
         val place = placeOf(element) ?: return null
         val from = ReviewSpot(place.root, place.locale, place.key(place.namespace, place.path))
         val to = place.key(namespace ?: place.namespace, path(place.path))
-        return if (to == from.key) null else ReviewMove(from, to)
+        return if (to == from.key) null else ReviewMove(from, to, place.flat)
     }
 
     /** [elements]' spots, the elements of reviews-free modules left out. */
@@ -166,7 +167,7 @@ object ReviewMigration {
 
     // ── Helpers ────────────────────────────────────────────────────────────────
 
-    private class Place(val root: VirtualFile, val locale: String, val namespace: String, val path: List<String>, val config: Config) {
+    private class Place(val root: VirtualFile, val locale: String, val namespace: String, val path: List<String>, val config: Config, val flat: Boolean) {
 
         /** [keyPath] in [inNamespace], as the tool window spells it then files its review. */
         fun key(inNamespace: String, keyPath: List<String>): ReviewKey {
@@ -189,9 +190,10 @@ object ReviewMigration {
         val module = if (config.modules.isEmpty()) null
             else ModuleSources.owner(config.modules, ModuleSources.FilePath.of(virtualFile, project.basePath ?: ""))
         val root = ReviewLocation.rootOf(project, module)?.takeIf { ReviewStore.getInstance(project).isEnabled(it) || KeyNotes.existIn(it) } ?: return null
-        val path = TranslationFileKeys.pathOf(element).takeIf { it.isNotEmpty() } ?: return null
+        val whole = TranslationPsi.wholeKeyOf(element)
+        val path = (whole?.let(::listOf) ?: TranslationPsi.ownPathOf(element) ?: TranslationFileKeys.pathOf(element)).takeIf { it.isNotEmpty() } ?: return null
         val source = TranslationFileScope.sourceOf(file) ?: return null
         val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
-        return Place(root, TranslationDataLoader.extractLocale(source), namespace, path, config)
+        return Place(root, TranslationDataLoader.extractLocale(source), namespace, path, config, flat = whole != null)
     }
 }

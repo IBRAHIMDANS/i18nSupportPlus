@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.intellij.codeInsight.daemon.HighlightDisplayKey
 import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
@@ -195,6 +196,7 @@ private class AddMissingKeyFix(private val path: List<String>) : LocalQuickFix {
         val source = TranslationFileScope.sourceOf(file) ?: return
         val config = Settings.getInstance(project).config()
         val key = path.fold("") { spelled, segment -> KeySpelling.child(config, spelled, segment) }
-        DialogViewModel(project).saveTranslation(source, KeysSynchronizer().buildFullKey(key, config), "")
+        val result = DialogViewModel(project).saveTranslation(source, KeysSynchronizer().buildFullKey(key, config), "")
+        PluginNotifications.notifyRefused(project, listOf(source.displayPath to result))
     }
 }

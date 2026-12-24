@@ -31,6 +31,13 @@ printf '{"title": "Caf\xe9"}\n' > "$work/latin1/fr.json"
 printf '{"title": "Title"}\n' > "$work/malformed/en.json"
 printf '{"title": \n' > "$work/malformed/fr.json"
 
+# An earlier copy of a project, for --since: a source text changed, a translation left behind, a key added.
+mkdir -p "$work/before" "$work/after"
+printf '{"title": "Title", "save": "Save"}\n' > "$work/before/en.json"
+printf '{"title": "Titre", "save": "Enregistrer"}\n' > "$work/before/fr.json"
+printf '{"title": "New title", "save": "Save", "close": "Close"}\n' > "$work/after/en.json"
+printf '{"title": "Titre", "save": "Sauver"}\n' > "$work/after/fr.json"
+
 cases=()
 for example in examples/*/; do
   example=${example%/}
@@ -43,6 +50,7 @@ for fixture in cli/src/test/resources/*/ "$work/latin1" "$work/malformed"; do
 done
 cases+=("--help" "--format yaml" "--max-problems -1" "--max-problems" "--unknown" "examples/simple examples/lingui")
 cases+=("examples/simple --code --locales examples/simple")
+cases+=("$work/after --since $work/before" "$work/after --since $work/before --max-problems 1")
 
 failed=0
 for args in "${cases[@]}"; do

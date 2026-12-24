@@ -148,21 +148,21 @@ class TableContextMenuTest : PlatformBaseTest() {
     @Test
     fun `keys of a format without deletion are told before the question, which counts the others`() {
         val json = addFileToProject("locales/en/common.json", """{"dead": "x", "ok": "OK"}""")
-        val bundle = addFileToProject("src/main/resources/messages.properties", "home=Home\n")
-        addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        val catalogue = addFileToProject("src/i18n/translations.ts", "export const translations = {\n  en: { home: 'Home' },\n  fr: { home: 'Accueil' },\n};\n")
+        val before = ReadAction.compute<String, RuntimeException> { catalogue.text }
         val host = host()
 
-        val refused = delete(host, "home")
-        Assertions.assertTrue("messages.properties" in refused.single(), "$refused")
+        val refused = delete(host, "translations:home")
+        Assertions.assertTrue("translations.ts" in refused.single(), "$refused")
         Assertions.assertEquals(0, host.refreshed, "nothing deleted")
 
-        val asked = delete(host, "common:dead", "home").single()
-        Assertions.assertTrue("common:dead" in asked && "messages.properties" in asked, asked)
-        Assertions.assertFalse("  home" in asked, asked)
+        val asked = delete(host, "common:dead", "translations:home").single()
+        Assertions.assertTrue("common:dead" in asked && "translations.ts" in asked, asked)
+        Assertions.assertFalse("  translations:home" in asked, asked)
         Assertions.assertEquals(1, host.refreshed)
         ReadAction.run<RuntimeException> {
             Assertions.assertFalse("dead" in json.text, json.text)
-            Assertions.assertEquals("home=Home\n", bundle.text)
+            Assertions.assertEquals(before, catalogue.text)
         }
     }
 

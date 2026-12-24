@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.mcp
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.history.Freshness
 import com.ibrahimdans.i18n.plugin.history.KeyFreshness
@@ -372,6 +373,19 @@ class TranslationAgentToolsTest : PlatformBaseTest() {
         val text = text(de)
         Assertions.assertTrue("\"Alles abbrechen\"" in text && "\"Alle {{what}} speichern\"" in text, text)
         Assertions.assertEquals(ReviewState.APPROVED, store().reviews(root, "de").getValue(ReviewKey("common", "cancel")).state, "not marked")
+    }
+
+    /** `user` is a text there, below which no key can be written: it was listed as written. */
+    @Test
+    fun `a value its file refuses is told with the reason, never listed as written`() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.json", """{"title": "Title", "user": {"name": "Name"}}""")
+        val de = myFixture.addFileToProject("locales/de/common.json", """{"user": "Benutzer"}""")
+
+        val result = tools().write(null, "de", mapOf("common:title" to "Titel", "common:user.name" to "Name"), "codex")
+
+        Assertions.assertEquals(listOf("common:title"), result.written)
+        Assertions.assertEquals("Not written: " + WriteResult.CONFLICT.reason(), result.rejected["common:user.name"])
+        Assertions.assertTrue("Benutzer" in FileDocumentManager.getInstance().getDocument(de.virtualFile)!!.text)
     }
 
     @Test

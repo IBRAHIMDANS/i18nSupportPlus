@@ -137,21 +137,25 @@ class CleanupUnusedKeysAction : AnAction() {
 
     /**
      * Deletes [selected] in one command around each module's own: a single undo restores them all. The keys
-     * of a format without deletion are left, and told apart, as are those another key refers to the anchor of.
+     * of a format without deletion are left, and told apart, as are those another key refers to the anchor of,
+     * and those the default file of their resource bundle still holds.
      */
     internal fun delete(project: Project, selected: List<Orphan>) {
         var entries = 0
+        var deleted = 0
         val left = mutableListOf<List<String>>()
         val anchored = mutableListOf<Pair<String, List<String>>>()
+        val fallbacks = mutableMapOf<String, List<String>>()
         CommandProcessor.getInstance().executeCommand(project, {
             selected.groupBy({ it.first }, { it.second.key }).forEach { (module, keys) ->
                 val deletion = TranslationKeyDeletion.delete(project, keys, module)
                 entries += deletion.entries
+                deleted += deletion.deleted.size
                 left += deletion.left.values
                 anchored += deletion.anchored.toList()
+                fallbacks += deletion.fallbacks
             }
         }, PluginBundle.message("action.cleanup.command"), null)
-        val deleted = selected.size - left.size - anchored.size
         LOG.info("Clean Up Keys with No Reference: $deleted keys deleted, $entries locale entries, ${left.size + anchored.size} keys left")
         if (deleted > 0) {
             PluginNotifications.notify(
@@ -164,6 +168,14 @@ class CleanupUnusedKeysAction : AnAction() {
             PluginNotifications.notify(
                 project,
                 TranslationKeyDeletion.anchoredMessage(anchored.map { it.first }, anchored.flatMap { it.second }),
+                NotificationType.WARNING,
+                PluginBundle.message("action.cleanup.title")
+            )
+        }
+        if (fallbacks.isNotEmpty()) {
+            PluginNotifications.notify(
+                project,
+                TranslationKeyDeletion.fallbackMessage(fallbacks).replace("\n", "<br/>"),
                 NotificationType.WARNING,
                 PluginBundle.message("action.cleanup.title")
             )

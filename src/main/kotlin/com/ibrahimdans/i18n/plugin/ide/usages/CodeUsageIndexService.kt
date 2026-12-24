@@ -389,13 +389,15 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         val asked = readStep { Asked(project, config, module) }
         // The words the dynamic search looked for, on behalf of the whole batch: a literal it found for one
         // key may reach another.
-        val words = DynamicKeyUsages.searchWords(keys.toList(), config.nsSeparator, config.keySeparator)
+        val spelled = keys.associateWith { asked.scopeSpelled(it) ?: it }
+        val words = DynamicKeyUsages.searchWords((keys + spelled.values).distinct(), config.nsSeparator, config.keySeparator)
         val shapes = synchronized(this) {
             sites.sites().filterIsInstance<DynamicSite>()
                 .filter { site -> asked.covers(site.host) && (site.isKey || words.any { containsWord(site.text, it) }) }
                 .mapTo(mutableSetOf()) { it.shape }
         }
-        return DynamicReach.reached(keys, shapes, config.nsSeparator, config.keySeparator)
+        val reached = DynamicReach.reached((keys + spelled.values).distinct(), shapes, config.nsSeparator, config.keySeparator)
+        return keys.filterTo(mutableSetOf()) { it in reached || spelled[it] in reached }
     }
 
     /** The places using one key, as the searches it replaces sorted them: the calls, the linking values, the prefixed calls. */
@@ -423,11 +425,26 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
             val namespaces = query.namespace?.let { listOf(it) } ?: defaultNamespaces
             // `t('step_one')` writes the form whole: the key may not be a plural, or be asked by its form.
             val calls = listOf(query.bareKey, KeySpelling.pathOf(key)).distinct()
-                .flatMapTo(sortedSetOf(USAGE_ORDER)) { calls(it, namespaces) }
+                .flatMapTo(sortedSetOf(USAGE_ORDER)) { calls(it, namespaces) + scopedCalls(key, it) }
             val linking = linked
                 .filter { it.key == key && covers(it.file.path) && query.words.any { word -> containsWord(it.text, word) } }
                 .mapTo(sortedSetOf(USAGE_ORDER)) { it.usage }
             return Found(calls, linking, prefixed(key))
+        }
+
+        /**
+         * [key] as the code writes it when its namespace is a key scope: Laravel reads `messages:title` as
+         * `messages.title`, a package's `courier::messages:title` as `courier::messages.title`. Null for any other key.
+         */
+        fun scopeSpelled(key: String, path: String = KeySpelling.pathOf(key)): String? =
+            KeySpelling.namespaceOf(key)?.takeIf { it in keyScopes }?.let { it + config.keySeparator + path }
+
+        /** The call sites naming [key], of path [bareKey], by its scope: a text site is cut at the namespace separator. */
+        private fun scopedCalls(key: String, bareKey: String): Set<KeyUsage> {
+            val spelled = scopeSpelled(key, bareKey) ?: return emptySet()
+            val ns = config.nsSeparator
+            return if (ns.isEmpty() || ns !in spelled) calls(spelled, emptyList())
+                else calls(spelled.substringAfter(ns), listOf(spelled.substringBefore(ns)))
         }
 
         /** The call sites naming [bareKey] or a key under it, in one of [namespaces]. */

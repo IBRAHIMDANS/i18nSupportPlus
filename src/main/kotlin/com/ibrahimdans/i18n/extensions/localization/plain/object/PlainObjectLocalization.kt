@@ -15,6 +15,7 @@ class PlainObjectLocalization : Localization<PsiElement> {
             .filter {it != PlainTextFileType.INSTANCE}
             .map {LocalizationFileType(it, listOf("pot"))}
     override fun contentGenerator(): ContentGenerator = PlainObjectContentGenerator()
+    override fun writes() = FormatWrites(values = true, deletion = false, renaming = true, emptyFile = null)
     override fun referenceAssistant(): TranslationReferenceAssistant<PsiElement> = PlainObjectReferenceAssistant()
     override fun elementsTree(file: PsiElement): Tree<PsiElement> = PlainObjectTextTree(file)
     override fun matches(localizationFileType: LocalizationFileType, file: WorkspaceFile?, fileNames: List<String>): Boolean {

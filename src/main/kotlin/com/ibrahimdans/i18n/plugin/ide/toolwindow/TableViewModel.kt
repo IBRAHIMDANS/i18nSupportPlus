@@ -356,7 +356,7 @@ class TableViewModel {
         return try {
             DialogViewModel(project).saveTranslation(
                 source, KeysSynchronizer().buildFullKey(key, Settings.getInstance(project).config()), value
-            )
+            ).written
         } catch (e: RuntimeException) {
             false
         }

@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.extensions.localization.plain.`object`
 
 import com.ibrahimdans.i18n.ContentGenerator
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
@@ -65,14 +66,14 @@ class PlainObjectContentGenerator : ContentGenerator {
         return ext == "po" || ext == "pot"
     }
 
-    override fun generateTranslationEntry(item: PsiElement, key: String, value: String) =
+    override fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult =
         insertEntry(item, key, value, explicitId = false)
 
     /** Writes [key]'s entry, flagged as a Lingui explicit id when [explicitId]. */
-    private fun insertEntry(item: PsiElement, key: String, value: String, explicitId: Boolean) {
-        val file = item.containingFile ?: return
+    private fun insertEntry(item: PsiElement, key: String, value: String, explicitId: Boolean): WriteResult {
+        val file = item.containingFile ?: return WriteResult.UNSUPPORTED
         val manager = PsiDocumentManager.getInstance(item.project)
-        val document = manager.getDocument(file) ?: return
+        val document = manager.getDocument(file) ?: return WriteResult.UNSUPPORTED
         val marker = if (explicitId) "$LINGUI_EXPLICIT_ID\n" else ""
         val entry = marker + generateContent(listOf(Literal(key)), value)
 
@@ -99,6 +100,7 @@ class PlainObjectContentGenerator : ContentGenerator {
         // leaves the last one exactly as it was, which may be mid-line.
         if (!document.text.endsWith("\n")) document.insertString(document.textLength, "\n")
         manager.commitDocument(document)
+        return WriteResult.WRITTEN
     }
 
     /**
@@ -153,10 +155,10 @@ class PlainObjectContentGenerator : ContentGenerator {
      * source text read that way looks like an id, and flagging it would leave the macro without
      * its message. The catalogue it is copied from knows which it is.
      */
-    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?) {
+    override fun generate(element: PsiElement, fullKey: FullKey, unresolved: List<Literal>, translationValue: String?): WriteResult {
         val key = unresolved.joinToString(".") { it.text }
         val explicitId = isLinguiCatalogue(element) && (flaggedElsewhere(element, key) ?: !fullKey.sourceText)
-        insertEntry(element, key, translationValue ?: "", explicitId)
+        return insertEntry(element, key, translationValue ?: "", explicitId)
     }
 
     /**

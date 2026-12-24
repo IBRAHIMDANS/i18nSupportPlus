@@ -1,6 +1,9 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.FormatWrites
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.TranslationSource
+import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -86,6 +89,30 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
             resolveCompositeKey(fullKey.compositeKey, source)?.takeIf { it.unresolved.isEmpty() }?.element
         }
 
+    /**
+     * The values of [key] in [sources], those of a file only inheriting it left out, a group of keys in one of
+     * them included, for a move to refuse it; none in a format no key is deleted from.
+     */
+    internal fun movableValuesOf(sources: List<LocalizationSource>, key: String, config: Config): List<PsiElement> =
+        nodesOf(KeysSynchronizer().buildFullKey(key, config), TranslationFileRouting.filesOf(key, sources, config))
+            .filterNot { it.isInherited() }
+            .mapNotNull { node ->
+                val value = node.value()
+                TranslationPsi.propertyOf(value)?.let { TranslationPsi.entryOf(it)?.literal ?: TranslationPsi.valueOf(it) }
+                    ?: value.takeIf { TranslationPsi.deletableOf(it) != null || TranslationPsi.isProperties(it) }
+            }
+
+    /** Every source the plugin resolves a key in is read through a Localization. */
+    @Suppress("UNCHECKED_CAST")
+    private fun localized(source: TranslationSource<PsiElement, *>): LocalizationSource = source as LocalizationSource
+
+    /** The files of the translations [reference] finds whose format declares [can] false, as a message names them. */
+    internal fun filesWithout(reference: I18nReference, can: (FormatWrites) -> Boolean): List<String> =
+        reference.references.map { it.reference }.filter { it.unresolved.isEmpty() }
+            .map { localized(it.localizationSource) }
+            .filterNot { can(it.localization.writes()) }
+            .map { it.displayPath }.distinct().sorted()
+
     /** [valuesOf] for [key] as the table spells it, in those of [sources] that may hold it: what deleting it deletes. */
     internal fun valuesOf(sources: List<LocalizationSource>, key: String, config: Config): List<PsiElement> =
         valuesOf(KeysSynchronizer().buildFullKey(key, config), TranslationFileRouting.filesOf(key, sources, config))
@@ -98,7 +125,7 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun <K> anchoredAmong(values: Map<K, List<PsiElement>>): Map<K, List<String>> {
         val anchored = linkedMapOf<K, List<String>>()
         while (true) {
-            val properties = (values - anchored.keys).mapValues { (_, found) -> found.mapNotNull { TranslationPsi.propertyOf(it) } }
+            val properties = (values - anchored.keys).mapValues { (_, found) -> found.mapNotNull { TranslationPsi.deletableOf(it) } }
             val anchoring = TranslationPsi.anchoring(properties.values.flatten())
             if (anchoring.isEmpty()) return anchored
             properties.forEach { (key, held) ->
@@ -111,11 +138,26 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun anchoredMessage(keys: Collection<String>, files: Collection<String>): String =
         PluginBundle.message("action.key.anchored", keys.joinToString(), files.distinct().sorted().joinToString())
 
+    /** The files of [fallbacks] ([TranslationPsi.fallbacksLeft]), each with its keys, [shown] of them at most. */
+    internal fun fallbackLines(fallbacks: Map<String, List<String>>, shown: Int = Int.MAX_VALUE): List<String> =
+        fallbacks.map { (file, keys) -> "$file: ${keys.take(shown).joinToString()}" + if (keys.size > shown) ", …" else "" }
+
+    /** Says that the keys of [fallbacks] are still in the default file of their resource bundle. */
+    internal fun fallbackMessage(fallbacks: Map<String, List<String>>): String =
+        PluginBundle.message("action.key.fallback.left", fallbackLines(fallbacks, OrphanKeyDeleter.CONFIRMATION_PREVIEW).joinToString("\n") { "  $it" })
+
     /**
-     * What a deletion did: the locale [entries] deleted, and the keys left whole, each with the files that prevent it:
+     * What a deletion did: the locale [entries] deleted and the keys they were of, [deleted], and the keys left whole, each with the files that prevent it:
      * [left], no key can be deleted from them; [anchored], other keys refer to its anchor ([anchoredAmong]).
+     * [fallbacks]: the deleted keys still in the default file of their resource bundle ([TranslationPsi.fallbacksLeft]).
      */
-    internal class Deletion(val entries: Int, val left: Map<String, List<String>>, val anchored: Map<String, List<String>>)
+    internal class Deletion(
+        val entries: Int,
+        val deleted: Set<String>,
+        val left: Map<String, List<String>>,
+        val anchored: Map<String, List<String>>,
+        val fallbacks: Map<String, List<String>>,
+    )
 
     /** [delete], for a caller that needs the number of deleted locale entries only. */
     internal fun deleteKeys(project: Project, keys: List<String>, module: ModuleConfig? = null): Int = delete(project, keys, module).entries
@@ -132,6 +174,8 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun delete(project: Project, keys: List<String>, module: ModuleConfig? = null): Deletion {
         var left = emptyMap<String, List<String>>()
         var anchored = emptyMap<String, List<String>>()
+        var fallbacks = emptyMap<String, List<String>>()
+        var deleted = emptySet<String>()
         val (properties, reviews) = ReadAction.compute<Pair<List<PsiElement>, List<ReviewSpot>>, RuntimeException> {
             // One source load for the whole batch, not one per key; [module]'s files only.
             val sources = ModuleSources.sourcesOf(project, module)
@@ -139,7 +183,11 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
             val values = keys.associateWith { valuesOf(sources, it, config) }
             left = values.mapValues { OrphanKeyDeleter.undeletableFilesOf(it.value) }.filterValues { it.isNotEmpty() }
             anchored = anchoredAmong(values - left.keys)
-            val found = (values - left.keys - anchored.keys).values.flatten().mapNotNull { TranslationPsi.propertyOf(it) }
+            val deletable = (values - left.keys - anchored.keys)
+                .mapValues { (_, found) -> found.mapNotNull { TranslationPsi.deletableOf(it) } }.filterValues { it.isNotEmpty() }
+            deleted = deletable.keys
+            val found = deletable.values.flatten()
+            fallbacks = TranslationPsi.fallbacksLeft(found)
             found to ReviewMigration.spotsOf(found)
         }
         WriteCommandAction.writeCommandAction(project)
@@ -150,6 +198,6 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
                 deletePropertiesAndSeparators(properties)
                 ReviewMigration.remove(project, reviews)
             }
-        return Deletion(properties.size, left, anchored)
+        return Deletion(properties.size, deleted, left, anchored, fallbacks)
     }
 }

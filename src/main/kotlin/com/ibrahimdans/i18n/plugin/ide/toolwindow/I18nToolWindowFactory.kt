@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.plugin.ide.browser.RuntimeMissingKeys
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
@@ -23,7 +24,11 @@ class I18nToolWindowFactory : ToolWindowFactory {
         // The tool window closes contents (an export's report); its own stays.
         content.isCloseable = false
         toolWindow.contentManager.addContent(content)
-        watchTranslationFiles(project, toolWindow, panel, content)
+        val missingKeys = RuntimeMissingKeysTab(project, toolWindow.contentManager, content, onCreated = panel::refresh)
+        project.messageBus.connect(content).subscribe(RuntimeMissingKeys.CHANGED, RuntimeMissingKeys.Listener { missingKeys.refresh() })
+        // Those reported before the tool window was first opened.
+        missingKeys.refresh()
+        watchTranslationFiles(project, toolWindow, panel, content, missingKeys)
     }
 
     /**
@@ -39,7 +44,8 @@ class I18nToolWindowFactory : ToolWindowFactory {
         project: Project,
         toolWindow: ToolWindow,
         panel: I18nToolWindowPanel,
-        content: Content
+        content: Content,
+        missingKeys: RuntimeMissingKeysTab,
     ) {
         val matcher = TranslationSourceMatcher(project)
         matcher.rememberDisplayedSources()
@@ -48,6 +54,7 @@ class I18nToolWindowFactory : ToolWindowFactory {
             isVisible = { toolWindow.isVisible },
             reload = {
                 panel.refresh()
+                missingKeys.refresh()
                 // Lets the next content change be recognised, new files included.
                 matcher.rememberDisplayedSources()
             },

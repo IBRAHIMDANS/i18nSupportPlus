@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.context.KeyNotes
@@ -35,6 +36,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -596,13 +598,13 @@ internal object MachineFill {
      * while it is still that one — edited since, it is left as it is; any other key only fills a
      * missing or blank value, or a fuzzy PO draft. With [marks], each value written — not one left as it is — is marked
      * to review in the same command, reviews turned on under the root first: one Ctrl+Z, named
-     * [command], undoes the values and their marks.
+     * [command], undoes the values and their marks. Returns the values the files refused, which the user is told.
      */
     fun write(
         project: Project, module: ModuleConfig?, accepted: Map<String, Map<String, String>>, marks: ReviewMarks? = null,
         replaced: Map<String, Map<String, String>> = emptyMap(), command: String = PluginBundle.message("action.fill.command"),
-    ) {
-        if (accepted.values.all { it.isEmpty() }) return
+    ): List<Refusal> {
+        if (accepted.values.all { it.isEmpty() }) return emptyList()
         val config = Settings.getInstance(project).config()
         val synchronizer = KeysSynchronizer()
         val sources = ReadAction.compute<List<LocalizationSource>, RuntimeException> { TranslationDataLoader.findSources(project, module) }
@@ -612,6 +614,7 @@ internal object MachineFill {
         val order = referenceKeys.withIndex().associate { (index, key) -> key to index }
         val placed = synchronizer.orderOf(referenceKeys, config)
         val viewModel = DialogViewModel(project)
+        val refused = mutableListOf<Refusal>()
         WriteCommandAction.writeCommandAction(project)
             .withName(command)
             .withGlobalUndo()
@@ -625,7 +628,9 @@ internal object MachineFill {
                         val filled = !now.isNullOrBlank() && target !in drafts[key].orEmpty()
                         if (if (seen == null) filled else now != seen) return@filter false
                         val file = translationFileFor(key, target, sources, config) ?: return@filter false
-                        viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
+                        val result = viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
+                        if (result.refused) refused += Refusal(target, key, result)
+                        result.written
                     }
                 }
                 if (marks != null) {
@@ -633,7 +638,12 @@ internal object MachineFill {
                     markWritten(project, marks.root, written, marks.origins, marks.sources) { ReviewKey.fromSpelling(it, defaultNamespace) }
                 }
             }
+        PluginNotifications.notifyRefused(project, refused.map { "${it.key} (${it.locale})" to it.result })
+        return refused
     }
+
+    /** The value of [key] in [locale] that its file did not take, and why. */
+    class Refusal(val locale: String, val key: String, val result: WriteResult)
 
     /**
      * The keys of the reference locale among [sources], in the order its files list them: a key the

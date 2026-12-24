@@ -5,7 +5,7 @@ import { dirname, join, resolve } from 'node:path'
 
 const PREFIX = '/__i18n-support-plus/'
 /** What the page may ask, as the IDE names it. */
-const ACTIONS = new Set(['open', 'values', 'write'])
+const ACTIONS = new Set(['open', 'values', 'write', 'missing'])
 const MAX_BODY = 100_000
 const LOOPBACK = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1'])
 
@@ -54,12 +54,12 @@ async function bodyOf(request) {
 async function relay(action, asked, directory, links, timeout) {
   const link = await findLink(directory, links)
   if (!link) return { result: 'no ide' }
-  const { namespace, key, locale, value, expected } = asked
+  const { namespace, key, locale, value, expected, keys } = asked
   try {
     // 127.0.0.1: the IDE does not listen on IPv6, which `localhost` may mean.
     const response = await fetch(`http://127.0.0.1:${link.port}/i18n-support-plus/${action}`, {
       method: 'POST',
-      body: JSON.stringify({ token: link.token, namespace, key, locale, value, expected, directory: resolve(directory) }),
+      body: JSON.stringify({ token: link.token, namespace, key, locale, value, expected, keys, directory: resolve(directory) }),
       signal: AbortSignal.timeout(timeout),
     })
     return await response.json()

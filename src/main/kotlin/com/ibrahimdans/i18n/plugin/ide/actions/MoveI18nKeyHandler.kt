@@ -4,7 +4,9 @@ import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.TranslationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
+import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
@@ -26,9 +28,11 @@ import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.deletePropertyAndSeparator
+import com.ibrahimdans.i18n.plugin.utils.hostVirtualFile
 import com.ibrahimdans.i18n.plugin.utils.of
 import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.ibrahimdans.i18n.plugin.utils.sourcesOf
+import com.intellij.json.psi.JsonLiteral
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -45,6 +49,7 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.HtmlBuilder
+import com.intellij.openapi.vfs.ReadonlyStatusHandler
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -130,8 +135,12 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
     override fun update(e: AnActionEvent) {
         val editor = e.getData(CommonDataKeys.EDITOR)
         val psiFile = e.getData(CommonDataKeys.PSI_FILE)
-        e.presentation.isEnabledAndVisible =
-            editor != null && psiFile != null && findI18nReference(editor, psiFile) != null
+        val reference = if (editor != null && psiFile != null) findI18nReference(editor, psiFile) else null
+        val left = reference?.let { found -> TranslationKeyDeletion.filesWithout(found) { it.deletion } }.orEmpty()
+        e.presentation.isVisible = reference != null
+        e.presentation.isEnabled = reference != null && left.isEmpty()
+        e.presentation.description = if (left.isEmpty()) templatePresentation.description
+            else PluginBundle.message("action.key.format.unsupported", left.joinToString())
     }
 
     override fun actionPerformed(e: AnActionEvent) {
@@ -216,30 +225,55 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         )
         if (left.isNotEmpty() && !confirmsLeft(project, keyPath, left, title)) return
 
+        val files = ReadAction.compute<List<VirtualFile>, RuntimeException> { filesOf(sourceLeaves, codeUsages, targets) }
+        val readOnly = ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(files).readonlyFiles
+        if (readOnly.isNotEmpty()) return refuse(project, stoppedMessage(keyPath, readOnly.map { it.name to WriteResult.READ_ONLY }))
+
+        val fallbacks = fallbacksOf(sourceLeaves)
+        var refused = emptyList<Pair<String, WriteResult>>()
         // Global and without confirmation: the review file it may rewrite has no editor.
         WriteCommandAction.writeCommandAction(project)
             .withName(PluginBundle.message("action.move.title"))
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
-            .run<RuntimeException> { execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
+            .run<RuntimeException> { refused = execute(project, sourceLeaves, codeUsages, resolved.compositeKey, targetNs, targets) }
+        when {
+            refused.isNotEmpty() -> refuse(project, stoppedMessage(keyPath, refused))
+            fallbacks.isNotEmpty() -> Messages.showInfoMessage(project, TranslationKeyDeletion.fallbackMessage(fallbacks), title)
+        }
         onMoved()
     }
+
+    /** The default files of a resource bundle that still hold the key of [leaves] once it is moved ([TranslationPsi.fallbacksLeft]). */
+    internal fun fallbacksOf(leaves: List<PsiElement>): Map<String, List<String>> =
+        ReadAction.compute<Map<String, List<String>>, RuntimeException> { TranslationPsi.fallbacksLeft(leaves.mapNotNull(::toPropertyElement)) }
+
+    /** Says that the key at [keyPath] stays where it is, [refused] being the files that stopped its move. */
+    internal fun stoppedMessage(keyPath: String, refused: List<Pair<String, WriteResult>>): String =
+        PluginBundle.message("action.move.stopped", keyPath, WriteResult.describe(refused).joinToString("\n"))
+
+    /** The files a move changes, to be made writable before it: one refused halfway would leave the key in two places. Needs a read action. */
+    internal fun filesOf(leaves: List<PsiElement>, usages: List<PsiElement>, targets: Map<PsiElement, MoveTarget>): List<VirtualFile> =
+        ((leaves + usages).mapNotNull { it.hostVirtualFile() } + targets.values.mapNotNull(MoveTargets::existingFile)).distinct()
 
     private fun refuse(project: Project, reason: String) =
         Messages.showErrorDialog(project, reason, PluginBundle.message("action.move.title"))
 
     /**
      * Why the key of [leaves] cannot leave its files, or null when it can: no key can be deleted from the format
-     * of one of them, one holds a group of keys or a list there, which would be written as a text, or another key
-     * refers to its YAML anchor.
+     * of one of them, one holds a group of keys or a list there, which would be written as a text, or code
+     * computing one, or another key refers to its YAML anchor.
      */
     internal fun sourceRefusal(leaves: List<PsiElement>, keyPath: String): String? = ReadAction.compute<String?, RuntimeException> {
         val undeletable = OrphanKeyDeleter.undeletableFilesOf(leaves)
-        val groups = TranslationPsi.fileNames(leaves.filterNot(TranslationPsi::isSingleValue))
+        val groups = TranslationPsi.fileNames(leaves.filterNot { it is JsonLiteral || TranslationPsi.isText(it) || TranslationPsi.isExpression(it) })
+        val expressions = TranslationPsi.fileNames(leaves.filter(TranslationPsi::isExpression))
         val anchoring = TranslationPsi.fileNames(TranslationPsi.anchoring(leaves.mapNotNull { TranslationPsi.propertyOf(it) }))
         when {
             undeletable.isNotEmpty() -> OrphanKeyDeleter.unsupportedMessage(undeletable)
             groups.isNotEmpty() -> PluginBundle.message("action.key.group", keyPath, groups.joinToString())
+            expressions.isNotEmpty() ->
+                PluginBundle.message("write.refused.message", WriteResult.describe(expressions.map { it to WriteResult.NOT_A_TEXT }).joinToString("\n"))
             anchoring.isNotEmpty() -> TranslationKeyDeletion.anchoredMessage(listOf(keyPath), anchoring)
             else -> null
         }
@@ -286,6 +320,10 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * Pure of any UI; intended to be called from within a [WriteCommandAction]. [targets] comes from
      * [planTargets] under a read action beforehand; a leaf without a target is not copied. Left out,
      * the targets are planned here, inside the write action.
+     *
+     * Returns the files that refused the key, with why, and empty once it is moved. One refusal leaves every
+     * source entry, call and review as it is: deleted there, the translation would be nowhere. The copies the
+     * other files took are taken back.
      */
     internal fun execute(
         project: Project,
@@ -294,18 +332,31 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         compositeKey: List<Literal>,
         targetNs: String,
         targets: Map<PsiElement, MoveTarget> = planTargets(project, sourceLeaves, targetNs),
-    ) {
+    ): List<Pair<String, WriteResult>> {
         val config = Settings.getInstance(project).config()
 
         // 0. Read before the PSI changes: where the reviews of the source entries live, and which
         //    code literals write the moved key — told by parsing them, which needs their key intact.
         val reviews = sourceLeaves.mapNotNull { ReviewMigration.moveOf(it, namespace = targetNs) }
         val movedKeys = movedKeysOf(sourceLeaves, compositeKey, config)
-        val rewrites = codeUsages.distinct().mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }
+        // Distinct once rewritten: two elements may stand for one literal, whose second edit would eat the text after it.
+        val rewrites = codeUsages.mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }.distinct()
 
         // 1. Copy into the target namespace, one file per source locale (created if missing).
-        sourceLeaves.forEach { leaf ->
-            targets[leaf]?.let { insertIntoTarget(project, leaf, it, ownKeyOf(leaf, compositeKey, config), targetNs, config) }
+        val copied = mutableListOf<Pair<MoveTarget, List<Literal>>>()
+        val refused = sourceLeaves.mapNotNull { leaf ->
+            val target = targets[leaf]
+            val isNew = target != null && MoveTargets.valueIn(project, target, ownKeyOf(leaf, compositeKey, config)) == null
+            val result = target?.let { insertIntoTarget(project, leaf, it, ownKeyOf(leaf, compositeKey, config), targetNs, config) }
+                ?: WriteResult.UNSUPPORTED
+            if (result.written && target != null && isNew) copied += target to ownKeyOf(leaf, compositeKey, config)
+            if (result.written) null
+            else (target?.let(MoveTargets::fileName) ?: TranslationPsi.fileNames(listOf(leaf)).joinToString()) to result
+        }
+        if (refused.isNotEmpty()) {
+            copied.mapNotNull { (target, key) -> MoveTargets.valueIn(project, target, key)?.let(::toPropertyElement) }
+                .forEach { if (it.isValid) deletePropertyAndSeparator(it) }
+            return refused
         }
 
         // 2. Remove the source entries, separating comma included: a bare delete()
@@ -322,6 +373,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
 
         // 4. The reviews follow the key to its new namespace, in each locale.
         ReviewMigration.move(project, reviews)
+        return emptyList()
     }
 
     // --- Read-phase collection ---
@@ -381,9 +433,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val keys = formsOf(project, key, module, config)
         // Moved in all its locales or in none: one inheriting the key has nothing of its own to move.
         if (TranslationKeyDeletion.inheritingFilesOf(sources, keys, config).isNotEmpty()) return null
-        val leaves = keys.flatMap { TranslationKeyDeletion.leafProperties(sources, it, config) }
-            // A group of keys in one locale is kept, for [move] to refuse it.
-            .mapNotNull { TranslationPsi.entryOf(it)?.literal ?: TranslationPsi.valueOf(it) }
+        // A group of keys in one locale is kept, for [move] to refuse it.
+        val leaves = keys.flatMap { TranslationKeyDeletion.movableValuesOf(sources, it, config) }
         val source = leaves.firstOrNull()?.containingFile?.let(TranslationFileScope::sourceOf) ?: return null
         val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
         return ResolvedKey(leaves.first(), KeySpelling.segmentsOf(group, config).map { Literal(it) }, mapOf(namespace to leaves))
@@ -419,7 +470,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
             val movedKeys = movedKeysOf(sourceLeaves, resolved.compositeKey, config)
             val left = found.filter { (_, element) -> element == null || rewriteOf(element, movedKeys, targetNs, config) == null }
             val all = (collectCodeUsages(sourceLeaves, resolved.sourceCodeElement) + found.mapNotNull { it.second }).distinct()
-            all to left.map { (usage, element) -> KeyCallSites.locationOf(element, usage) }.sorted()
+            val platformCalls = KeyCallSites.platformCallsOf(sourceLeaves.mapNotNull { toPropertyElement(it) })
+            all to (left.map { (usage, element) -> KeyCallSites.locationOf(element, usage) } + platformCalls).sorted()
         }
     }
 
@@ -510,7 +562,12 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      * context's base — `item_one` for `item` —, each form being moved under its own.
      */
     internal fun ownKeyOf(leaf: PsiElement, compositeKey: List<Literal>, config: Config): List<Literal> {
-        val name = TranslationPsi.propertyOf(leaf)?.let(TranslationPsi::nameOf) ?: return compositeKey
+        val name = TranslationPsi.propertyOf(leaf)?.let(TranslationPsi::nameOf)
+            ?: TranslationPsi.ownPathOf(leaf)?.lastOrNull()
+            // A `.properties` key is written whole: its last level is the form's name.
+            ?: leaf.takeIf(TranslationPsi::isProperties)?.let(TranslationFileKeys::pathOf)?.lastOrNull()
+                ?.let { if (config.keySeparator.isEmpty()) it else it.substringAfterLast(config.keySeparator) }
+            ?: return compositeKey
         val base = compositeKey.lastOrNull()?.text ?: return compositeKey
         val form = PluralKey.stripSuffix(name, config.pluralSeparator)
         val isForm = name != base && (form == base || ContextKey.split(form)?.first == base)
@@ -535,23 +592,20 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         compositeKey: List<Literal>,
         targetNs: String,
         config: Config,
-    ) {
-        val value = readPsiValue(leaf) ?: return
-        val target = MoveTargets.sourceOf(project, moveTarget) ?: return
+    ): WriteResult {
+        val value = readPsiValue(leaf) ?: return WriteResult.UNSUPPORTED
+        val target = MoveTargets.sourceOf(project, moveTarget) ?: return WriteResult.UNSUPPORTED
 
-        val ref = resolveCompositeKey(compositeKey, target) ?: return
-        val rootOrLeaf = ref.element?.value() ?: return
+        val ref = resolveCompositeKey(compositeKey, target) ?: return WriteResult.UNSUPPORTED
+        val rootOrLeaf = ref.element?.value() ?: return WriteResult.UNSUPPORTED
         val generator = target.localization.contentGenerator()
-        if (ref.unresolved.isEmpty()) {
-            updatePsiValue(rootOrLeaf, value, project)
-        } else if (generator.isSuitable(rootOrLeaf)) {
-            generator.generate(rootOrLeaf, fullKeyOf(targetNs, compositeKey, config), ref.unresolved, value)
+        return when {
+            ref.unresolved.isEmpty() -> TranslationPsi.replaceValue(rootOrLeaf, value, project)
+            generator.isSuitable(rootOrLeaf) -> generator.generate(rootOrLeaf, fullKeyOf(targetNs, compositeKey, config), ref.unresolved, value)
+            else -> WriteResult.CONFLICT
         }
     }
 
-
-    private fun updatePsiValue(element: PsiElement, newValue: String, project: Project) =
-        TranslationPsi.replaceValue(element, newValue, project)
 
     internal fun hasCollision(project: Project, targetNs: String, compositeKey: List<Literal>, caller: PsiElement, config: Config): Boolean =
         ReadAction.compute<Boolean, RuntimeException> {
@@ -604,7 +658,7 @@ private fun namespaceSeparatorOf(config: Config): String? = when {
     else -> config.nsSeparator
 }
 
-private fun toPropertyElement(element: PsiElement): PsiElement? = TranslationPsi.propertyOf(element)
+private fun toPropertyElement(element: PsiElement): PsiElement? = TranslationPsi.deletableOf(element)
 
 private fun readPsiValue(element: PsiElement): String? = TranslationPsi.readValue(element)
 
