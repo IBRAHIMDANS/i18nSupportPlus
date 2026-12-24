@@ -234,11 +234,13 @@ open class JsLang : Lang {
     override fun mayReadObject(element: PsiElement): Boolean = readsObject(element, OptionsExtractor::mayReturnObjects)
 
     private fun readsObject(element: PsiElement, returnsObjects: (PsiElement) -> Boolean): Boolean {
-        val literal = ComputedKeys.literalOf(element) ?: return false
+        // `t(KEY, …)`: the constant is the argument itself.
+        val constant = (element as? JSReferenceExpression)?.takeIf { it.parent is JSArgumentList }
+        val key: PsiElement = constant ?: ComputedKeys.literalOf(element) ?: return false
         // The call's other strings — `defaultValue: 'Menu'` — name nothing.
-        val argument = PsiTreeUtil.findFirstParent(literal) { it.parent is JSArgumentList } ?: return false
+        val argument = constant ?: PsiTreeUtil.findFirstParent(key) { it.parent is JSArgumentList } ?: return false
         if ((argument.parent as JSArgumentList).arguments.firstOrNull() !== argument) return false
-        return NEXT_INTL_RAW.canExtract(literal) || SVELTE_I18N_JSON.canExtract(literal) || returnsObjects(literal) ||
+        return NEXT_INTL_RAW.canExtract(key) || SVELTE_I18N_JSON.canExtract(key) || returnsObjects(key) ||
             ((argument.parent.parent as? JSCallExpression)?.methodExpression as? JSReferenceExpression)?.referenceName in VUE_OBJECT_FUNCTIONS
     }
 

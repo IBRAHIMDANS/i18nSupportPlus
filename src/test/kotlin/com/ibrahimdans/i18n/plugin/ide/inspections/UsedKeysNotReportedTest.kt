@@ -202,6 +202,19 @@ class UsedKeysNotReportedTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `returnObjects uses every key under the one a constant holds`() {
+        addFileToProject("src/keys.ts", "export const KEYS = { nav: 'nav' } as const;")
+        assertEquals(
+            listOf("x"),
+            unused(
+                """{"menu": {"home": "a"}, "nav": {"help": "b"}, "menus": {"x": "c"}}""",
+                "import { KEYS } from './keys';\nconst KEY = 'menu';\nconst OTHER = 'menus';\n" +
+                    "export const m = () => [i18n.t(KEY, { returnObjects: true }), i18n.t(KEYS.nav, { returnObjects: true }), i18n.t(OTHER)];",
+            ),
+        )
+    }
+
+    @Test
     fun `returnObjects false uses its own key only`() {
         assertEquals(listOf("home"), unused("""{"menu": {"home": "a"}}""", "export const m = () => i18n.t('menu', { returnObjects: false });"))
     }
