@@ -84,10 +84,19 @@ object TranslationPsi {
         else -> null
     }
 
-    /** The key-value holding [element] — itself too unless [strict] — or null. */
+    /**
+     * The key-value holding [element] — itself too unless [strict] — or null. Null for every format but
+     * JSON and YAML: a key of a `.properties`, PHP, PO or XLIFF file cannot be deleted through here.
+     */
     fun propertyOf(element: PsiElement, strict: Boolean = true): PsiElement? =
         if (isYaml(element)) YamlTranslationPsi.keyValueOf(element, strict)
         else PsiTreeUtil.getParentOfType(element, JsonProperty::class.java, strict)
+
+    /** The files of [elements] as a message names them, `fr/common.json`, each once. */
+    fun fileNames(elements: Collection<PsiElement>): List<String> =
+        elements.mapNotNull { it.containingFile?.originalFile?.virtualFile }.map { file ->
+            listOfNotNull(file.parent?.name, file.name).joinToString("/")
+        }.distinct().sorted()
 
     /**
      * The name element of the key-value whose value is [value] — a JSON property name, a YAML key, a

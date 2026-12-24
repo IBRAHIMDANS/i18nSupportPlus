@@ -9,6 +9,9 @@ import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
+import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.TestDialog
+import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiManager
 import com.intellij.testFramework.PlatformTestUtil
@@ -57,6 +60,37 @@ class OrphanKeyDeleterTest : PlatformBaseTest() {
     private fun deleteInModule(key: String, module: String) {
         val config = ModuleConfig(name = module, rootDirectory = "src/$module")
         PlatformTestUtil.waitForPromise(OrphanKeyDeleter(project, config).delete(KeysSynchronizer().buildFullKey(key)))
+    }
+
+    /** No key can be deleted from a `.properties` file: the others go, and the file is named. */
+    @Test
+    fun keysOfAFormatWithoutDeletion_areTold() {
+        addFileToProject("locales/en/common.json", """{"dead":"x","alive":"yes"}""")
+        val properties = addFileToProject("src/main/resources/messages.properties", "dead=Dead\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "dead=Mort\n")
+        val shown = mutableListOf<String>()
+        TestDialogManager.setTestDialog { shown += it; Messages.OK }
+        try {
+            deleteAll("common:dead", "messages:dead")
+        } finally {
+            TestDialogManager.setTestDialog(TestDialog.DEFAULT)
+        }
+
+        Assertions.assertNull(valueAt("locales/en/common.json", "dead"))
+        Assertions.assertEquals("dead=Dead\n", ReadAction.compute<String, RuntimeException> { properties.text })
+        Assertions.assertTrue("messages.properties" in shown.single(), "$shown")
+    }
+
+    /** Where another locale holds a group under the name of the key, the keys of the group are others: they stay. */
+    @Test
+    fun aGroupUnderTheKeysNameInAnotherLocale_isKept() {
+        addFileToProject("locales/en/common.json", """{"user":"User","alive":"yes"}""")
+        addFileToProject("locales/fr/common.json", """{"user":{"name":"Nom"},"alive":"oui"}""")
+
+        delete("common:user")
+
+        Assertions.assertNull(valueAt("locales/en/common.json", "user"))
+        Assertions.assertEquals("Nom", valueAt("locales/fr/common.json", "user", "name"))
     }
 
     @Test

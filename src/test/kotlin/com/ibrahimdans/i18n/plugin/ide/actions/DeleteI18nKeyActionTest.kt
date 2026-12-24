@@ -8,6 +8,7 @@ import com.intellij.json.psi.JsonFile
 import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialog
 import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.psi.PsiElement
@@ -96,6 +97,86 @@ class DeleteI18nKeyActionTest : PlatformBaseTest() {
         assertNull(valueAt("locales/en/common.json", "menu", "home"))
         assertNull(valueAt("locales/fr/common.json", "menu", "home"))
         assertEquals("À propos", valueAt("locales/fr/common.json", "menu", "about"))
+    }
+
+    /** The messages shown while the key at [marker] of [path] is deleted, every question answered yes. */
+    private fun deleteAt(path: String, marker: String): List<String> {
+        elementIn(path, marker)
+        val shown = mutableListOf<String>()
+        TestDialogManager.setTestDialog { shown += it; Messages.YES }
+        try {
+            myFixture.testAction(DeleteI18nKeyAction())
+            waitForAsyncWork()
+        } finally {
+            TestDialogManager.setTestDialog(TestDialog.DEFAULT)
+        }
+        return shown
+    }
+
+    /** `step_one` and `step_two` read as forms of one plural: the confirmation names both. */
+    @Test
+    fun theConfirmationNamesEveryKeyDeleted() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"step_one": "Sign in", "step_two": "Pay", "other": "x"}""")
+
+        val shown = deleteAt("locales/en/common.json", "step_one").single()
+
+        assertTrue("common:step_one" in shown && "common:step_two" in shown, shown)
+        assertNull(valueAt("locales/en/common.json", "step_two"))
+        assertEquals("x", valueAt("locales/en/common.json", "other"))
+    }
+
+    @Test
+    fun theConfirmationNamesEveryKeyDeletedWithAKeyInUse() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"step_one": "Sign in", "step_two": "Pay", "other": "x"}""")
+        addFileToProject("src/App.js", "export const label = (t) => t('common:step_one');")
+
+        val shown = deleteAt("locales/en/common.json", "step_one").single()
+
+        assertTrue("App.js:1" in shown, shown)
+        assertTrue("common:step_two" in shown, shown)
+    }
+
+    @Test
+    fun aFormatWithoutDeletionSaysSoInsteadOfAsking() = myFixture.runWithConfig(config) {
+        val file = addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+        var deleted = false
+        val shown = mutableListOf<String>()
+        TestDialogManager.setTestDialog { shown += it; Messages.YES }
+        try {
+            val plan = ReadAction.compute<DeleteI18nKeyAction.Plan, RuntimeException> { DeleteI18nKeyAction.planOf(project, "home", null) }
+            val closed = DeleteI18nKeyAction.confirmAndDelete(project, plan, "title") { deleted = true }
+            waitForAsyncWork()
+            assertEquals(false, closed)
+        } finally {
+            TestDialogManager.setTestDialog(TestDialog.DEFAULT)
+        }
+        assertEquals(false, deleted)
+        assertTrue("messages.properties" in shown.single(), "$shown")
+        assertEquals("home=Home\n", ReadAction.compute<String, RuntimeException> { file.text })
+    }
+
+    /** The call of a group deleted every key below it, the confirmation naming the group only. */
+    @Test
+    fun aGroupOfKeysIsNotDeletedFromTheCode() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"menu": {"home": "Home", "about": "About"}, "ok": "OK"}""")
+        addFileToProject("src/App.js", "export const labels = (t) => t('common:menu', { returnObjects: true });")
+
+        val shown = deleteAt("src/App.js", "menu")
+
+        assertEquals("Home", valueAt("locales/en/common.json", "menu", "home"))
+        assertEquals(1, shown.size, "$shown")
+    }
+
+    /** `menu.missing` refers to the deepest part that exists, `menu`: deleting it deleted the whole group. */
+    @Test
+    fun aMissingKeyOfAGroupDeletesNothing() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"menu": {"home": "Home", "about": "About"}, "ok": "OK"}""")
+        addFileToProject("src/App.js", "export const label = (t) => t('common:menu.missing');")
+
+        deleteAt("src/App.js", "missing")
+
+        assertEquals("Home", valueAt("locales/en/common.json", "menu", "home"))
     }
 
     /**

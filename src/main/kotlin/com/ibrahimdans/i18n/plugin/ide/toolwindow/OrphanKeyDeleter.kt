@@ -16,6 +16,7 @@ import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Messages
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.AppExecutorUtil
 import org.jetbrains.concurrency.CancellablePromise
@@ -52,7 +53,8 @@ internal class OrphanKeyDeleter(
 
     /**
      * Deletes every key of [fullKeys] the same way, in a single command: one undo restores
-     * them all. The promise yields each key with the sources it was looked up in.
+     * them all. The promise yields each key with the sources it was looked up in. The files whose
+     * format has no deletion are named once the others are done.
      */
     fun delete(fullKeys: List<FullKey>, onFinished: () -> Unit = {}): CancellablePromise<List<KeySources>> =
         ReadAction.nonBlocking<List<KeySources>> {
@@ -61,10 +63,24 @@ internal class OrphanKeyDeleter(
             .inSmartMode(project)
             .expireWith(project)
             .finishOnUiThread(ModalityState.defaultModalityState()) { sourcesByKey ->
-                if (sourcesByKey.any { it.second.isNotEmpty() }) deleteFromSources(sourcesByKey)
+                val left = if (sourcesByKey.any { it.second.isNotEmpty() }) deleteFromSources(sourcesByKey) else emptyList()
                 onFinished()
+                if (left.isNotEmpty()) {
+                    Messages.showInfoMessage(project, unsupportedMessage(left), PluginBundle.message("action.delete.key.title"))
+                }
             }
             .submit(AppExecutorUtil.getAppExecutorService())
+
+    /** The files holding one of [fullKeys] in a format no key can be deleted from. Needs a read action. */
+    fun undeletableFiles(fullKeys: List<FullKey>): List<String> =
+        undeletableFilesOf(fullKeys.flatMap { valuesOf(it, findSources(it)) })
+
+    /** The values of [fullKey] in [sources]; a locale holding a group of keys there has keys of its own, left alone. */
+    private fun valuesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<PsiElement> =
+        sources.mapNotNull { source ->
+            resolveCompositeKey(fullKey.compositeKey, source)
+                ?.takeIf { it.unresolved.isEmpty() }?.element?.takeUnless { it.isTree() }?.value()
+        }
 
     private fun findSources(fullKey: FullKey): List<LocalizationSource> {
         val sourceService = project.service<LocalizationSourceService>()
@@ -74,7 +90,8 @@ internal class OrphanKeyDeleter(
             .let { found -> scopeToModule(found) }
     }
 
-    private fun deleteFromSources(sourcesByKey: List<KeySources>) {
+    /** Deletes the keys and returns the files they could not be deleted from. */
+    private fun deleteFromSources(sourcesByKey: List<KeySources>): List<String> {
         // Collect first, then delete — both in one WriteCommandAction: a single undo restores
         // every key in every locale. Collecting inside it is what grants the PSI walk its read
         // access (the EDT no longer carries one) and keeps the lookup atomic with the deletion,
@@ -84,6 +101,7 @@ internal class OrphanKeyDeleter(
         // The deletion targets the whole property (not just its value, which used to leave a
         // dangling `"key":`) and removes the separating comma with it.
         val command = if (sourcesByKey.size > 1) "toolwindow.table.delete.orphans.command" else "toolwindow.table.delete.command"
+        var left = emptyList<String>()
         // Global and without confirmation: launched from the tool window, where no editor holds
         // the files, and the review file it may rewrite has none either.
         WriteCommandAction.writeCommandAction(project)
@@ -91,18 +109,14 @@ internal class OrphanKeyDeleter(
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> {
-                val properties = sourcesByKey.flatMap { (fullKey, sources) ->
-                    sources.mapNotNull { source ->
-                        val ref = resolveCompositeKey(fullKey.compositeKey, source) ?: return@mapNotNull null
-                        val element = ref.element
-                        if (ref.unresolved.isNotEmpty() || element == null) return@mapNotNull null
-                        TranslationPsi.propertyOf(element.value())
-                    }
-                }
+                val values = sourcesByKey.flatMap { (fullKey, sources) -> valuesOf(fullKey, sources) }
+                left = undeletableFilesOf(values)
+                val properties = values.mapNotNull { TranslationPsi.propertyOf(it) }
                 val reviews = ReviewMigration.spotsOf(properties)
                 properties.forEach { if (it.isValid) deletePropertyAndSeparator(it) }
                 ReviewMigration.remove(project, reviews)
             }
+        return left
     }
 
     /** Keeps only the sources belonging to [moduleConfig], like TranslationDataLoader does for reads. */
@@ -120,6 +134,14 @@ internal class OrphanKeyDeleter(
             rows.filter { (_, usageCount) -> viewModel.usageStatus(usageCount) == UsageStatus.ORPHAN }
                 .map { it.first }
                 .distinct()
+
+        /** The files of the [values] whose format has no deletion. */
+        fun undeletableFilesOf(values: List<PsiElement>): List<String> =
+            TranslationPsi.fileNames(values.filter { TranslationPsi.propertyOf(it) == null })
+
+        /** Says that no key can be deleted from [files]. */
+        fun unsupportedMessage(files: List<String>): String =
+            PluginBundle.message("action.delete.key.unsupported", files.joinToString("\n") { "  $it" })
 
         /** How many keys the confirmation names before counting the rest. */
         const val CONFIRMATION_PREVIEW = 5
