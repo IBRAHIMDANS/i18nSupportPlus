@@ -15,6 +15,7 @@ import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.review.ReviewMove
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
+import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.unQuote
@@ -22,6 +23,7 @@ import com.intellij.ide.TitledHandler
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.progress.ProgressManager
@@ -178,7 +180,9 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         if (config.usesFlatKeys() || config.keySeparator.isEmpty()) return null
         val literal = ref.element
         val project = literal.project
-        val fullKey = ReadAction.compute<FullKey?, RuntimeException> { fullKeyOf(literal) } ?: return null
+        val (fullKey, read) = ReadAction.compute<Pair<FullKey, List<String>>?, RuntimeException> {
+            fullKeyOf(literal)?.let { it to readNamespaces(it, literal) }
+        } ?: return null
         val text = literal.text
         val quoted = text.length > 1 && text.first() in QUOTES && text.last() == text.first()
         val key = if (quoted) text.substring(1, text.length - 1) else text
@@ -193,8 +197,7 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         }
         if (writtenIndex < 0 || writtenIndex == segments.size - 1) return null
         val path = fullKey.keyPrefix.map { it.text } + segments.take(writtenIndex + 1)
-        val namespaces = fullKey.allNamespaces().ifEmpty { config.defaultNamespaces() }
-        return KeyLevelRename(project, namespaces, path, config, literal)
+        return KeyLevelRename(project, read.ifEmpty { config.defaultNamespaces() }, path, config, literal)
     }
 
     /**
@@ -207,9 +210,17 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         val fullKey = fullKeyOf(literal) ?: return null
         val path = fullKey.compositeKey.map { it.text }
         if (path.isEmpty()) return null
-        val namespaces = fullKey.allNamespaces().ifEmpty { config.defaultNamespaces() }
+        // A key read from i18next's `fallbackNS` is renamed there; taken in its own namespace, the new name
+        // would be read from that one instead.
+        val own = fullKey.allNamespaces()
+        val read = readNamespaces(fullKey, literal)
+        val namespaces = if (read == own) own else own.ifEmpty { config.defaultNamespaces() } + read
         return KeyLevelRename(literal.project, namespaces, path, config, literal)
     }
+
+    /** Where the key [literal] writes is read from: its own namespaces, none when it has none, or the fallback holding it; needs a read action. */
+    private fun readNamespaces(fullKey: FullKey, literal: PsiElement): List<String> =
+        literal.project.service<LocalizationSourceService>().readNamespaces(fullKey, literal)
 
     /** The key [literal] is read as, or null; needs a read action. */
     private fun fullKeyOf(literal: PsiElement): FullKey? =

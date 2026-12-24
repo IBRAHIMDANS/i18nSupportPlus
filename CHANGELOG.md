@@ -73,6 +73,7 @@
 - [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.
 - [Move] **Moving a plural keeps all its forms**; only the last one was left in the new namespace.
 - [Rename] **Renaming a key follows every call**: the calls under a `keyPrefix` were left with the old name, as could be those of a key whose translation file had just changed.
+- [Rename] **Renaming a key found in i18next's `fallbackNS` works from any call**: a name already taken is refused, where the two keys were merged, and a level of the key is renamed too.
 - [Delete] **Deleting a key always shows where it is still used**, also right after its translation file changed.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.

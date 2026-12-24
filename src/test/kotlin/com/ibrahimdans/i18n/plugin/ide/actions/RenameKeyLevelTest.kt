@@ -1,6 +1,8 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.runWithConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.ui.InputValidator
@@ -81,6 +83,26 @@ class RenameKeyLevelTest : PlatformBaseTest() {
         assertTrue(text("src/Hook.tsx").contains("t('actions.save')"), text("src/Hook.tsx"))
         assertTrue(text("src/Prefix.tsx").contains("keyPrefix: 'actions'"), text("src/Prefix.tsx"))
         assertTrue(text("src/Prefix.tsx").contains("t('save')"), "a key under the prefix is left as written: ${text("src/Prefix.tsx")}")
+    }
+
+    /** Under `useTranslation('admin')`, `shared` is a level of the fallback namespace `common`. */
+    @Test
+    fun aLevelOfTheFallbackNamespaceMovesThere() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFileToProject("locales/en/admin.json", """{"shared": {"title": "Admin"}}""")
+        addFileToProject("locales/en/common.json", """{"shared": {"ok": "OK"}}""")
+        addFileToProject("src/Explicit.js", "export const b = (t) => t('common:shared.ok');")
+        myFixture.configureByText(
+            "Admin.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const A = () => { const { t } = useTranslation('admin'); return t('sha<caret>red.ok'); };"
+        )
+
+        renameAtCaret("actions")
+
+        assertTrue(text("locales/en/common.json").contains("\"actions\": {\"ok\": \"OK\"}"), text("locales/en/common.json"))
+        assertTrue(text("locales/en/admin.json").contains("\"shared\": {\"title\": \"Admin\"}"), text("locales/en/admin.json"))
+        assertTrue(myFixture.editor.document.text.contains("t('actions.ok')"), myFixture.editor.document.text)
+        assertTrue(text("src/Explicit.js").contains("t('common:actions.ok')"), text("src/Explicit.js"))
     }
 
     @Test

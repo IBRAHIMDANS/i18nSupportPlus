@@ -125,17 +125,22 @@ class LocalizationSourceService {
      * A key its own namespace holds never reaches the fallback, so its reference stays single and
      * a hint shows that namespace's value. Writing goes through [findSources] on the own namespaces.
      */
-    fun findReadSources(fullKey: FullKey, caller: PsiElement): List<LocalizationSource> {
-        val own = findSources(fullKey.allNamespaces(), caller)
+    fun findReadSources(fullKey: FullKey, caller: PsiElement): List<LocalizationSource> =
+        findSources(readNamespaces(fullKey, caller), caller)
+
+    /**
+     * The namespaces [findReadSources] reads [fullKey] from: its own, empty when it has none, or the one of its
+     * [FullKey.fallbackNamespaces] holding it when they do not. A rename asks it for where the key lives.
+     */
+    fun readNamespaces(fullKey: FullKey, caller: PsiElement): List<String> {
+        val own = fullKey.allNamespaces()
         if (fullKey.fallbackNamespaces.isEmpty()) return own
         val pluralSeparator = Settings.getInstance(caller.project).config().pluralSeparator
-        fun holdsKey(source: LocalizationSource) =
+        fun holdKey(namespaces: List<String>) = findSources(namespaces, caller).any { source ->
             FallbackLookup.resolve(fullKey, source, pluralSeparator).any { it.unresolved.isEmpty() && it.element != null }
-        if (own.any(::holdsKey)) return own
-        return fullKey.fallbackNamespaces.asSequence()
-            .map { findSources(listOf(it), caller) }
-            .firstOrNull { sources -> sources.any(::holdsKey) }
-            ?: own
+        }
+        if (holdKey(own)) return own
+        return fullKey.fallbackNamespaces.map { listOf(it) }.firstOrNull(::holdKey) ?: own
     }
 
     private object FallbackLookup : CompositeKeyResolver<PsiElement>

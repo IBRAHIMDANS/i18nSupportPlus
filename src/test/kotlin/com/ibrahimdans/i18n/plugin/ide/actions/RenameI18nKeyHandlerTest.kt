@@ -1,6 +1,8 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
+import com.ibrahimdans.i18n.plugin.ide.runWithConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.ui.InputValidator
@@ -111,6 +113,69 @@ class RenameI18nKeyHandlerTest : PlatformBaseTest() {
         renameAtCaret("item")
 
         assertEquals(translations, text("locales/en/common.json"))
+        assertEquals(1, shown.size, shown.toString())
+    }
+
+    /** A call under `useTranslation('admin')`, whose key only the fallback namespace `common` holds. */
+    private fun openFallbackCall(key: String) {
+        myFixture.configureByText(
+            "Admin.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const A = () => { const { t } = useTranslation('admin'); return t('$key'); };"
+        )
+    }
+
+    @Test
+    fun aNameTakenInTheFallbackNamespaceIsRefused() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        val common = """{"shared": {"ok": "OK", "cancel": "Cancel"}}"""
+        addFileToProject("locales/en/admin.json", """{"title": "Admin"}""")
+        addFileToProject("locales/en/common.json", common)
+        openFallbackCall("shared.o<caret>k")
+
+        renameAtCaret("cancel")
+
+        assertEquals(common, text("locales/en/common.json"))
+        assertTrue(myFixture.editor.document.text.contains("t('shared.ok')"), myFixture.editor.document.text)
+        assertEquals(1, shown.size, shown.toString())
+    }
+
+    /** `t('shared.cancel')` would be read from `admin`, another text. */
+    @Test
+    fun aNameTakenInTheOwnNamespaceIsRefusedForAKeyOfTheFallback() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        val common = """{"shared": {"ok": "OK"}}"""
+        addFileToProject("locales/en/admin.json", """{"shared": {"cancel": "Leave"}}""")
+        addFileToProject("locales/en/common.json", common)
+        openFallbackCall("shared.o<caret>k")
+
+        renameAtCaret("cancel")
+
+        assertEquals(common, text("locales/en/common.json"))
+        assertEquals(1, shown.size, shown.toString())
+    }
+
+    @Test
+    fun aKeyOfTheFallbackNamespaceIsRenamedThere() = myFixture.runWithConfig(Config(fallbackNs = "common")) {
+        addFileToProject("locales/en/admin.json", """{"title": "Admin"}""")
+        addFileToProject("locales/en/common.json", """{"shared": {"ok": "OK"}}""")
+        openFallbackCall("shared.o<caret>k")
+
+        renameAtCaret("fine")
+
+        assertTrue(text("locales/en/common.json").contains("\"fine\": \"OK\""), text("locales/en/common.json"))
+        assertTrue(myFixture.editor.document.text.contains("t('shared.fine')"), myFixture.editor.document.text)
+        assertTrue(shown.isEmpty(), shown.toString())
+    }
+
+    /** No file of the default namespace: the key is read from every one, `common.json` here. */
+    @Test
+    fun aNameTakenIsRefusedWithoutAFileOfTheDefaultNamespace() {
+        val common = """{"button": {"save": "Save", "cancel": "Cancel"}}"""
+        addFileToProject("locales/en/common.json", common)
+        myFixture.configureByText("First.js", "export const a = (i18n) => i18n.t('button.sa<caret>ve');")
+
+        renameAtCaret("cancel")
+
+        assertEquals(common, text("locales/en/common.json"))
         assertEquals(1, shown.size, shown.toString())
     }
 
