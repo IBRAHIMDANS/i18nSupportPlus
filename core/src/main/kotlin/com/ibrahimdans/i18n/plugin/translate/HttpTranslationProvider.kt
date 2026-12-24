@@ -164,7 +164,7 @@ class HttpTranslationProvider(
         }
         if (answers == null || answers.size != sent.size) return texts.map { translateOne(it, request, glossary, outage, cancellation) }
         val results = MutableList<Translation>(texts.size) { Translation.Done(texts[it]) }
-        sent.forEachIndexed { i, (index, _) -> results[index] = restore(answers[i], masks[i]) }
+        sent.forEachIndexed { i, (index, _) -> results[index] = restore(answers[i], masks[i], texts[index]) }
         return results
     }
 
@@ -283,10 +283,11 @@ class HttpTranslationProvider(
         }
     }
 
-    private fun restore(raw: String, masked: PlaceholderMask.Masked): Translation {
+    /** The engine's [raw] answer for [source], sent as [masked]. */
+    private fun restore(raw: String, masked: PlaceholderMask.Masked, source: String): Translation {
         val translated = if (engine.unescapeHtml) unescapeHtml(raw.trim()) else raw.trim()
         return when (val restored = PlaceholderMask.unmask(translated, masked)) {
-            is PlaceholderMask.Unmasked.Restored -> Translation.Done(restored.text, TranslatedBy(engine.name, engine.local))
+            is PlaceholderMask.Unmasked.Restored -> Translation.Done(restored.text.withEdgesOf(source), TranslatedBy(engine.name, engine.local))
             is PlaceholderMask.Unmasked.Rejected -> failed(CoreMessages.message("translate.error.placeholders", engine.name))
         }
     }
@@ -303,7 +304,7 @@ class HttpTranslationProvider(
             is Posted.Answered -> response.body
         }
         val raw = read(body, engine.responsePath) ?: return failed(CoreMessages.message("translate.error.response", engine.name, engine.responsePath))
-        return restore(raw, masked)
+        return restore(raw, masked, text)
     }
 
     // The key is spelled out at each call, so CoreMessagesTest finds it in the bundles.

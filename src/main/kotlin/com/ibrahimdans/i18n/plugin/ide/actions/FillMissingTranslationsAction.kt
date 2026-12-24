@@ -610,7 +610,6 @@ internal object MachineFill {
                         if (if (seen == null) !now.isNullOrBlank() else now != seen) return@filter false
                         val file = translationFileFor(key, target, sources, config) ?: return@filter false
                         viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
-                        true
                     }
                 }
                 if (marks != null) {

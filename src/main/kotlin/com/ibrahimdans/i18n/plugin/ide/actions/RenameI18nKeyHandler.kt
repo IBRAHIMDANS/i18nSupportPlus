@@ -113,6 +113,9 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         val currentKey = ref.element.text.unQuote()
         val lastSegment = lastSegmentOf(currentKey, config)
         val title = PluginBundle.message("action.rename.title")
+        inheritingFiles(ref).takeIf { it.isNotEmpty() }?.let { files ->
+            return Messages.showErrorDialog(project, PluginBundle.message("action.key.inherited", currentKey, files.joinToString()), title)
+        }
 
         val newSegment = Messages.showInputDialog(
             project,
@@ -139,6 +142,12 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         if (refusedChar(project, newSegment, collected.edits.map { it.document.getText(it.range) }, title)) return
 
         KeyEdits.apply(project, collected.edits, title, collected.reviews)
+    }
+
+    /** The files where the key [ref] names is written under another one: renaming it there would rename it for every key inheriting it. */
+    private fun inheritingFiles(ref: I18nReference): List<String> = ReadAction.compute<List<String>, RuntimeException> {
+        val found = ref.references.map { it.reference }.filter { it.unresolved.isEmpty() }.mapNotNull { it.element }
+        TranslationPsi.fileNames(found.filter { it.isInherited() }.map { it.value() })
     }
 
     /** True, once the user is told why, when [name] holds a key or namespace separator: a rename keeps a key at its level. */
@@ -249,7 +258,13 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
         )
         when {
             plan.conflict -> return Messages.showErrorDialog(project, PluginBundle.message("action.rename.level.conflict", newName, level.levelName), title)
-            plan.files == 0 -> return Messages.showInfoMessage(project, PluginBundle.message("action.rename.level.notFound", level.path.joinToString(".")), title)
+            plan.files == 0 -> {
+                val name = level.path.joinToString(".")
+                val inheriting = ReadAction.compute<List<String>, RuntimeException> { level.inheritingFiles() }
+                val reason = if (inheriting.isEmpty()) PluginBundle.message("action.rename.level.notFound", name)
+                    else PluginBundle.message("action.key.inherited", name, inheriting.joinToString())
+                return Messages.showInfoMessage(project, reason, title)
+            }
         }
         if (refusedChar(project, newName, plan.edits.map { it.document.getText(it.range) }, title)) return
         val dynamic = if (plan.dynamicUsages.isEmpty()) ""

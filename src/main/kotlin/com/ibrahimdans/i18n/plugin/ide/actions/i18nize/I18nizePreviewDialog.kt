@@ -1,5 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions.i18nize
 
+import com.ibrahimdans.i18n.plugin.ide.actions.ExistingKeyFinder
+import com.ibrahimdans.i18n.plugin.ide.actions.ExtractKeyModel
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.dialog.KeyCheck
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -49,6 +51,14 @@ internal class I18nizePreviewModel(
         /** A text the plan refuses ([I18nizePlan.Entry.refusal]) cannot be checked. */
         val selectable: Boolean get() = entry.refusal == null
         var key: String = entry.key
+            set(value) {
+                field = value
+                spelled = spelledKey(value.trim(), entry.namespace)
+            }
+
+        /** [key] as the keys of [existing] are spelled, whichever way it was typed: compared on every keystroke, hence kept. */
+        internal var spelled: String = spelledKey(key.trim(), entry.namespace)
+            private set
 
         val text: String get() = entry.candidate.originalText
 
@@ -56,12 +66,22 @@ internal class I18nizePreviewModel(
         fun namespace(): String = namespaceOf(key.trim(), entry.namespace)
 
         /** The value [key] holds in the reference locale already, if any. */
-        fun existingValue(): String? = existing[file]?.get(key.trim())
+        fun existingValue(): String? = existing[file]?.get(spelled)
 
         /** The value the reference locale will hold under [key]: the one there, kept, else the text. */
         fun value(): String = existingValue() ?: text
 
         fun status(): Status = statusOf(this)
+
+        /** The key [key] cannot live with, among those of its module and of the other checked texts; null when none. */
+        fun conflict(): ExtractKeyModel.Conflict? {
+            if (existingValue() != null) return null
+            val module = existing[file]
+            ExtractKeyModel.conflict(module.orEmpty().keys, spelled, keySeparator)?.let { return it }
+            if (!selected) return null
+            val others = rows.filter { it !== this && it.selected && existing[it.file] === module }.mapTo(mutableSetOf()) { it.spelled }
+            return ExtractKeyModel.conflict(others, spelled, keySeparator)
+        }
     }
 
     /** What a row's key would do; [isError] blocks the extraction. */
@@ -75,21 +95,22 @@ internal class I18nizePreviewModel(
         EMPTY(true),
         INVALID(true),
         /** Another checked text of another value gets the same key: one of them would be lost. */
-        CLASH(true)
+        CLASH(true),
+        /** The key goes under a translation, or already holds keys: it cannot be written. See [Row.conflict]. */
+        CONFLICT(true)
     }
-
-    val files: List<Pair<PsiFile, List<Row>>> = plan.files.map { file -> file.file to file.entries.map { Row(file.file, it) } }
-
-    val rows: List<Row> get() = files.flatMap { it.second }
 
     /** The keys, as [KeyCheck] tells them apart: flat keys have no separator to split on. */
     private val keySeparator = if (config.usesFlatKeys()) "" else config.keySeparator
 
+    val files: List<Pair<PsiFile, List<Row>>> = plan.files.map { file -> file.file to file.entries.map { Row(file.file, it) } }
+
+    val rows: List<Row> = files.flatMap { it.second }
+
     private fun statusOf(row: Row): Status {
         val key = row.key.trim()
         val namespace = row.namespace()
-        val path = if (config.nsSeparator.isNotEmpty()) key.removePrefix("$namespace${config.nsSeparator}") else key
-        when (DialogViewModel.checkKey(path, keySeparator, emptySet())) {
+        when (DialogViewModel.checkKey(pathOf(key, namespace), keySeparator, emptySet())) {
             KeyCheck.EMPTY -> return Status.EMPTY
             KeyCheck.INVALID_SEGMENT -> return Status.INVALID
             KeyCheck.TAKEN, KeyCheck.AVAILABLE -> Unit
@@ -97,8 +118,20 @@ internal class I18nizePreviewModel(
         if (row.selected && rows.any { it !== row && it.selected && it.key.trim() == key && it.namespace() == namespace && it.text != row.text }) {
             return Status.CLASH
         }
+        if (row.conflict() != null) return Status.CONFLICT
         val value = row.existingValue() ?: return Status.NEW
         return if (value.trim() == row.text.trim()) Status.REUSED else Status.TAKEN
+    }
+
+    /** [key] without the [namespace] it may write. */
+    private fun pathOf(key: String, namespace: String): String =
+        if (config.nsSeparator.isNotEmpty()) key.removePrefix("$namespace${config.nsSeparator}") else key
+
+    /** [key] as [ExistingKeyFinder.spell] spells it: a flat key, or one whose first component is its namespace, already is. */
+    private fun spelledKey(key: String, fallback: String): String {
+        if (config.usesFlatKeys() || config.firstComponentNs) return key
+        val namespace = namespaceOf(key, fallback)
+        return ExistingKeyFinder.spell(namespace, listOf(pathOf(key, namespace)), config)
     }
 
     /** The first checked row whose key blocks the extraction. */
@@ -132,8 +165,8 @@ internal class I18nizePreviewModel(
 }
 
 /**
- * The preview of *Internationalize…*: one collapsible group per file, and in it a row per text under
- * the same three columns — the text with its check box, its key (editable, checked while typed, as
+ * The preview of *Internationalize…* and, over a single file, of *Batch Extract*: one collapsible
+ * group per file, and in it a row per text under the same three columns — the text with its check box, its key (editable, checked while typed, as
  * in the *Create key* dialog) and what extracting it does (new key, reused, or why it is skipped).
  * The box above checks or unchecks every text, a file's own box those of the file.
  *
@@ -143,7 +176,8 @@ internal class I18nizePreviewModel(
 internal class I18nizePreviewDialog(
     project: Project,
     private val model: I18nizePreviewModel,
-    translatable: Boolean = false
+    translatable: Boolean = false,
+    title: String = PluginBundle.message("action.i18nize.title")
 ) : DialogWrapper(project) {
 
     /** *Translate the other locales*, there only when the project has opted in to machine translation. */
@@ -162,7 +196,7 @@ internal class I18nizePreviewDialog(
     private val fileBoxes = mutableMapOf<PsiFile, JBCheckBox>()
 
     init {
-        title = PluginBundle.message("action.i18nize.title")
+        this.title = title
         init()
         initValidation()
         refresh()
@@ -255,7 +289,9 @@ internal class I18nizePreviewDialog(
             val status = row.status()
             statuses[row]?.apply {
                 text = reasonText(row) ?: statusText(row, status)
-                toolTipText = text
+                // Several keys hold the text: the one proposed is only the first.
+                val holders = row.entry.candidate.existingKeys
+                toolTipText = if (holders.size > 1) holders.joinToString("<br>", "<html>", "</html>") { StringUtil.escapeXmlEntities(it) } else text
                 icon = when {
                     !row.selected -> null
                     status.isError -> AllIcons.General.Error
@@ -294,6 +330,7 @@ internal class I18nizePreviewDialog(
             "action.i18nize.status.clash",
             model.rows.firstOrNull { it !== row && it.selected && it.key.trim() == row.key.trim() && it.text != row.text }?.text.orEmpty()
         )
+        I18nizePreviewModel.Status.CONFLICT -> row.conflict()?.message().orEmpty()
     }
 
     /** Why an unchecked text was offered unchecked, or cannot be extracted: shown instead of what its key would do. */

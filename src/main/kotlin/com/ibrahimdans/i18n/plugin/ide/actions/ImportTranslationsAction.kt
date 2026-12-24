@@ -34,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
-import java.nio.charset.StandardCharsets
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JScrollPane
@@ -66,7 +65,7 @@ class ImportTranslationsAction : AnAction() {
             .withFileFilter { it.extension?.lowercase() in IMPORTABLE_EXTENSIONS }
             .withTitle(PluginBundle.message("action.import.chooser.title"))
         val file = FileChooser.chooseFile(descriptor, project, null) ?: return
-        val text = String(file.contentsToByteArray(), StandardCharsets.UTF_8)
+        val bytes = file.contentsToByteArray()
         val isXliff = file.extension?.lowercase() in XliffTranslationCodec.EXTENSIONS
 
         PluginCoroutineScope.of(project).launch {
@@ -75,7 +74,9 @@ class ImportTranslationsAction : AnAction() {
             val plan = withBackgroundProgress(project, PluginBundle.message("action.import.progress.analyzing"), cancellable = false) {
                 coroutineToIndicator {
                     try {
-                        val records = if (isXliff) XliffTranslationCodec.parse(text) else CsvTranslationCodec.parse(text)
+                        val records =
+                            if (isXliff) XliffTranslationCodec.parse(bytes)
+                            else CsvTranslationCodec.parse(CsvTranslationCodec.decode(bytes))
                         val existing = TranslationDataLoader.loadAllTranslations(project, scope.config)
                         val knownLocales = existing.values.flatMap { it.keys }.distinct()
                         CsvTranslationCodec.computeImportPlan(existing, knownLocales, records)

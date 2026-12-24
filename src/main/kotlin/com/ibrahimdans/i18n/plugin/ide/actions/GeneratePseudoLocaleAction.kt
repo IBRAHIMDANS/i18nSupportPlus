@@ -1,7 +1,8 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
-import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
+import com.ibrahimdans.i18n.extensions.localization.json.JsonElementTree
+import com.ibrahimdans.i18n.extensions.localization.yaml.PseudoYaml
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
@@ -12,9 +13,14 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.PseudoLocalizer
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.hasRecognizedLocale
 import com.ibrahimdans.i18n.plugin.utils.isLocaleNamedFile
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
+import com.intellij.json.psi.JsonArray
+import com.intellij.json.psi.JsonObject
+import com.intellij.json.psi.JsonStringLiteral
+import com.intellij.json.psi.JsonValue
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
@@ -36,7 +42,7 @@ import com.intellij.util.PathUtil
  * A file rather than a virtual locale of the preview: the file works in the running application
  * too, and every editor feature already reads it. `locales/en/common.json` gives
  * `locales/en-XA/common.json`, `locales/en.json` gives `locales/en-XA.json`; the structure is kept,
- * only string values change. Regenerating the two pseudo-locales the dialog offers overwrites their
+ * arrays included, only string values change. Regenerating the two pseudo-locales the dialog offers overwrites their
  * files; any other name the project already has files for is refused, since they would be lost.
  *
  * `ar-XB`, the other name proposed, is mirrored instead of accented: with `dir="rtl"` set by the
@@ -194,9 +200,17 @@ class GeneratePseudoLocaleAction : AnAction() {
             val psiFile = ModuleSources.readableFile(source) ?: return null
             val file = psiFile.virtualFile ?: return null
             val yaml = file.extension?.lowercase() in YAML_EXTENSIONS
-            val leaves = if (empty) emptyMap() else TranslationFileKeys.translationLeaves(psiFile).mapValues { (_, value) -> PseudoLocalizer.localize(value, PseudoLocalizer.styleOf(locale)) }
             // An empty mapping, `{}`, is read the same in JSON and in YAML.
-            val text = if (empty) "{}\n" else if (yaml) toYaml(leaves) else toJson(leaves)
+            val text = if (empty) "{}\n" else {
+                val style = PseudoLocalizer.styleOf(locale)
+                val localize = { value: String -> PseudoLocalizer.localize(value, style) }
+                val root = when (val element = TranslationPsi.rootOf(psiFile)) {
+                    null -> null
+                    is JsonObject -> jsonNode(element, localize)
+                    else -> PseudoYaml.node(element, localize)
+                } as? Map<String, Any> ?: emptyMap()
+                if (yaml) toYaml(root) else toJson(root)
+            }
             if (source.isLocaleNamedFile()) {
                 val parent = file.parent ?: return null
                 return PseudoFile(emptyList(), parent, "$locale.${file.extension}", text)
@@ -217,55 +231,70 @@ class GeneratePseudoLocaleAction : AnAction() {
         private val YAML_EXTENSIONS = setOf("yml", "yaml")
 
         /**
-         * [leaves] nested back into objects, in their order.
-         *
-         * A key that is both a value and a parent — `a` and `a.b`, two properties of one name in the
-         * reference file — becomes the object: a nested file cannot hold both, and the object keeps
-         * every key below it where the value kept one. Stopping at the value instead wrote `b` one
-         * level up, at the root.
+         * [value] as the tree to write: objects as maps, arrays as lists, strings through [localize],
+         * anything else [Verbatim].
          */
-        private fun tree(leaves: Map<List<String>, String>): Map<String, Any> {
-            val root = linkedMapOf<String, Any>()
-            for ((path, value) in leaves) {
-                var node = root
-                for (segment in path.dropLast(1)) {
-                    node = node[segment] as? LinkedHashMap<String, Any> ?: linkedMapOf<String, Any>().also { node[segment] = it }
-                }
-                if (node[path.last()] !is Map<*, *>) node[path.last()] = value
-            }
-            return root
+        private fun jsonNode(value: JsonValue, localize: (String) -> String): Any = when (value) {
+            is JsonObject -> objectOf(
+                value.propertyList
+                    .filterNot { JsonElementTree.isRootMetadata(it) }
+                    .mapNotNull { property -> property.value?.let { property.name to jsonNode(it, localize) } }
+            )
+            is JsonArray -> value.valueList.map { jsonNode(it, localize) }
+            is JsonStringLiteral -> localize(value.value)
+            else -> Verbatim(value.text)
         }
 
-        internal fun toJson(leaves: Map<List<String>, String>): String {
-            val out = StringBuilder()
-            fun write(node: Map<String, Any>, indent: String) {
-                out.append("{\n")
-                node.entries.forEachIndexed { index, (key, value) ->
-                    out.append(indent).append("  ").append(jsonString(key)).append(": ")
-                    if (value is Map<*, *>) write(value as Map<String, Any>, "$indent  ") else out.append(jsonString(value as String))
-                    out.append(if (index < node.size - 1) ",\n" else "\n")
+        /**
+         * [entries] as one object, in their order.
+         *
+         * A name that is both a value and a parent — `"a": "Save", "a": {"b": …}` — becomes the object:
+         * the file cannot hold both, and the object keeps every key below it where the value kept one.
+         */
+        fun objectOf(entries: List<Pair<String, Any>>): Map<String, Any> {
+            val result = linkedMapOf<String, Any>()
+            for ((key, value) in entries) {
+                val old = result[key]
+                result[key] = when {
+                    old !is Map<*, *> -> value
+                    value !is Map<*, *> -> old
+                    else -> objectOf((old.entries + value.entries).map { it.key as String to it.value as Any })
                 }
-                out.append(indent).append("}")
             }
-            write(tree(leaves), "")
-            return out.append("\n").toString()
+            return result
         }
 
-        internal fun toYaml(leaves: Map<List<String>, String>): String {
+        private fun toJson(root: Map<String, Any>): String = spell(root, "") + "\n"
+
+        private fun toYaml(root: Map<String, Any>): String {
             val out = StringBuilder()
             fun write(node: Map<String, Any>, indent: String) {
                 for ((key, value) in node) {
                     out.append(indent).append(jsonString(key)).append(':')
-                    if (value is Map<*, *>) {
+                    if (value is Map<*, *> && value.isNotEmpty()) {
                         out.append('\n')
                         write(value as Map<String, Any>, "$indent  ")
                     } else {
-                        out.append(' ').append(jsonString(value as String)).append('\n')
+                        // Arrays in flow style: the JSON spelling, which YAML reads as it is.
+                        out.append(' ').append(spell(value, null)).append('\n')
                     }
                 }
             }
-            write(tree(leaves), "")
+            write(root, "")
             return out.toString()
+        }
+
+        /** [node] spelled over several lines from [indent], or on one line when it is null. */
+        private fun spell(node: Any, indent: String?): String {
+            val inner = indent?.let { "$it  " }
+            val (open, close, items) = when (node) {
+                is Verbatim -> return node.text
+                is Map<*, *> -> Triple("{", "}", node.entries.map { "${jsonString(it.key as String)}: ${spell(it.value as Any, inner)}" })
+                is List<*> -> Triple("[", "]", node.map { spell(it as Any, inner) })
+                else -> return jsonString(node as String)
+            }
+            return if (indent == null || items.isEmpty()) items.joinToString(", ", open, close)
+            else items.joinToString(",\n$inner", "$open\n$inner", "\n$indent$close")
         }
 
         /** [text] as a double-quoted string, valid in JSON and in YAML alike. */
@@ -287,3 +316,6 @@ class GeneratePseudoLocaleAction : AnAction() {
         }
     }
 }
+
+/** A value the pseudo-locale does not translate — number, boolean, null — as the reference file writes it. */
+internal class Verbatim(val text: String)

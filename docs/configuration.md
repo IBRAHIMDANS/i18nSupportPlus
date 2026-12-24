@@ -160,12 +160,12 @@ POST http://127.0.0.1:<port>/i18n-support-plus/open
 {"token": "…", "namespace": "common", "key": "menu.home", "locale": "fr", "directory": "/path/to/the/application"}
 ```
 
-Only `token` and `key` are required; `directory` tells the applications of a monorepo apart. The key opens in the locale given, in the reference locale when that one lacks it. Write `127.0.0.1` rather than `localhost`: the IDE does not listen on IPv6, which `localhost` may mean. The answer is `{"result": "opened"}`, `"not found"` or `"refused"`, and nothing else about the project.
+Only `token` and `key` are required; `directory` tells the applications of a monorepo apart. The key opens in the locale given, in the reference locale when that one lacks it. Write `127.0.0.1` rather than `localhost`: the IDE does not listen on IPv6, which `localhost` may mean. The answer is `{"result": "opened"}`, `"not found"`, `"refused"` or `"busy"` while the IDE indexes, and nothing else about the project.
 
 With *Let it change translations too*, two more requests take the same fields:
 
 - `POST …/values` answers `{"result": "values", "reference": "en", "values": [{"locale": "fr", "value": "Accueil"}]}`, the value being `null` in a locale that lacks the key.
-- `POST …/write`, with the `locale` as `values` spells it, the new `value` and the `expected` one (left out when it was `null`), answers `"written"`, or `"changed"` when the file no longer holds `expected`: nothing is written then. A key the project does not have is never created. `"busy"` means that a dialog was open in the IDE, and nothing was written.
+- `POST …/write`, with the `locale` as `values` spells it, the new `value` and the `expected` one (left out when it was `null`), answers `"written"`, or `"changed"` when the file no longer holds `expected`: nothing is written then. A key the project does not have is never created. `"busy"` means that a dialog was open in the IDE or that it was indexing, and nothing was written; `…/values` answers it while the IDE indexes.
 
 Without the setting, both answer `"not allowed"`.
 

@@ -40,11 +40,13 @@ object VueI18nPlurals {
      * The forms [locale] needs a branch for, in CLDR order: one per plural form an integer count
      * reaches. `other` is left out for the languages that have a `many` — `ru`, `pl` read every
      * integer as `one`, `few` or `many`, `other` being for decimals — which asks one form less of
-     * `ar` and `cy` than they use: a missed report rather than a false one.
+     * `ar` and `cy` than they use: a missed report rather than a false one. `ga` and `mt` keep it:
+     * theirs is an everyday integer form.
      */
     fun formsOf(locale: String): List<String> {
         val categories = PluralCategories.of(locale)
-        val forms = if (PluralCategories.MANY in categories) categories - PluralCategories.OTHER else categories
+        val integerOther = PluralCategories.TWO in categories && PluralCategories.ZERO !in categories
+        val forms = if (PluralCategories.MANY in categories && !integerOther) categories - PluralCategories.OTHER else categories
         return PluralCategories.ALL.filter { it in forms }
     }
 }

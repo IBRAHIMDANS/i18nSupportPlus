@@ -12,6 +12,7 @@ import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.translate.KeyNote
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.distance
 import com.ibrahimdans.i18n.plugin.utils.hasRecognizedLocale
 import com.ibrahimdans.i18n.plugin.utils.hostVirtualFile
@@ -147,15 +148,16 @@ internal class ExtractKeyModel(
     fun conflict(namespace: String?, key: String): Conflict? {
         if (keySeparator.isEmpty() || key.isBlank()) return null
         val existing = keyCache[namespace].orEmpty().map { it.replace(LOADER_SEPARATOR, keySeparator) }.toSet()
-        val parts = key.trim().split(keySeparator)
-        (1 until parts.size).map { parts.take(it).joinToString(keySeparator) }.firstOrNull { it in existing }
-            ?.let { return Conflict.LeafAsParent(it) }
-        if (existing.any { it.startsWith(key.trim() + keySeparator) }) return Conflict.GroupAsLeaf(key.trim())
-        return null
+        return conflict(existing, key.trim(), keySeparator)
     }
 
     /** See [conflict]. */
     sealed interface Conflict {
+        fun message(): String = when (this) {
+            is LeafAsParent -> PluginBundle.message("dialog.extract.conflict.leaf", path)
+            is GroupAsLeaf -> PluginBundle.message("dialog.extract.conflict.group", path)
+        }
+
         /** [path] is a translation: nothing can go under it. */
         data class LeafAsParent(val path: String) : Conflict
 
@@ -207,15 +209,11 @@ internal class ExtractKeyModel(
      * `useTranslation('account')` would look up in `account`. Such a key is qualified then.
      */
     fun reusePreview(key: String): String {
-        val unqualified = qualifies() && !key.contains(config.nsSeparator)
-        val default = config.defaultNamespaces().first()
-        val spelled = if (unqualified && scopeNamespaces.isNotEmpty() && scopeNamespaces.first() != default) qualify(default, key) else key
-        return callWith("'$spelled'", variables)
+        return callWith("'${reusedKey(key, scopeNamespaces, config)}'", variables)
     }
 
     /** True when the code writes namespaces with the namespace separator, which [qualify] adds. */
-    private fun qualifies(): Boolean =
-        !config.usesFlatKeys() && !config.firstComponentNs && config.nsSeparator.isNotEmpty()
+    private fun qualifies(): Boolean = qualifies(config)
 
     private fun qualify(namespace: String, key: String): String = namespace + config.nsSeparator + key
 
@@ -316,6 +314,26 @@ internal class ExtractKeyModel(
         if (keySeparator.isEmpty()) listOf(key.trim()) else key.trim().split(keySeparator)
 
     companion object {
+        /** True when the code writes namespaces with the namespace separator. */
+        internal fun qualifies(config: Config): Boolean =
+            !config.usesFlatKeys() && !config.firstComponentNs && config.nsSeparator.isNotEmpty()
+
+        /** [key], as [ExistingKeyFinder] spells it, as a `t` reading [scopeNamespaces] must write it: see [reusePreview]. */
+        internal fun reusedKey(key: String, scopeNamespaces: List<String>, config: Config): String {
+            val default = config.defaultNamespaces().first()
+            val unqualified = qualifies(config) && !key.contains(config.nsSeparator)
+            return if (unqualified && scopeNamespaces.isNotEmpty() && scopeNamespaces.first() != default) default + config.nsSeparator + key else key
+        }
+
+        /** Why [key] cannot be written beside the [existing] ones, all spelled alike: see the member function. */
+        internal fun conflict(existing: Set<String>, key: String, keySeparator: String): Conflict? {
+            if (keySeparator.isEmpty()) return null
+            val parts = key.split(keySeparator)
+            (1 until parts.size).map { parts.take(it).joinToString(keySeparator) }.firstOrNull { it in existing }
+                ?.let { return Conflict.LeafAsParent(it) }
+            return if (existing.any { it.startsWith(key + keySeparator) }) Conflict.GroupAsLeaf(key) else null
+        }
+
         /** i18next's option holding the value shown while the key has no translation. */
         private const val DEFAULT_VALUE = "defaultValue"
 

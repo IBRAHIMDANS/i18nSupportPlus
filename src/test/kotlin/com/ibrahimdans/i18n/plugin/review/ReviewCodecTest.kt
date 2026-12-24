@@ -290,4 +290,72 @@ class ReviewCodecTest {
 
         assertEquals(setOf(ReviewKey("ns", "ok")), ReviewCodec.read(text).keys)
     }
+
+    @Test
+    fun `an entry that cannot be read is written back in its place`() {
+        val text = """{"version": 1, "reviews": {
+            "ns:a": {"status": "Aproved", "hash": "h"},
+            "ns:b": {"status": "approved", "hash": "h"},
+            "no namespace": {"status": "approved", "hash": "h"},
+            "ns:c": {"status": "approved", "hash": "h", "thread": "r1"}
+        }}"""
+        val decoded = ReviewCodec.decode(text)
+
+        assertEquals(setOf(ReviewKey("ns", "b")), decoded.reviews.keys)
+        assertEquals(3, decoded.unreadCount)
+        val written = ReviewCodec.write(decoded.reviews, decoded.unread)
+        assertTrue("\"status\": \"Aproved\"" in written, written)
+        assertTrue("\"thread\": \"r1\"" in written, written)
+        assertEquals(decoded, ReviewCodec.decode(written))
+        assertEquals(written, ReviewCodec.write(decoded.reviews, decoded.unread))
+        assertEquals(
+            listOf("no namespace", "ns:a", "ns:b", "ns:c"),
+            listOf("no namespace", "ns:a", "ns:b", "ns:c").sortedBy { written.indexOf("\"$it\"") }
+        )
+    }
+
+    @Test
+    fun `a new review replaces the unread entry of its key`() {
+        val key = ReviewKey("ns", "a")
+        val decoded = ReviewCodec.decode("""{"reviews": {"ns:a": {"status": "Aproved", "hash": "h"}}}""")
+
+        val written = ReviewCodec.write(mapOf(key to Review(ReviewState.APPROVED, "h", "Bob", "T")), decoded.unread)
+
+        assertFalse("Aproved" in written, written)
+        assertEquals(emptyMap<String, String>(), ReviewCodec.decode(written).unread)
+    }
+
+    @Test
+    fun `an entry of a thread that cannot be read keeps its place, new entries coming after`() {
+        val key = ReviewKey("ns", "a")
+        val text = """{"reviews": {"ns:a": {"status": "approved", "hash": "h", "thread": [
+            {"text": "first without id"},
+            {"id": "r1", "kind": "approve"},
+            "last"
+        ]}}}"""
+        val decoded = ReviewCodec.decode(text)
+        assertEquals(2, decoded.unreadCount)
+
+        val decided = ReviewEdits.decide(decoded.reviews, key, ReviewState.APPROVED, "v", "Bob", "T")
+        val written = ReviewCodec.write(ReviewEdits.comment(decided, key, "v", "Bob", "T", "OK"))
+
+        val order = listOf("first without id", "\"r1\"", "\"last\"", "\"r2\"", "\"r3\"")
+        assertEquals(order, order.sortedBy { written.indexOf(it) }, written)
+        assertTrue(order.all { it in written }, written)
+    }
+
+    @Test
+    fun `reviews that are no object make the file unreadable`() {
+        assertFalse(ReviewCodec.decode("""{"version": 1, "reviews": [{"status": "approved"}]}""").readable)
+    }
+
+    @Test
+    fun `a kind of a later version is written back as it was read`() {
+        val later = canonical.replace("\"kind\": \"approve\"", "\"kind\": \"escalate\"")
+
+        val reviews = ReviewCodec.read(later)
+
+        assertEquals(ReviewEventKind.COMMENT, reviews.getValue(ReviewKey("common", "cart.title")).thread.last().kind)
+        assertEquals(later, ReviewCodec.write(reviews))
+    }
 }

@@ -1,8 +1,5 @@
 package com.ibrahimdans.i18n.plugin.translate
 
-import com.intellij.credentialStore.CredentialAttributes
-import com.intellij.credentialStore.generateServiceName
-import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
@@ -14,7 +11,7 @@ import java.util.UUID
 /**
  * One engine as the project stores it: an [EngineConfig] with mutable fields and a no-arg
  * constructor for XML serialization, its headers one `Name: value` per line. [id] is unique per
- * entry — two OpenAI-compatible engines can coexist — and names its API key in [ApiKeyStore].
+ * entry — two OpenAI-compatible engines can coexist — and, with the address of [url], names its API key: see [keyAccess].
  * The key itself is never stored here: this file lives in `.idea/`, often versioned.
  *
  * [glossaryId] and [glossaryDictionaries] are the glossary the engine keeps on its side (DeepL), written
@@ -35,6 +32,9 @@ data class EngineState(
 ) : RemoteGlossaryStore {
     constructor() : this("", "", "", "", "", "", "", false, false)
 
+    /** [local] says the engine can run on this machine; it does while its [url] stays on it. */
+    fun runsHere(): Boolean = local && originOf(url)?.let { LOOPBACK.matches(it) } == true
+
     fun toConfig(glossary: Glossary = Glossary.EMPTY, style: Style = Style.EMPTY): EngineConfig {
         val presetConfig = TranslationEngines.preset(preset)
         // An entry saved before its preset's request took `{glossary}`, `{instruction}`, then `{formality}`, sends
@@ -45,7 +45,7 @@ data class EngineState(
             headers = headers.lines().mapNotNull { line ->
                 line.indexOf(':').takeIf { it > 0 }?.let { line.substring(0, it).trim() to line.substring(it + 1).trim() }
             }.toMap(),
-            body = sent, responsePath = responsePath.trim(), unescapeHtml = unescapeHtml, local = local,
+            body = sent, responsePath = responsePath.trim(), unescapeHtml = unescapeHtml, local = runsHere(),
             // The batch form is the preset's, valid while the entry still sends the preset's request:
             // a changed URL (DeepL Pro) keeps it, a rewritten body does not.
             batch = presetConfig?.takeIf { it.body == sent && it.responsePath == responsePath.trim() }?.batch,
@@ -63,6 +63,8 @@ data class EngineState(
          * prompt, or a whole field of DeepL's JSON — DeepL takes `"formality": "default"`, not an empty one.
          */
         private val OPTIONAL_SLOTS = listOf(", \"formality\": \"{formality}\"", INSTRUCTION_SLOT, "{glossary}")
+
+        private val LOOPBACK = Regex("""https?://(localhost|127(\.\d{1,3}){3}|\[::1])(:\d+)?""")
 
         /** A new entry filled from [preset], with an id of its own. */
         fun of(preset: EngineConfig): EngineState = EngineState(
@@ -178,6 +180,15 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
     ) {
         /** The [formality] and [instruction] as the engines read them. */
         fun style(): Style = FormalitySetting.style(formality, instruction)
+
+        /** A deep copy: nothing changed in it changes this one. */
+        fun detached(): Settings = Settings(
+            enabled,
+            engines.map { it.copy(glossaryDictionaries = LinkedHashMap(it.glossaryDictionaries)) }.toMutableList(),
+            glossary.map { it.copy(translations = LinkedHashMap(it.translations)) }.toMutableList(),
+            LinkedHashMap(formality),
+            instruction
+        )
     }
 
     private var state = Settings()
@@ -191,13 +202,7 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
     }
 
     /** A detached copy, edited by the settings page until *Apply*. */
-    fun copy(): Settings = Settings(
-        state.enabled,
-        state.engines.map { it.copy(glossaryDictionaries = LinkedHashMap(it.glossaryDictionaries)) }.toMutableList(),
-        state.glossary.map { it.copy(translations = LinkedHashMap(it.translations)) }.toMutableList(),
-        LinkedHashMap(state.formality),
-        state.instruction
-    )
+    fun copy(): Settings = state.detached()
 
     /**
      * The engines as one provider, tried in order — null when the project has not opted in or
@@ -207,7 +212,10 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
         if (!state.enabled || state.engines.isEmpty()) return null
         val glossary = GlossaryTerm.glossary(state.glossary)
         val style = state.style()
-        return TranslationEngines.provider(state.engines.map { it.toConfig(glossary, style) }, { keys.get(it.id) }, transport, IdeGlossaryWarning)
+        return FallbackTranslationProvider(state.engines.map { engine ->
+            val config = engine.toConfig(glossary, style)
+            KeyCheckedProvider(engine, keys) { key -> TranslationEngines.provider(listOf(config), { key }, transport, IdeGlossaryWarning) }
+        })
     }
 
     /**
@@ -223,21 +231,3 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
 }
 
 private const val INSTRUCTION_SLOT = "{instruction}"
-
-/** Where engine API keys live, apart from the project files. */
-interface ApiKeyStore {
-    fun get(engineId: String): String
-    fun set(engineId: String, key: String)
-}
-
-/** The IDE's password safe: the OS keychain or KeePass, as the user configured it. */
-object PasswordSafeApiKeys : ApiKeyStore {
-
-    private fun attributes(engineId: String) =
-        CredentialAttributes(generateServiceName("i18n Support Plus", "translate.$engineId"))
-
-    override fun get(engineId: String): String = PasswordSafe.instance.getPassword(attributes(engineId)).orEmpty()
-
-    override fun set(engineId: String, key: String) =
-        PasswordSafe.instance.setPassword(attributes(engineId), key.ifEmpty { null })
-}

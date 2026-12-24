@@ -2,11 +2,13 @@ package com.ibrahimdans.i18n.plugin.utils
 
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.TranslationValues
+import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PoTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.yaml.YamlTranslationPsi
 import com.intellij.json.psi.JsonElementGenerator
 import com.intellij.json.psi.JsonFile
+import com.intellij.json.psi.JsonLiteral
 import com.intellij.json.psi.JsonArray
 import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonProperty
@@ -84,10 +86,25 @@ object TranslationPsi {
         else -> null
     }
 
-    /** The key-value holding [element] — itself too unless [strict] — or null. */
+    /**
+     * The key-value holding [element] — itself too unless [strict] — or null. Null for every format but
+     * JSON and YAML: a key of a `.properties`, PHP, PO or XLIFF file cannot be deleted through here.
+     */
     fun propertyOf(element: PsiElement, strict: Boolean = true): PsiElement? =
         if (isYaml(element)) YamlTranslationPsi.keyValueOf(element, strict)
         else PsiTreeUtil.getParentOfType(element, JsonProperty::class.java, strict)
+
+    /** Whether [value] is what a key holds as one text, or a number, rather than a group of keys or a list. */
+    fun isSingleValue(value: PsiElement): Boolean = value is JsonLiteral || isText(value)
+
+    /** Whether [value] is the text of a key-value, which [replaceValue] can write over. */
+    fun isText(value: PsiElement): Boolean = propertyOf(value)?.let(::entryOf)?.literal != null
+
+    /** The files of [elements] as a message names them, `fr/common.json`, each once. */
+    fun fileNames(elements: Collection<PsiElement>): List<String> =
+        elements.mapNotNull { it.containingFile?.originalFile?.virtualFile }.map { file ->
+            listOfNotNull(file.parent?.name, file.name).joinToString("/")
+        }.distinct().sorted()
 
     /**
      * The name element of the key-value whose value is [value] — a JSON property name, a YAML key, a
@@ -145,6 +162,24 @@ object TranslationPsi {
         else -> null
     }
 
+    /** Whether some keys of [file] are read under other keys too: a YAML anchor an alias or a merge refers to. */
+    fun sharesValues(file: PsiFile): Boolean = isYaml(file) && YamlTranslationPsi.sharesValues(file)
+
+    /**
+     * Whether the key-value [property] is, or is under, such an anchor ([sharesValues]): the code may use it
+     * through the keys sharing it, so that no usage of its own does not make it unused.
+     */
+    fun isShared(property: PsiElement): Boolean = isYaml(property) && YamlTranslationPsi.isShared(property)
+
+    /**
+     * Those of the key-values [properties] that cannot be deleted, all of them together: another key of their file
+     * refers to a YAML anchor they hold, and the file could no longer be read.
+     */
+    fun anchoring(properties: Collection<PsiElement>): Set<PsiElement> {
+        val yaml = properties.filter(::isYaml)
+        return if (yaml.isEmpty()) emptySet() else YamlTranslationPsi.anchoring(yaml)
+    }
+
     /** The value element of [property]: what [childOf] descends into. */
     fun valueOf(property: PsiElement): PsiElement? = when {
         property is JsonProperty -> property.value
@@ -163,6 +198,8 @@ object TranslationPsi {
         valuesOf(element)?.let { return it.readValue(element) ?: element.text }
         // A key's value, its `\uXXXX` escapes and line continuations read.
         if (isProperties(element)) return PropertiesTranslationPsi.readValue(element) ?: element.text
+        // A PO entry's translation, its escapes and continuation lines read.
+        if (PoTranslationPsi.isPo(element)) return PoTranslationPsi.readValue(element) ?: element.text
         // An XLIFF unit's text, its entities decoded.
         return XliffTranslationPsi.readValue(element) ?: element.text
     }
@@ -177,6 +214,8 @@ object TranslationPsi {
         // A Laravel translation file's value: edited from the tool window like any other.
         valuesOf(element)?.let { return it.replaceValue(element, newValue, project) }
         if (isProperties(element)) return PropertiesTranslationPsi.replaceValue(element, newValue)
+        // A PO value written from the plugin is reviewed: its `fuzzy` flag goes.
+        if (PoTranslationPsi.isPo(element)) return PoTranslationPsi.replaceValue(element, newValue)
         XliffTranslationPsi.replaceValue(element, newValue)
     }
 }

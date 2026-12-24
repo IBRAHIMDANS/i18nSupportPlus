@@ -116,4 +116,12 @@ class KeyLeafAndParentInspectionTest : PlatformBaseTest() {
         val text = applyRemoveFix("locales/en/common.yaml", "user:\n  name: Name\nuser.name: Login\ntitle: T\n", "user.name")
         Assertions.assertEquals("user:\n  name: Name\ntitle: T\n", text)
     }
+
+    @Test
+    fun aSpellingWhoseAnchorAnotherKeyRefersToOffersNoRemoval() {
+        val content = "user:\n  name: Name\nuser.name: &login Login\nheading: *login\n"
+        Assertions.assertEquals(2, warnings("locales/en/common.yaml", content).size)
+        myFixture.editor.caretModel.moveToOffset(content.indexOf("user.name") + 1)
+        Assertions.assertTrue(myFixture.filterAvailableIntentions("Remove this spelling of the key").isEmpty())
+    }
 }

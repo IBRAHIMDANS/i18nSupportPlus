@@ -9,8 +9,9 @@ import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
  *
  * A match is exact once whitespace is collapsed and the first letter's case ignored: `Save` finds
  * `"save"` → `"enregistrer"` and is given `Enregistrer`, the first letter's case following the text
- * looked up. A translation is only offered when it carries the same placeholders as the text
- * ([MessagePlaceholders]): an existing value that lost `{{name}}` is no example to copy.
+ * looked up, as does the whitespace around it. A translation is only offered when it carries the same
+ * placeholders as the text ([MessagePlaceholders]): an existing value that lost `{{name}}` is no
+ * example to copy.
  *
  * Built from the translations of one module: the memory of another module is never read.
  */
@@ -28,8 +29,8 @@ class TranslationMemory private constructor(private val entries: Map<String, Lis
         val normalized = normalize(text) ?: return null
         val wanted = placeholdersOf(text)
         val values = entries[normalized].orEmpty()
-            .filter { placeholdersOf(it.target) == wanted }
-            .map { it.translationFor(text) }
+            .filter { placeholdersOf(it.target) == wanted && MessagePlaceholders.keepsLaravelVariables(text, it.target) }
+            .map { it.translationFor(text).withEdgesOf(text) }
         if (values.isEmpty()) return null
         val counts = values.groupingBy { it }.eachCount()
         val best = counts.entries.maxBy { it.value }

@@ -12,13 +12,15 @@ import com.intellij.psi.util.PsiTreeUtil
 
 private val TRANSLATE_METHODS = setOf("instant", "get", "stream")
 
-class NgxTranslateExtractor : KeyExtractor {
+class NgxTranslateExtractor : KeyExtractor, KeyArgumentReader {
 
-    override fun canExtract(element: PsiElement): Boolean {
-        if (element !is JSLiteralExpression || !element.isQuotedLiteral) return false
-        // The literal's direct parent is the argument list, not the call itself.
-        val call = PsiTreeUtil.getParentOfType(element, JSCallExpression::class.java) ?: return false
-        if (call.arguments.firstOrNull() !== element) return false
+    override fun canExtract(element: PsiElement): Boolean =
+        element is JSLiteralExpression && element.isQuotedLiteral && readsKeyAt(element)
+
+    override fun readsKeyAt(argument: PsiElement): Boolean {
+        // The argument's direct parent is the argument list, not the call itself.
+        val call = PsiTreeUtil.getParentOfType(argument, JSCallExpression::class.java) ?: return false
+        if (call.arguments.firstOrNull() !== argument) return false
         val methodExpr = PsiTreeUtil.getChildOfType(call, JSReferenceExpression::class.java) ?: return false
         if (methodExpr.referenceName !in TRANSLATE_METHODS) return false
         val qualifier = methodExpr.qualifier?.text ?: return false

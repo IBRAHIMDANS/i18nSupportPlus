@@ -28,6 +28,10 @@ class KeyResolverTest {
         Case("no namespace written", "title.main", KeyContext(Config()), "|title.main|"),
         Case("custom separators", "common#title/main", KeyContext(Config(nsSeparator = "#", keySeparator = "/")), "common|title.main|"),
         Case("flat keys are never split", "title.main", KeyContext(Config(flatKeys = true)), "|title.main|"),
+        Case(
+            "a flat key gets the fallback namespaces", "title.main",
+            KeyContext(Config(flatKeys = true), fallbackNamespaces = { listOf("common") }), "|title.main|common"
+        ),
         Case("gettext keys are never split", "Hello. World", KeyContext(Config(gettext = true)), "|Hello. World|"),
         Case(
             "a flat key joins its hook's prefix", "help.caption", KeyContext(Config(flatKeys = true)),
@@ -92,8 +96,8 @@ class KeyResolverTest {
             KeyContext(Config(), fallbackNamespaces = { listOf("common") }), "admin|shared.ok|", namespaces = listOf("admin")
         ),
         Case(
-            "a key without namespaces gets no fallback", "shared.ok",
-            KeyContext(Config(), fallbackNamespaces = { listOf("common") }), "|shared.ok|"
+            "fallback namespaces follow a key without namespaces too", "shared.ok",
+            KeyContext(Config(), fallbackNamespaces = { listOf("common") }), "|shared.ok|common"
         )
     )
 

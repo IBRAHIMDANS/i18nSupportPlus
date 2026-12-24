@@ -51,7 +51,7 @@ async function bodyOf(request) {
   }
 }
 
-async function relay(action, asked, directory, links) {
+async function relay(action, asked, directory, links, timeout) {
   const link = await findLink(directory, links)
   if (!link) return { result: 'no ide' }
   const { namespace, key, locale, value, expected } = asked
@@ -60,11 +60,12 @@ async function relay(action, asked, directory, links) {
     const response = await fetch(`http://127.0.0.1:${link.port}/i18n-support-plus/${action}`, {
       method: 'POST',
       body: JSON.stringify({ token: link.token, namespace, key, locale, value, expected, directory: resolve(directory) }),
-      signal: AbortSignal.timeout(10_000),
+      signal: AbortSignal.timeout(timeout),
     })
     return await response.json()
-  } catch {
-    return { result: 'no ide' }
+  } catch (error) {
+    // Out of time, the IDE may still do what it was asked: not the same as no IDE.
+    return { result: error.name === 'TimeoutError' ? 'no answer' : 'no ide' }
   }
 }
 
@@ -72,14 +73,14 @@ async function relay(action, asked, directory, links) {
  * The middleware a development server needs, `(request, response, next)`: it reads the IDE's token,
  * which the page never sees. `directory` is the application's folder.
  */
-export function i18nSupportPlusMiddleware({ directory = process.cwd(), links } = {}) {
+export function i18nSupportPlusMiddleware({ directory = process.cwd(), links, timeout = 10_000 } = {}) {
   return async (request, response, next) => {
     const action = request.url?.startsWith(PREFIX) ? request.url.slice(PREFIX.length) : null
     if (!ACTIONS.has(action) || request.method !== 'POST') return next()
     const own = isOwnPage(request)
     const body = await bodyOf(request)
     const asked = own ? body : null
-    const answer = asked ? await relay(action, asked, directory, links) : { result: 'refused' }
+    const answer = asked ? await relay(action, asked, directory, links, timeout) : { result: 'refused' }
     response.statusCode = asked ? 200 : 403
     response.setHeader('Content-Type', 'application/json')
     response.setHeader('Cache-Control', 'no-store')

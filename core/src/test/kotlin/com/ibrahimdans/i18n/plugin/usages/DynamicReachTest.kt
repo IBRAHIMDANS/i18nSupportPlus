@@ -38,6 +38,16 @@ class DynamicReachTest {
         Assertions.assertNull(DynamicReach.shapeOf(""))
     }
 
+    @Test
+    fun `an object read whole reaches the keys under it, in every namespace when the call names none`() {
+        val menu = DynamicReach.shapeOf(DynamicReach.under("menu", "."))!!
+        Assertions.assertEquals(Shape("menu.", ""), menu)
+        Assertions.assertFalse(menu.reaches("admin:menu.home", "menu.home", ":", "."))
+        val anywhere = menu.copy(anyNamespace = true)
+        Assertions.assertTrue(anywhere.reaches("admin:menu.home", "menu.home", ":", "."))
+        Assertions.assertFalse(anywhere.reaches("admin:menus.home", "menus.home", ":", "."))
+    }
+
     // ── The keys a shape reaches ──────────────────────────────────────────────
 
     @ParameterizedTest(name = "head `{0}` tail `{1}` reaches `{2}`: {3}")

@@ -108,7 +108,7 @@ class I18nMcpToolset : McpToolset {
     suspend fun i18n_check(
         @McpDescription(description = "Module name from i18n_list_modules; omit to check every module") module: String? = null,
         @McpDescription(description = "Also search the code for the keys no code uses; slower on a large project") unused: Boolean = true,
-    ): String = maintain { tools, _ ->
+    ): String = maintain(readsCode = unused) { tools, _ ->
         val checks = readAction { tools.check(module) }
         tools.report(if (unused) withContext(Dispatchers.Default) { checks.map(tools::withUnused) } else checks)
     }
@@ -127,7 +127,7 @@ class I18nMcpToolset : McpToolset {
         @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
         @McpDescription(description = "Locale whose values are searched; omit for the reference locale") locale: String? = null,
         @McpDescription(description = "At most this many keys; 'total' tells how many match") limit: Int = 20,
-    ): String = maintain { tools, _ ->
+    ): String = maintain(readsCode = true) { tools, _ ->
         val found = readAction { tools.find(module, query, locale, limit) }
         withContext(Dispatchers.Default) { tools.withUsages(found) }
     }
@@ -142,7 +142,7 @@ class I18nMcpToolset : McpToolset {
         @McpDescription(description = "Key as i18n_check or i18n_missing_translations spell it, e.g. 'common:actions.save'") key: String,
         @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
         @McpDescription(description = "At most this many usages; 'total' tells how many there are") limit: Int = 50,
-    ): String = maintain { tools, _ -> withContext(Dispatchers.Default) { tools.usages(module, key, limit) } }
+    ): String = maintain(readsCode = true) { tools, _ -> withContext(Dispatchers.Default) { tools.usages(module, key, limit) } }
 
     @McpTool(name = "i18n_rename_key")
     @McpDescription(
@@ -156,7 +156,7 @@ class I18nMcpToolset : McpToolset {
         @McpDescription(description = "Key to rename, e.g. 'common:button.save'") key: String,
         @McpDescription(description = "The same key with its last segment renamed, e.g. 'common:button.store'") newKey: String,
         @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
-    ): String = maintain { tools, _ ->
+    ): String = maintain(readsCode = true) { tools, _ ->
         val plan = readAction { tools.planRename(module, key, newKey) }
         withContext(Dispatchers.EDT) { tools.applyRename(plan) }
     }
@@ -192,7 +192,7 @@ class I18nMcpToolset : McpToolset {
     suspend fun i18n_delete_unused_keys(
         @McpDescription(description = "Keys to delete, as i18n_check spells them") keys: List<String>,
         @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
-    ): String = maintain { tools, _ ->
+    ): String = maintain(readsCode = true) { tools, _ ->
         val plan = withContext(Dispatchers.Default) { tools.planDelete(module, keys) }
         withContext(Dispatchers.EDT) { tools.applyDelete(plan) }
     }
@@ -201,13 +201,14 @@ class I18nMcpToolset : McpToolset {
     private suspend fun call(block: suspend (TranslationAgentTools, String) -> Any): String =
         respond { project, client -> block(TranslationAgentTools(project), client) }
 
-    /** [call] for the key maintenance tools. */
-    private suspend fun maintain(block: suspend (KeyMaintenanceTools, String) -> Any): String =
-        respond { project, client -> block(KeyMaintenanceTools(project), client) }
+    /** [call] for the key maintenance tools; [readsCode] for those counting or rewriting call sites. */
+    private suspend fun maintain(readsCode: Boolean = false, block: suspend (KeyMaintenanceTools, String) -> Any): String =
+        respond(readsCode) { project, client -> block(KeyMaintenanceTools(project), client) }
 
-    private suspend fun respond(block: suspend (Project, String) -> Any): String {
+    private suspend fun respond(readsCode: Boolean = false, block: suspend (Project, String) -> Any): String {
         val (project, client) = caller() ?: return REQUIRES_UPDATE
         TranslationFilesRefresh.refresh(project)
+        if (readsCode) TranslationFilesRefresh.refreshCode(project)
         val result = try {
             block(project, client)
         } catch (refused: TranslationAgentTools.Refused) {

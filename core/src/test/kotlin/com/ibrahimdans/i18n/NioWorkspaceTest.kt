@@ -52,6 +52,15 @@ class NioWorkspaceTest {
     }
 
     @Test
+    fun aByteOrderMarkIsNoPartOfTheFile() {
+        val texts = mapOf(ParsedFormat.JSON to "{\"save\": \"Save\"}", ParsedFormat.YAML to "save: Save\n", ParsedFormat.PROPERTIES to "save=Save\n")
+
+        for ((format, text) in texts) {
+            assertEquals("Save", format.parse("\uFEFF$text")?.findChild("save")?.value()?.value, format.name)
+        }
+    }
+
+    @Test
     fun eachSourceIsReadByTheParser() {
         val common = discovery().sources(listOf("common")).single { it.parent == "fr" }
 

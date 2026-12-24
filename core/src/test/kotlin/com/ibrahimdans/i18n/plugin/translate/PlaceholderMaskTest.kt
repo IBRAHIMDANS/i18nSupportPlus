@@ -26,6 +26,7 @@ class PlaceholderMaskTest {
             "Hello {name}",
             "Hello %{name}",
             "%s of %d, %1\$s",
+            "Hello :name, %name% owes %.2f",
             "Click <0>here</0> or <1>there</1>",
             "Some <b>bold</b> and a <br/> break",
             "You have {count, plural, =0 {no item} one {# item} other {# items}}",
@@ -47,11 +48,30 @@ class PlaceholderMaskTest {
     }
 
     @Test
+    fun `Laravel, Symfony and printf variables are masked, a time and a percentage are not`() {
+        assertEquals("""Hello <x id="0"/>""", PlaceholderMask.mask("Hello :name").text)
+        assertEquals("""Hello <x id="0"/>!""", PlaceholderMask.mask("Hello %name%!").text)
+        assertEquals("""Total: <x id="0"/> €""", PlaceholderMask.mask("Total: %.2f €").text)
+        assertEquals("<x id=\"0\"/>Hi <x id=\"1\"/><x id=\"2\"/>", PlaceholderMask.mask("<b>Hi :name</b>").text)
+        listOf("Open at 10:30", "50 % off", "100% free and 50% off", "Note: text").forEach { assertEquals(it, PlaceholderMask.mask(it).text) }
+    }
+
+    @Test
     fun `the branch text of an ICU block stays translatable`() {
         val masked = PlaceholderMask.mask("{count, plural, one {# item} other {# items}}")
 
         assertEquals("""<x id="0"/><x id="1"/><x id="2"/> item<x id="3"/><x id="4"/><x id="5"/> items<x id="6"/><x id="7"/>""", masked.text)
         assertEquals(listOf(Kind.ICU, Kind.ICU, Kind.VARIABLE, Kind.ICU, Kind.ICU, Kind.VARIABLE, Kind.ICU, Kind.ICU), masked.tokens.map { it.kind })
+    }
+
+    @Test
+    fun `an ICU block whose text quotes a brace is still masked`() {
+        val text = "{count, plural, one {Press '{'} other {Press '{' # times}}"
+        val masked = PlaceholderMask.mask(text)
+
+        listOf("plural", "one", "other", "#").forEach { assertFalse(it in masked.text, "'$it' leaked: ${masked.text}") }
+        assertTrue("times" in masked.text, masked.text)
+        assertEquals(Unmasked.Restored(text), PlaceholderMask.unmask(masked.text, masked))
     }
 
     @Test
@@ -103,6 +123,10 @@ class PlaceholderMaskTest {
             "{{count}} of {{total}}|{{total}} : {{count}}",
             "Save <0>now</0>|<0>Maintenant</0>, enregistrer",
             "%s files|%s fichiers",
+            "Hello :name|你好:name",
+            "Hello :name|:Name, bonjour",
+            "Format: PDF|形式:PDF",
+            "Hello %name%|Bonjour %name%",
             "Plain|Simple",
         ]
     )
@@ -120,6 +144,10 @@ class PlaceholderMaskTest {
             "Save <0>now</0>|Enregistrer maintenant</0>",
             "<b>bold <i>both</i></b>|<b>gras <i>les deux</b></i>",
             "Plain|Simple {{name}}",
+            "Hello :name|Bonjour :nom",
+            "Hello :name|Bonjour :name2",
+            "Hello %name%|Bonjour %nom%",
+            "Total %.2f|Total",
         ]
     )
     fun `a translation in clear losing, doubling, renaming or breaking a placeholder is refused`(pair: String) {

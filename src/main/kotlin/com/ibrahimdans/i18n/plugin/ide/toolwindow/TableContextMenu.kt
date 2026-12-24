@@ -16,11 +16,13 @@ import com.ibrahimdans.i18n.plugin.review.ui.ReviewThreadDialog
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.util.concurrency.AppExecutorUtil
 import java.awt.event.MouseEvent
 import javax.swing.JCheckBoxMenuItem
 import javax.swing.JMenuItem
@@ -245,22 +247,36 @@ internal class TableContextMenu(
 
     /**
      * Deletes the keys from all matching localization sources using CompositeKeyResolver,
-     * in one undoable command, then refreshes the table once the deletion has run.
+     * in one undoable command, then refreshes the table once the deletion has run. The keys held by a
+     * file no key can be deleted from are found first, off the EDT: the question names their files and
+     * counts the other keys only.
      */
-    private fun deleteOrphanKeys(keyStrings: List<String>) {
-        if (keyStrings.size > 1 && Messages.showYesNoDialog(
-                project,
-                OrphanKeyDeleter.confirmationMessage(keyStrings),
-                PluginBundle.message("toolwindow.table.delete.orphans.command"),
-                Messages.getWarningIcon()
-            ) != Messages.YES
-        ) return
-        val fullKeys = keyStrings.map(::buildFullKey)
+    internal fun deleteOrphanKeys(keyStrings: List<String>) {
+        val deleter = OrphanKeyDeleter(project, moduleConfig)
+        ReadAction.nonBlocking<Map<String, List<String>>> {
+            keyStrings.associateWith { deleter.undeletableFiles(listOf(buildFullKey(it))) }.filterValues { it.isNotEmpty() }
+        }
+            .inSmartMode(project)
+            .expireWith(project)
+            .finishOnUiThread(ModalityState.defaultModalityState()) { left -> confirmAndDelete(deleter, keyStrings - left.keys, left.values.flatten().distinct().sorted()) }
+            .submit(AppExecutorUtil.getAppExecutorService())
+    }
+
+    /** Deletes [keys] once confirmed — a single one without asking —, [undeletable] being the files of the keys left out. */
+    private fun confirmAndDelete(deleter: OrphanKeyDeleter, keys: List<String>, undeletable: List<String>) {
+        val title = PluginBundle.message("toolwindow.table.delete.orphans.command")
+        val note = if (undeletable.isEmpty()) "" else OrphanKeyDeleter.unsupportedMessage(undeletable)
+        if (keys.isEmpty()) return Messages.showErrorDialog(project, note, title)
+        if (keys.size > 1 || note.isNotEmpty()) {
+            val question = listOf(OrphanKeyDeleter.confirmationMessage(keys), note).filter { it.isNotEmpty() }.joinToString("\n\n")
+            if (Messages.showYesNoDialog(project, question, title, Messages.getWarningIcon()) != Messages.YES) return
+        }
+        val fullKeys = keys.map(::buildFullKey)
         // Scoped to this panel's module: without it the key is also deleted from
         // another module's file sharing the same namespace.
         // The deletion completes asynchronously (the source lookup runs off the EDT):
         // refreshing right after the call would reload the rows before the key is gone.
-        OrphanKeyDeleter(project, moduleConfig).delete(fullKeys, onFinished = host::refresh)
+        deleter.delete(fullKeys, onFinished = host::refresh)
     }
 
     /**

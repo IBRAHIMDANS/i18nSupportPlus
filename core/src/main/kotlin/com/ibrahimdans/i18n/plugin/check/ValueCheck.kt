@@ -2,6 +2,8 @@ package com.ibrahimdans.i18n.plugin.check
 
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
+import com.ibrahimdans.i18n.plugin.utils.IcuMessageRenderer
+import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
 
 /** What is wrong with the value of [key] in a locale, in a sentence. */
 data class ValueProblem(val key: String, val message: String)
@@ -32,16 +34,33 @@ object ValueCheck {
     /** The `other` form of an i18next plural group, the one category every language has. */
     private const val OTHER_FORM = "_${PluralCategories.OTHER}"
 
-    /** Whether each `{` of [text] closes, on any line: an ICU message often spans several. */
-    fun balanced(text: String): Boolean {
-        var depth = 0
-        for (ch in text) {
-            when (ch) {
-                '{' -> depth++
-                '}' -> if (--depth < 0) return false
+    /**
+     * Whether each `{` of [text] closes, on any line: an ICU message often spans several. A brace ICU
+     * quotes is text: `Type '{' to open` is balanced.
+     */
+    fun balanced(text: String): Boolean = MessagePlaceholders.bracesClose(withoutQuotedBraces(text))
+
+    /**
+     * [text] without the quoted runs holding a lone brace, when its braces only close so. Any other text
+     * is read as written: elsewhere than in ICU an apostrophe quotes nothing (`l'{{name}} d'{{city}}`). An
+     * apostrophe that never closes is taken for an elision, not for a quote running to the end.
+     */
+    private fun withoutQuotedBraces(text: String): String {
+        if ('\'' !in text || MessagePlaceholders.bracesClose(text)) return text
+        val out = StringBuilder()
+        var i = 0
+        while (i < text.length) {
+            if (text[i] != '\'') {
+                out.append(text[i++])
+                continue
             }
+            val end = IcuMessageRenderer.readQuoted(text, i, text.length, null)
+            val run = text.substring(i, end)
+            val quoted = run.length > 2 && run.endsWith('\'')
+            if (!quoted || MessagePlaceholders.bracesClose(run)) out.append(run)
+            i = end
         }
-        return depth == 0
+        return out.toString()
     }
 
     /**
@@ -49,8 +68,9 @@ object ValueCheck {
      * `{n, plural, =0 {none} other {# items}}` is text to translate, not a variable.
      */
     private fun placeholdersOf(text: String): Set<String> {
-        val wordForms = wordFormBodies(text)
-        return PLACEHOLDER.findAll(text).filter { it.range !in wordForms }.map { it.value }.toSet()
+        val read = withoutQuotedBraces(text)
+        val wordForms = wordFormBodies(read)
+        return PLACEHOLDER.findAll(read).filter { it.range !in wordForms }.map { it.value }.toSet()
     }
 
     /** The ranges, braces included, of the one-word form bodies of each ICU block of [text]. */
@@ -109,7 +129,7 @@ object ValueCheck {
 
     /** The ICU blocks of the balanced [value] that lack their `other` form. */
     fun icuIssues(value: String): List<IcuIssue> =
-        ICU_BLOCK.findAll(value)
+        ICU_BLOCK.findAll(withoutQuotedBraces(value))
             .filter { match -> ICU_FORM.findAll(match.groupValues[2]).none { it.groupValues[1] == PluralCategories.OTHER } }
             .map { IcuIssue(it.groupValues[1]) }
             .toList()

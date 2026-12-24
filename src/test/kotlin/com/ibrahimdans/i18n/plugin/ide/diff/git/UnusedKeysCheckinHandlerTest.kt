@@ -52,6 +52,16 @@ class UnusedKeysCheckinHandlerTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a key other keys share through a YAML anchor is not named`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.yml", "defaults: &defaults\n  save: Save\nmenu:\n  <<: *defaults\nplain: Plain\n")
+
+        Assertions.assertEquals(
+            listOf("common:plain"),
+            leftUnused("App.tsx", "const a = t('common:defaults.save'); const b = t('common:menu.save'); const c = t('common:plain');")
+        )
+    }
+
+    @Test
     fun `the namespace of the hook is the key's`() = myFixture.runWithConfig(config) {
         locales()
         val before = "import { useTranslation } from 'react-i18next';\nexport const C = () => { const { t } = useTranslation('other'); return t('save'); };"

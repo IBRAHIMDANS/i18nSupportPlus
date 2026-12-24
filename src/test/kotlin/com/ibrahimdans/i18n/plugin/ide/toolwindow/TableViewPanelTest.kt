@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
+import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewSource
 import com.ibrahimdans.i18n.plugin.review.ReviewState
@@ -512,6 +513,10 @@ class TableViewPanelTest : PlatformBaseTest() {
         val usedColor = used.foreground
 
         assertNotNull(notScannedTip, "not-scanned explains itself in a tooltip")
+        val shared = renderer.getTableCellRendererComponent(table, KeyUsageCounts.SHARED_USAGE, false, false, 0, 3) as JLabel
+        assertEquals(PluginBundle.message("toolwindow.table.usage.shared.tooltip"), shared.toolTipText)
+        // The renderer is one component: back to the used cell the assertions below read.
+        renderer.getTableCellRendererComponent(table, 3, false, false, 0, 3)
         assertTrue(notScannedColor != orphanColor, "never scanned must not look like an orphan")
         assertTrue(orphanColor != usedColor, "an orphan must not look like a used key")
         // And the three read apart with no colour at all.

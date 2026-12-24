@@ -60,10 +60,14 @@ internal class PrefixedSite(
     override val host: String,
 ) : CodeSite
 
-/** A key literal built at runtime, by its [text] unquoted, its hook's namespace and key prefix written in, and the [shape] of the keys it may produce. */
+/**
+ * A key literal built at runtime, by its [text] unquoted, its hook's namespace and key prefix written in, and the [shape] of the keys it may produce.
+ * [isKey] when it is known to stand where a key is read — the first argument of a translation call —, a template being indexed wherever it is.
+ */
 internal class DynamicSite(
     val text: String,
     val shape: DynamicReach.Shape,
+    val isKey: Boolean,
     override val host: String,
 ) : CodeSite {
     override val path: List<String> get() = emptyList()
@@ -124,8 +128,27 @@ internal class CodeUsageIndexer(private val project: Project, private val config
         if (literal != null && literals.add(literal)) {
             val rawKey = if (literal === element) ownKey.value else rawKeyOf(literal)
             prefixedSite(literal, host, rawKey)?.let(sites::add)
-            dynamicSpellings(literal.text.unQuote(), rawKey)
-                .forEach { text -> DynamicReach.shapeOf(text)?.let { sites += DynamicSite(text, it, host) } }
+            sites += dynamicSites(literal, rawKey, host)
+        }
+    }
+
+    /**
+     * The keys [literal] uses without naming them: those a template or a concatenation may produce, and
+     * those under the object a call reads whole (`t('menu', { returnObjects: true })`).
+     */
+    private fun dynamicSites(literal: PsiElement, literalKey: RawKey?, host: String): List<DynamicSite> {
+        val computed = languages.firstNotNullOfOrNull { it.computedKeyOf(literal) }
+        val rawKey = computed ?: literalKey
+        val written = computed?.keyElements?.joinToString("") { it.text }
+            // `'menu.' + 'home'` computes nothing: left open, so that its key is reached as any other.
+            ?.let { if (Interpolation.isIn(it)) it else it + DynamicReach.COMPUTED }
+            ?: literal.text.unQuote()
+        // With no key separator, no key is under another.
+        val readsObject = config.keySeparator.isNotEmpty() && languages.any { it.allowsObjectValue(literal) }
+        val text = if (readsObject) DynamicReach.under(written, config.keySeparator) else written
+        val anyNamespace = readsObject && rawKey?.arguments.isNullOrEmpty()
+        return dynamicSpellings(text, rawKey).mapNotNull { spelling ->
+            DynamicReach.shapeOf(spelling)?.let { DynamicSite(spelling, it.copy(anyNamespace = anyNamespace), readsObject || computed != null, host) }
         }
     }
 

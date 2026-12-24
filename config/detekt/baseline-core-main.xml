@@ -10,6 +10,5 @@
     <ID>UnsafeCallOnNullableType:PhpArrayTranslationTree.kt:PhpArrayTranslationTree.Parser$next()!!</ID>
     <ID>UnsafeCallOnNullableType:PhpArrayTranslationTree.kt:PhpArrayTranslationTree.Parser$peek()!!</ID>
     <ID>UnsafeCallOnNullableType:SymfonyXliffTree.kt:SymfonyXliffTree.Reader$it.value().key!!</ID>
-    <ID>UnsafeCallOnNullableType:TranslationEditor.kt:node.value().keySpan!!</ID>
   </CurrentIssues>
 </SmellBaseline>

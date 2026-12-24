@@ -131,6 +131,10 @@ class I18nizeActionTest : PlatformBaseTest() {
         open.key = "menu.open"
         Assertions.assertEquals(I18nizePreviewModel.Status.TAKEN, open.status())
         Assertions.assertEquals("Open the menu", open.value())
+        open.key = "actions.save.now"
+        Assertions.assertEquals(I18nizePreviewModel.Status.CONFLICT, open.status())
+        open.key = "menu"
+        Assertions.assertEquals(I18nizePreviewModel.Status.CONFLICT, open.status())
         open.key = "menu..open"
         Assertions.assertEquals(I18nizePreviewModel.Status.INVALID, open.status())
         open.key = " "
@@ -172,6 +176,39 @@ class I18nizeActionTest : PlatformBaseTest() {
         val outcome = write(plan)
 
         Assertions.assertEquals(I18nizeAction.Summary(created = 1, reused = 1, files = 1, skipped = 0, createdFiles = 0), I18nizeAction.Summary.of(plan, emptyList(), outcome))
+    }
+
+    /** The hook's `t` reads `account`: the default namespace's key says its own, and is not written again. */
+    @Test
+    fun aDefaultNamespaceKeyIsReusedUnderAnotherHook() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.json", """{"delete": "Delete account"}""")
+        val account = myFixture.addFileToProject("locales/en/account.json", "{}")
+        val file = myFixture.addFileToProject("src/Account.tsx", """
+            import { useTranslation } from 'react-i18next';
+            export function Account() { const { t } = useTranslation('account'); return <p>Delete account</p>; }
+        """.trimIndent())
+        val model = modelOf(compute(file.virtualFile))
+
+        Assertions.assertEquals(I18nizePreviewModel.Status.REUSED, model.rows.single().status())
+        write(model.accepted())
+
+        Assertions.assertTrue("{t('common:delete')}" in textOf(file), textOf(file))
+        Assertions.assertEquals("{}", textOf(account))
+    }
+
+    /** A key reused from `account` is not written in the default file, nor makes `account` what the other texts read. */
+    @Test
+    fun aKeyIsReusedFromAnotherNamespace() = myFixture.runWithConfig(config) {
+        val common = myFixture.addFileToProject("locales/en/common.json", "{}")
+        myFixture.addFileToProject("locales/en/account.json", """{"delete": "Delete account"}""")
+        val file = myFixture.addFileToProject("src/Menu.tsx", "export function Menu() { return <nav><p>Delete account</p><p>Home</p></nav>; }")
+        val model = modelOf(compute(file.virtualFile))
+
+        write(model.accepted())
+
+        Assertions.assertTrue("useTranslation('common')" in textOf(file), textOf(file))
+        Assertions.assertTrue("<p>{t('account:delete')}</p><p>{t('menu.home')}</p>" in textOf(file), textOf(file))
+        Assertions.assertFalse("delete" in textOf(common), textOf(common))
     }
 
     @Test

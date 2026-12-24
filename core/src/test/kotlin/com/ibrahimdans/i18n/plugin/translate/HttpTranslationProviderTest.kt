@@ -100,6 +100,18 @@ class HttpTranslationProviderTest {
     }
 
     @Test
+    fun `the whitespace around the source is kept, whatever the engine does with it`() {
+        val single = FakeTransport { ok("""{"translations":[{"text":"Prix :\n"}]}""") }
+        assertEquals(listOf(Translation.Done("Prix : ")), provider(preset("deepl"), "k", single).translate(request.copy(texts = listOf("Price: "))))
+
+        val batch = FakeTransport { ok("""{"translations":[{"text":"Prix :"},{"text":" et <x id=\"0\"/>"},{"text":" Fin "}]}""") }
+        val result = provider(preset("deepl"), "k", batch).translate(request.copy(texts = listOf("Price: ", "  ", "\n and {{name}} ", "End")))
+
+        assertEquals(listOf("Prix : ", "  ", "\n et {{name}} ", "Fin").map { Translation.Done(it) }, result)
+        assertEquals(1, batch.calls.size, "a blank text shifts nothing")
+    }
+
+    @Test
     fun `Anthropic answers a batch with a JSON array in its text block`() {
         val transport = FakeTransport { body ->
             val json = JsonParser.parseString(body).asJsonObject

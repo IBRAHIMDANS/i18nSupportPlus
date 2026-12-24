@@ -80,6 +80,18 @@ class EditTranslationAtCaretActionTest : PlatformBaseTest() {
         assertEquals(listOf("menu", "home"), opened.single().fullKey.compositeKey.map { it.text })
     }
 
+    /** A key without namespace found in `fallbackNS` is edited there, not created in the default namespace. */
+    @Test
+    fun aKeyFoundInTheFallbackNamespaceOpensOnItsFile() = myFixture.runWithConfig(config.copy(fallbackNs = "common")) {
+        addFileToProject("locales/en/translation.json", """{"other": "Other"}""")
+        addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}}""")
+        addFileToProject("src/App.js", "export const label = (t) => t('menu.home');")
+        caretOn("src/App.js", "menu.home")
+        val target = targetAtCaret()
+        assertEquals(Mode.EDIT, target?.mode)
+        assertEquals("common", target?.fullKey?.ns?.text)
+    }
+
     @Test
     fun theActionIsAbsentOutsideAKey() = myFixture.runWithConfig(config) {
         addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}}""")

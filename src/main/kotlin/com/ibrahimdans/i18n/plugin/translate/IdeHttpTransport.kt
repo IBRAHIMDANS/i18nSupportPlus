@@ -5,7 +5,10 @@ import java.io.IOException
 import java.net.HttpURLConnection
 import java.time.Duration
 
-/** The platform's HTTP client: the IDE's proxy settings apply. */
+/**
+ * The platform's HTTP client: the IDE's proxy settings apply. A redirect fails the request: following it
+ * would send the headers, the API key among them, to an address the user did not give.
+ */
 object IdeHttpTransport : HttpTransport {
 
     private const val CONNECT_TIMEOUT_MS = 10_000
@@ -29,6 +32,8 @@ object IdeHttpTransport : HttpTransport {
             else -> throw IOException("HTTP $method is not supported here")
         }
             .tuner { connection -> headers.forEach { (name, value) -> connection.setRequestProperty(name, value) } }
+            // The first request counts: 1 follows no redirect.
+            .redirectLimit(1)
             .connectTimeout(CONNECT_TIMEOUT_MS)
             .readTimeout(readTimeoutMs)
             .throwStatusCodeException(false)

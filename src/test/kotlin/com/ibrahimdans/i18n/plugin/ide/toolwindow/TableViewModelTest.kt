@@ -31,6 +31,7 @@ class TableViewModelTest {
     @BeforeEach
     fun setUp() {
         mockkObject(TranslationDataLoader)
+        every { TranslationDataLoader.fuzzyTranslations(any(), any()) } returns emptyMap()
     }
 
     @AfterEach
@@ -39,6 +40,16 @@ class TableViewModelTest {
     }
 
     // --- loadRows tests ---
+
+    @Test
+    fun `the missing filter lists a fuzzy draft, whatever it says`() {
+        val rows = listOf(
+            TranslationRow("draft", mapOf("fr" to "Bonjour"), fuzzy = setOf("fr")),
+            TranslationRow("done", mapOf("fr" to "Salut")),
+        )
+
+        assertEquals(listOf("draft"), viewModel.filterByStatus(StatusFilter.MISSING, rows, listOf("fr")).map { it.key })
+    }
 
     @Test
     fun `loadRows returns empty list when no translations exist`() {

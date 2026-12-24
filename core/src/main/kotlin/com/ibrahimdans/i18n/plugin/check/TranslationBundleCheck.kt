@@ -74,7 +74,7 @@ data class BundleReport(
 
     /** The report as CSV, a row per problem: for a spreadsheet. */
     fun toCsv(): String =
-        CsvTranslationCodec.encodeRows(listOf(COLUMNS.map { CoreMessages.message(it) }) + problems.map { cells(it).map(::spreadsheetCell) })
+        CsvTranslationCodec.encodeRows(listOf(COLUMNS.map { CoreMessages.message(it) }) + problems.map { cells(it).map(CsvTranslationCodec::guardFormula) })
 
     companion object {
         private val COLUMNS = listOf(
@@ -91,11 +91,6 @@ data class BundleReport(
         /** Escaped so that a text holding `|`, a tag or a line break stays in its cell, as written. */
         private fun markdownCell(text: String): String =
             text.replace("\\", "\\\\").replace("|", "\\|").replace("<", "&lt;").replace(Regex("\\R"), "<br>")
-
-        /** A text a spreadsheet would run as a formula is kept a text: the export comes from outside the project. */
-        private fun spreadsheetCell(text: String): String = if (text.firstOrNull() in FORMULA_STARTS) "'$text" else text
-
-        private val FORMULA_STARTS = setOf('=', '+', '-', '@', '\t', '\r')
     }
 }
 

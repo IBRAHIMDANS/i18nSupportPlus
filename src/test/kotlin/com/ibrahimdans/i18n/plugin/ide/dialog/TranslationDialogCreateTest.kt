@@ -4,8 +4,11 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.intellij.notification.Notification
+import com.intellij.notification.Notifications
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.util.Disposer
+import com.intellij.testFramework.PlatformTestUtil
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -38,6 +41,32 @@ class TranslationDialogCreateTest : PlatformBaseTest() {
 
         Assertions.assertEquals("""{"promo":{"applied":"Applied"}}""", compact("locales/en/cart.json"))
         Assertions.assertEquals("""{"promo":{"applied":"Applied"}}""", compact("locales/fr/cart.json"))
+    }
+
+    @Test
+    fun `creating a key that holds other keys keeps them and says so`() = create { dialog ->
+        val warnings = mutableListOf<String>()
+        project.messageBus.connect(testRootDisposable).subscribe(Notifications.TOPIC, object : Notifications {
+            override fun notify(notification: Notification) {
+                warnings += notification.content
+            }
+        })
+        dialog.setKey("promo.applied")
+        dialog.setValue("en", "Applied")
+        dialog.confirm()
+
+        val group = TranslationDialog(project, KeysSynchronizer().buildFullKey("cart:", config), Mode.CREATE)
+        try {
+            group.setKey("promo")
+            group.setValue("en", "Promo")
+            group.confirm()
+        } finally {
+            Disposer.dispose(group.disposable)
+        }
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+
+        Assertions.assertEquals("""{"promo":{"applied":"Applied"}}""", compact("locales/en/cart.json"))
+        Assertions.assertTrue(warnings.any { "en/cart.json" in it }, warnings.toString())
     }
 
     @Test

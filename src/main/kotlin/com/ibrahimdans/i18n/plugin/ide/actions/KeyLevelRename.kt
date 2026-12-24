@@ -19,6 +19,7 @@ import com.ibrahimdans.i18n.plugin.review.ReviewMigration
 import com.ibrahimdans.i18n.plugin.review.ReviewMove
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
+import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
@@ -85,10 +86,18 @@ internal class KeyLevelRename(
 
     private val sources: List<LocalizationSource> by lazy { project.service<LocalizationSourceService>().findSources(namespaces, caller) }
 
-    /** The level's property value in each source holding it: the nodes the rename moves. */
+    /**
+     * The level's property value in each source holding it: the nodes the rename moves. None when a source
+     * inherits it: the name is then written under another key, and every key inheriting it would change.
+     */
     private val levelNodes: List<PsiElement> by lazy {
-        sources.flatMap { source -> nodesAt(source, path) }
+        if (levelTrees.any { it.isInherited() }) emptyList() else levelTrees.map { it.value() }
     }
+
+    private val levelTrees: List<Tree<PsiElement>> by lazy { sources.flatMap { source -> treesAt(source, path) } }
+
+    /** The files inheriting the level: why a [plan] renames nothing. Needs a read action. */
+    fun inheritingFiles(): List<String> = TranslationPsi.fileNames(levelTrees.filter { it.isInherited() }.map { it.value() })
 
     /** The separator a written key is cut at, or null when keys are flat and a key is one segment. */
     private val separator: String? = config.keySeparator.takeUnless { config.usesFlatKeys() || it.isEmpty() }
@@ -97,7 +106,7 @@ internal class KeyLevelRename(
      * Whether [newName] is already taken next to the level — a key, a level or a plural group of that
      * name — in one of its sources: a rename to it would merge two keys. Needs a read action.
      */
-    fun isTaken(newName: String): Boolean = sources.any { nodesAt(it, path.dropLast(1) + newName).isNotEmpty() }
+    fun isTaken(newName: String): Boolean = sources.any { treesAt(it, path.dropLast(1) + newName).isNotEmpty() }
 
     /** Builds the plan for [newName]; needs a read action. */
     fun plan(newName: String): Plan {
@@ -110,10 +119,10 @@ internal class KeyLevelRename(
     }
 
     /** The node at [keyPath] in [source], or the forms of the plural group it names. */
-    private fun nodesAt(source: LocalizationSource, keyPath: List<String>): List<PsiElement> =
+    private fun treesAt(source: LocalizationSource, keyPath: List<String>): List<Tree<PsiElement>> =
         Resolver.resolve(keyPath.map { Literal(it) }, source, config.pluralSeparator)
             .filter { it.unresolved.isEmpty() }
-            .mapNotNull { it.element?.value() }
+            .mapNotNull { it.element }
 
     /** A property [name] of the level renamed: the level's own, or one of its plural forms, suffix kept. */
     private fun renamed(name: String, newName: String): String =

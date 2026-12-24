@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PoTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
@@ -41,13 +42,50 @@ object TranslationDataLoader {
         translationsOf(project, findSources(project, moduleConfig))
 
     /** [loadAllTranslations] over [sources] already chosen: fullKey -> (locale -> value). */
-    internal fun translationsOf(project: Project, sources: List<LocalizationSource>): Map<String, Map<String, String>> {
+    internal fun translationsOf(project: Project, sources: List<LocalizationSource>): Map<String, Map<String, String>> =
+        collect(project, sources, PsiLeafReader, sources)
+
+    /**
+     * fullKey -> the locales whose value is a fuzzy PO draft: shown as written, and counted as
+     * untranslated, as gettext does not use it. Only the PO catalogues of [sources] are read.
+     */
+    internal fun fuzzyOf(project: Project, sources: List<LocalizationSource>): Map<String, Set<String>> {
+        // Told by the path: the other formats cost nothing here.
+        val catalogues = sources.filter { it.displayPath.substringAfterLast('.').lowercase() in PoTranslationPsi.EXTENSIONS }
+        if (catalogues.isEmpty()) return emptyMap()
+        return collect(project, catalogues, FuzzyLeafReader, sources)
+            .mapValues { (_, byLocale) -> byLocale.filterValues { it.isNotEmpty() }.keys }
+            .filterValues { it.isNotEmpty() }
+    }
+
+    /** [fuzzyOf] the files [loadAllTranslations] reads. */
+    internal fun fuzzyTranslations(project: Project, moduleConfig: ModuleConfig? = null): Map<String, Set<String>> =
+        fuzzyOf(project, findSources(project, moduleConfig))
+
+    /** [loadAllTranslations] as coverage counts it: a fuzzy draft is an empty value. */
+    internal fun loadTranslatedValues(project: Project, moduleConfig: ModuleConfig? = null): Map<String, Map<String, String>> {
+        val translations = loadAllTranslations(project, moduleConfig)
+        val fuzzy = fuzzyTranslations(project, moduleConfig)
+        if (fuzzy.isEmpty()) return translations
+        return translations.mapValues { (key, values) ->
+            val drafts = fuzzy[key] ?: return@mapValues values
+            values.mapValues { (locale, value) -> if (locale in drafts) "" else value }
+        }
+    }
+
+    /** The leaves of [sources] as [reader] reads them, keyed and filed as the whole of [allSources] spells them. */
+    private fun collect(
+        project: Project,
+        sources: List<LocalizationSource>,
+        reader: LeafReader<PsiElement>,
+        allSources: List<LocalizationSource>,
+    ): Map<String, Map<String, String>> {
         val result = mutableMapOf<String, MutableMap<String, String>>()
         val config = Settings.getInstance(project).config()
         val defaultNamespaces = config.defaultNamespaces()
         // Never empty: defaultNamespaces() falls back to Config's own default ("translation").
         val defaultNamespace = defaultNamespaces.first()
-        val columns = localeColumns(sources)
+        val columns = localeColumns(allSources)
 
         // One read action for the whole batch rather than one per source. Opening it per source
         // let a write land between two iterations, invalidating the elements the next walk was
@@ -62,7 +100,7 @@ object TranslationDataLoader {
                 val nsPrefix = if (namespace in defaultNamespaces) "" else namespace + KeySpelling.NAMESPACE_SEPARATOR
                 val tree = source.tree
                 if (tree != null) {
-                    TranslationLeaves.collect(config, tree, nsPrefix, locale, PsiLeafReader, result)
+                    TranslationLeaves.collect(config, tree, nsPrefix, locale, reader, result)
                 } else {
                     LOG.warn("loadAllTranslations: null tree for source '${source.displayPath}' (locale=$locale, ns=$namespace)")
                 }
@@ -200,6 +238,13 @@ object TranslationDataLoader {
         }
     }
 
+    private object FuzzyLeafReader : LeafReader<PsiElement> {
+        override fun nameOf(node: Tree<PsiElement>): String? = extractNodeName(node)
+
+        /** Not the value: a mark on a fuzzy draft, nothing on any other leaf. */
+        override fun valueOf(node: Tree<PsiElement>): String = if (PoTranslationPsi.isFuzzyDraft(node.value())) "fuzzy" else ""
+    }
+
     /**
      * Reads the PSI trees for [TranslationLeaves]. `findChildren` returns key-literal wrappers for
      * both JSON and YAML, named here; the leaf value is read from the key-value element.
@@ -244,6 +289,8 @@ object TranslationDataLoader {
         if (XliffTranslationPsi.isXliff(psi)) return TranslationPsi.readValue(psi) ?: ""
         // A `.properties` value, its escapes and line continuations read, for the same reason.
         if (TranslationPsi.isProperties(psi)) return TranslationPsi.readValue(psi) ?: ""
+        // A PO translation, its escapes read, so that an edit does not escape them a second time.
+        if (PoTranslationPsi.isPo(psi)) PoTranslationPsi.readValue(psi)?.let { return it }
         return psi.text?.removeSurrounding("\"")?.removeSurrounding("'") ?: ""
     }
 }

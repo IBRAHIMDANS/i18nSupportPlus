@@ -121,6 +121,9 @@ data class ReviewEvent(
     val extra: Map<String, String> = emptyMap()
 )
 
+/** An entry of a thread that could not be read: its [raw] JSON, which came after [after] read entries. */
+data class UnreadEvent(val after: Int, val raw: String)
+
 /**
  * The source text a value was decided on: the same key in the module's reference [locale], [hash]
  * its [ReviewHash]. Only the hash, as for the value: the review file is no second copy of the translations.
@@ -139,7 +142,8 @@ data class ReviewSource(val locale: String, val hash: String) {
  *
  * [extra] holds the properties of the entry this version does not know — a later one wrote them —
  * as raw JSON by name: [ReviewCodec] writes them back as they were read, so that a field added by a
- * later version is not lost when this one rewrites the file.
+ * later version is not lost when this one rewrites the file. [unreadThread] holds the entries of the
+ * thread that could not be read, written back the same way.
  */
 data class Review(
     val state: ReviewState,
@@ -149,7 +153,8 @@ data class Review(
     val origin: String = ORIGIN_MANUAL,
     val thread: List<ReviewEvent> = emptyList(),
     val source: ReviewSource? = null,
-    val extra: Map<String, String> = emptyMap()
+    val extra: Map<String, String> = emptyMap(),
+    val unreadThread: List<UnreadEvent> = emptyList()
 ) {
     companion object {
         const val ORIGIN_MANUAL = "manual"
@@ -213,7 +218,7 @@ object ReviewEdits {
         Review(
             ReviewState.TO_REVIEW, ReviewHash.of(value), by, at, origin,
             previous?.thread.orEmpty().appended(ReviewEventKind.TO_REVIEW, by, at, ""),
-            sources[key] ?: previous?.source, previous?.extra.orEmpty()
+            sources[key] ?: previous?.source, previous?.extra.orEmpty(), previous?.unreadThread.orEmpty()
         )
     }
 
@@ -233,7 +238,7 @@ object ReviewEdits {
         return reviews + (key to Review(
             state, ReviewHash.of(value), by, at, previous?.origin ?: Review.ORIGIN_MANUAL,
             previous?.thread.orEmpty().appended(ReviewEventKind.of(state), by, at, text, proposed),
-            source ?: previous?.source, previous?.extra.orEmpty()
+            source ?: previous?.source, previous?.extra.orEmpty(), previous?.unreadThread.orEmpty()
         ))
     }
 

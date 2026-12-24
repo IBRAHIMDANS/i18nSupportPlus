@@ -1,169 +1,219 @@
 package com.ibrahimdans.i18n.plugin.ide.quickfix
 
-import com.ibrahimdans.i18n.ContentGenerator
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.dialog.BatchPlaceholderDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.PlaceholderStrategy
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.key.FullKey
-import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.codeInsight.hint.HintManager
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.command.CommandProcessor
 import com.intellij.openapi.command.UndoConfirmationPolicy
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.AppExecutorUtil
 
+/** A key to create, with the value written when the user leaves the value field empty. */
+internal data class NewKey(val fullKey: FullKey, val fallback: String)
+
 /**
- * Quick fix for missing key creation.
+ * Quick fix for missing key creation, of one key or of a batch.
  *
- * After creating the key in the selected locale(s), proposes to fill the remaining locales
- * with a placeholder value chosen by the user via [BatchPlaceholderDialog].
+ * Everything is asked first — the value of each key, the file(s) that receive them, the placeholder
+ * the other locales get ([BatchPlaceholderDialog]) — then written in one command, so that cancelling
+ * leaves the project as it was and one Ctrl+Z undoes the files and the code together.
+ *
+ * [onWritten] receives the keys the code can point at, inside that command.
  */
-class CreateKeyQuickFix(
-    key: FullKey,
+class CreateKeyQuickFix internal constructor(
+    private val keys: List<NewKey>,
     private val selector: SourcesSelector,
     private val commandCaption: String,
-    private val defaultTranslationValue: String? = null,
-    private val onComplete: () -> Unit = {}): QuickFix(), CompositeKeyResolver<PsiElement> {
+    private val onWritten: (Set<FullKey>) -> Unit): QuickFix() {
 
-    /** Under a fixed i18next `context`, the variant the call reads: see [FullKey.keyToCreate]. */
-    private val fullKey = key.keyToCreate()
+    /** Under a fixed i18next `context`, creates the variant the call reads: see [FullKey.keyToCreate]. */
+    constructor(
+        key: FullKey,
+        selector: SourcesSelector,
+        commandCaption: String,
+        defaultTranslationValue: String? = null,
+        onComplete: () -> Unit = {}
+    ) : this(
+        listOf(key.keyToCreate().let { NewKey(it, defaultTranslationValue ?: it.source) }),
+        selector,
+        commandCaption,
+        { written -> if (written.isNotEmpty()) onComplete() }
+    )
+
+    /** [key] with its [value], for the files [selected], and [placeholder] for the [remaining] ones. */
+    private class Write(
+        val key: FullKey,
+        val value: String,
+        val selected: List<LocalizationSource>,
+        val remaining: List<LocalizationSource>,
+        val placeholder: String
+    )
 
     override fun getText(): String = commandCaption
 
     override fun invoke(project: Project, editor: Editor) {
-        val fallback = defaultTranslationValue ?: fullKey.source
         // Dialog must be shown outside the write action lock (invokeLater ensures this)
         ApplicationManager.getApplication().invokeLater {
-            val inputValue = Messages.showInputDialog(
-                project,
-                String.format(PluginBundle.getMessage("quickfix.create.key.value.hint"), fullKey.source),
-                PluginBundle.getMessage("quickfix.create.key.value.title"),
-                Messages.getQuestionIcon()
-            )
-            val translationValue = if (inputValue.isNullOrEmpty()) fallback else inputValue
+            val values = keys.associate { it.fullKey to (askValue(project, it) ?: return@invokeLater) }
             // findSources reaches FileTypeIndex, which the platform forbids on the EDT as a slow
             // operation: the read access it takes is fine, the thread is not. The lookup runs in
             // the background, and only the popup, dialog and writes come back to the EDT.
-            ReadAction.nonBlocking<List<LocalizationSource>> {
+            ReadAction.nonBlocking<Map<FullKey, List<LocalizationSource>>> {
                 // In a monorepo, the key goes to the module of the file it is written in.
                 val service = project.service<LocalizationSourceService>()
                 val caller = PsiDocumentManager.getInstance(project).getPsiFile(editor.document)
-                if (caller != null) service.findSources(fullKey.allNamespaces(), caller)
-                else service.findSources(fullKey.allNamespaces(), project)
+                values.keys.associateWith { key ->
+                    if (caller != null) service.findSources(key.allNamespaces(), caller)
+                    else service.findSources(key.allNamespaces(), project)
+                }
             }
                 .inSmartMode(project)
                 .expireWith(project)
                 .expireWhen { editor.isDisposed }
-                .finishOnUiThread(ModalityState.defaultModalityState()) { allSources ->
-                    createKeyInSources(project, editor, allSources, translationValue)
+                .finishOnUiThread(ModalityState.defaultModalityState()) { found ->
+                    // The keys of the same files are asked about, and written, together.
+                    val groups = found.entries.filter { it.value.isNotEmpty() }
+                        .groupBy({ (_, sources) -> sources.map { it.displayPath } }, { it })
+                        .values.map { group -> group.map { it.key } to group.first().value }
+                    chooseFiles(project, editor, groups, values, emptyList())
                 }
                 .submit(AppExecutorUtil.getAppExecutorService())
         }
     }
 
-    /** Writes the key into [allSources], asking which ones when there are several. Runs on the EDT. */
-    private fun createKeyInSources(
+    /** The value typed for [key], its fallback when left empty; null when cancelled. */
+    private fun askValue(project: Project, key: NewKey): String? =
+        Messages.showInputDialog(
+            project,
+            String.format(PluginBundle.getMessage("quickfix.create.key.value.hint"), key.fullKey.source),
+            PluginBundle.getMessage("quickfix.create.key.value.title"),
+            Messages.getQuestionIcon()
+        )?.ifEmpty { key.fallback }
+
+    /**
+     * Asks where the keys of each of [groups] go when they have several files, one group after the
+     * other, then writes them all. Runs on the EDT.
+     */
+    private fun chooseFiles(
         project: Project,
         editor: Editor,
-        allSources: List<LocalizationSource>,
-        translationValue: String
+        groups: List<Pair<List<FullKey>, List<LocalizationSource>>>,
+        values: Map<FullKey, String>,
+        writes: List<Write>
     ) {
-        if (allSources.size == 1) {
-            writeKey(project, allSources, translationValue, onComplete)
-        } else if (allSources.size > 1) {
-            selector.select(
-                allSources,
-                { selectedSources ->
-                    writeKey(project, selectedSources, translationValue, onComplete)
-                    // After writing to selected sources, offer to fill the remaining ones
-                    val remainingSources = remainingSources(allSources, selectedSources)
-                    if (remainingSources.isNotEmpty()) {
-                        offerPlaceholderForRemainingLocales(project, remainingSources, translationValue)
-                    }
-                },
-                editor
+        val (groupKeys, sources) = groups.firstOrNull() ?: return write(project, editor, writes)
+        val onSelect = { selected: List<LocalizationSource> ->
+            val remaining = remainingSources(sources, selected)
+            val strategy = if (remaining.isEmpty()) null else askPlaceholder(project, groupKeys, values, remaining)
+            val added = groupKeys.map { key ->
+                val value = values.getValue(key)
+                val placeholder = when (strategy) {
+                    PlaceholderStrategy.KEY_NAME -> key.source
+                    PlaceholderStrategy.COPY_FROM_DEFAULT -> value
+                    PlaceholderStrategy.EMPTY_STRING, null -> ""
+                }
+                // Cancelled: the remaining locales are left untouched.
+                Write(key, value, selected, if (strategy == null) emptyList() else remaining, placeholder)
+            }
+            chooseFiles(project, editor, groups.drop(1), values, writes + added)
+        }
+        if (sources.size == 1) onSelect(sources) else selector.select(sources, onSelect, editor)
+    }
+
+    /** What the [remaining] locales receive for [keys]; null when cancelled. */
+    private fun askPlaceholder(
+        project: Project, keys: List<FullKey>, values: Map<FullKey, String>, remaining: List<LocalizationSource>
+    ): PlaceholderStrategy? {
+        val names = StringUtil.shortenTextWithEllipsis(keys.joinToString { it.source }, MAX_NAMES, 0)
+        val dialog = BatchPlaceholderDialog(project, names, keys.joinToString { values.getValue(it) }, remaining.map { it.displayPath })
+        return if (dialog.showAndGet()) dialog.selectedStrategy() else null
+    }
+
+    /**
+     * Writes [writes], then runs [onWritten] once — all in one command.
+     *
+     * [onWritten] replaces the extracted text in the editor, at the range it had before the
+     * extraction. It used to run after each file: extracting to 26 files replaced that range
+     * 26 times, each time over the call the previous one had inserted, and left
+     * `{i18n.t('key')}y')}y')}…` in the code.
+     */
+    private fun write(project: Project, editor: Editor, writes: List<Write>) {
+        val written = linkedSetOf<FullKey>()
+        WriteCommandAction.writeCommandAction(project)
+            .withName(commandCaption)
+            .withGlobalUndo()
+            .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
+            .run<RuntimeException> {
+                writes.forEach { write ->
+                    val results = write.selected.map { writeKey(it, write.key, write.value) }
+                    if (results.all { it == WriteResult.BLOCKED }) return@forEach
+                    written += write.key
+                    write.remaining.forEach { writeKey(it, write.key, write.placeholder) }
+                }
+                onWritten(written)
+            }
+        val blocked = writes.map { it.key }.filter { it !in written }
+        if (blocked.isNotEmpty()) {
+            HintManager.getInstance().showErrorHint(
+                editor, PluginBundle.message("quickfix.create.key.blocked", blocked.joinToString { it.source })
             )
         }
     }
 
-    /**
-     * Shows [BatchPlaceholderDialog] and applies the chosen placeholder strategy to [remainingSources].
-     * Must be called from the EDT (guaranteed by `finishOnUiThread`).
-     */
-    private fun offerPlaceholderForRemainingLocales(
-        project: Project,
-        remainingSources: List<LocalizationSource>,
-        primaryValue: String
-    ) {
-        val remainingDisplayPaths = remainingSources.map { it.displayPath }
-        val dialog = BatchPlaceholderDialog(project, fullKey.source, primaryValue, remainingDisplayPaths)
-        if (!dialog.showAndGet()) return  // user cancelled — leave remaining locales untouched
-
-        val placeholderValue = when (dialog.selectedStrategy()) {
-            PlaceholderStrategy.EMPTY_STRING -> ""
-            PlaceholderStrategy.KEY_NAME -> fullKey.source
-            PlaceholderStrategy.COPY_FROM_DEFAULT -> primaryValue
-        }
-        writeKey(project, remainingSources, placeholderValue) {}
+    /** What [writeKey] did. */
+    internal enum class WriteResult {
+        WRITTEN,
+        /** The file already holds the key: its value is kept, and the code can point at it. */
+        KEPT,
+        /** The key cannot be there: a level of it is a translation, or it already holds keys. */
+        BLOCKED
     }
 
-    /**
-     * Writes the key into [targets], then runs [afterWrite] once if at least one was written —
-     * all in one command, so one Ctrl+Z undoes the files and the code together.
-     *
-     * [afterWrite] replaces the extracted text in the editor, at the range it had before the
-     * extraction. It used to run after each file: extracting to 26 files replaced that range
-     * 26 times, each time over the call the previous one had inserted, and left
-     * `{i18n.t('key')}y')}y')}…` in the code.
-     *
-     * The key is resolved inside the write action rather than before it: [resolveCompositeKey]
-     * walks the translation file's PSI, and every caller reaches this method from the EDT, which
-     * no longer holds read access implicitly. The write action grants it, and makes resolution
-     * and generation atomic: the tree cannot change between the lookup and the write.
-     */
-    private fun writeKey(project: Project, targets: List<LocalizationSource>, translationValue: String, afterWrite: () -> Unit) {
-        CommandProcessor.getInstance().executeCommand(
-            project,
-            {
-                ApplicationManager.getApplication().runWriteAction {
-                    val written = targets.count { createPropertyInFile(it, translationValue) }
-                    if (written > 0) afterWrite()
+    companion object : CompositeKeyResolver<PsiElement> {
+
+        private const val MAX_NAMES = 60
+
+        /**
+         * Writes [fullKey] = [value] into [source], never over an existing value.
+         *
+         * The key is resolved here, inside the caller's write action: resolution walks the file's
+         * PSI, and the tree cannot change between the lookup and the write.
+         */
+        internal fun writeKey(source: LocalizationSource, fullKey: FullKey, value: String): WriteResult {
+            val reference = resolveCompositeKey(fullKey.compositeKey, source)
+            val element = reference?.element ?: return WriteResult.BLOCKED
+            if (reference.unresolved.isEmpty()) return if (element.isTree()) WriteResult.BLOCKED else WriteResult.KEPT
+            val generator = source.localization.contentGenerator()
+            if (!generator.isSuitable(element.value())) return WriteResult.BLOCKED
+            val file = element.value().containingFile
+            generator.generate(element.value(), fullKey, element.pathToCreate(reference.unresolved), value)
+            // The next key of a batch must find this one: the first key of an empty YAML file only
+            // becomes a mapping once parsed again. A block of a component is left to its host file.
+            if (source.host == null) {
+                val documents = PsiDocumentManager.getInstance(file.project)
+                documents.getDocument(file)?.let {
+                    documents.doPostponedOperationsAndUnblockDocument(it)
+                    documents.commitDocument(it)
                 }
-            },
-            commandCaption,
-            UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION
-        )
-    }
-
-    /**
-     * Writes the key into [target]; false when the file offers nowhere to write it. A key the
-     * file already holds counts as written: the code still points at it, its value is kept.
-     */
-    private fun createPropertyInFile(target: LocalizationSource, translationValue: String): Boolean {
-        val ref = resolveCompositeKey(fullKey.compositeKey, target) ?: return false
-        val element = ref.element ?: return false
-        createPropertiesChain(element.value(), element.pathToCreate(ref.unresolved), target.localization.contentGenerator(), translationValue)
-        return true
-    }
-
-    private fun createPropertiesChain(element: PsiElement, unresolved: List<Literal>, generator: ContentGenerator, translationValue: String) {
-        if(generator.isSuitable(element)) {
-            generator.generate(element, fullKey, unresolved, translationValue)
+            }
+            return WriteResult.WRITTEN
         }
-    }
 
-    companion object {
         /**
          * The sources [selected] left out that hold the same namespaces: the other locales of the
          * files the key was written to.

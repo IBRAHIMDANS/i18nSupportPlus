@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.extensions.lang.js.extractors.TranslocoDirectiveExtr
 import com.ibrahimdans.i18n.extensions.lang.js.extractors.TranslocoPipeExtractor
 import com.ibrahimdans.i18n.plugin.factory.FoldingProvider
 import com.ibrahimdans.i18n.plugin.ide.folding.FoldingBuilderBase
+import com.ibrahimdans.i18n.plugin.parser.KeyExtractor
 import com.intellij.lang.Language
 import com.intellij.lang.injection.InjectedLanguageManager
 import com.intellij.lang.javascript.psi.JSLiteralExpression
@@ -85,7 +86,7 @@ private class AngularInlineTemplateFoldingProvider : FoldingProvider {
 private fun isAngularTemplate(language: Language): Boolean =
     generateSequence(language) { it.baseLanguage }.any { it.id == "Angular2Html" }
 
-private val PIPES = listOf(AngularTranslatePipeExtractor(), TranslocoPipeExtractor())
+private val PIPES: List<KeyExtractor> = listOf(AngularTranslatePipeExtractor(), TranslocoPipeExtractor())
 
 /** Angular's own `i18n="@@id"` is no key of a translation file: only the libraries' directives fold. */
 private val DIRECTIVES = listOf(TranslocoDirectiveExtractor(), NgxTranslateDirectiveExtractor())

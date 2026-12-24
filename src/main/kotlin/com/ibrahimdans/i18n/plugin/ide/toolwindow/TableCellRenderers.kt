@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.ide.dialog.contentWidth
+import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.plugin.review.Review
 import com.ibrahimdans.i18n.plugin.review.ReviewEvent
 import com.ibrahimdans.i18n.plugin.review.ReviewEventKind
@@ -128,6 +129,7 @@ internal object ReviewBadge {
 
 // Not `const`: these come from the bundle now.
 private val NOT_SCANNED_TOOLTIP = PluginBundle.message("toolwindow.table.usage.not.scanned")
+private val SHARED_TOOLTIP = PluginBundle.message("toolwindow.table.usage.shared.tooltip")
 private val NOT_SCANNED_LABEL = PluginBundle.message("toolwindow.table.usage.pending")
 private val ORPHAN_LABEL = PluginBundle.message("toolwindow.table.usage.orphan")
 private val ORPHAN_TOOLTIP = PluginBundle.message("toolwindow.table.usage.orphan.tooltip")
@@ -191,6 +193,7 @@ internal class TranslationCellRenderer(
     private val review: (row: Int, column: Int, raw: String) -> CellReview = { _, _, _ -> CellReview.NONE },
     private val inherited: (row: Int, column: Int) -> String? = { _, _ -> null },
     private val namespaceNamed: Boolean = false,
+    private val fuzzy: (row: Int, column: Int) -> Boolean = { _, _ -> false },
 ) : DefaultTableCellRenderer() {
     override fun getTableCellRendererComponent(
         table: JTable,
@@ -246,6 +249,11 @@ internal class TranslationCellRenderer(
             ValueStatus.TRANSLATED -> {
                 text = displayValue(raw)
                 toolTipText = raw
+                if (fuzzy(row, column)) {
+                    icon = AllIcons.General.Warning
+                    toolTipText = PluginBundle.message("toolwindow.table.value.fuzzy.tooltip", raw)
+                    if (!isSelected) background = BLANK_BACKGROUND
+                }
             }
         }
         val cellReview = review(row, column, raw)
@@ -286,7 +294,7 @@ internal class UsageCellRenderer(private val viewModel: TableViewModel) : Defaul
             UsageStatus.NOT_SCANNED -> {
                 text = NOT_SCANNED_LABEL
                 icon = AllIcons.General.Information
-                toolTipText = NOT_SCANNED_TOOLTIP
+                toolTipText = if (count == KeyUsageCounts.SHARED_USAGE) SHARED_TOOLTIP else NOT_SCANNED_TOOLTIP
                 if (!isSelected) foreground = NOT_SCANNED_FOREGROUND
             }
 
@@ -353,8 +361,9 @@ internal fun layOutColumns(
     review: (row: Int, column: Int, raw: String) -> CellReview,
     inherited: (row: Int, column: Int) -> String? = { _, _ -> null },
     namespaceNamed: Boolean = false,
+    fuzzy: (row: Int, column: Int) -> Boolean = { _, _ -> false },
 ) {
-    val translationRenderer = TranslationCellRenderer(leading, localeCount, viewModel, review, inherited, namespaceNamed)
+    val translationRenderer = TranslationCellRenderer(leading, localeCount, viewModel, review, inherited, namespaceNamed, fuzzy)
     val usageRenderer = if (scanned) UsageCellRenderer(viewModel) else BLANK_RENDERER
     val usageColIdx = leading + localeCount
     val widths = viewModel.columnWidths(localeCount, withNamespace)

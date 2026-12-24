@@ -29,6 +29,44 @@ class MessagePlaceholdersTest {
     }
 
     @Test
+    fun `reads printf variables with a precision, a width, a name or a length`() {
+        val text = "%.2f %5.1f %1\$.2f %-10s %05d %+d %@ %1\$@ %(count)d %lu %i %x"
+        assertEquals(text.split(" "), variables(text))
+        assertEquals(listOf("%.2f"), variables("%.2fkm"), "a unit may follow")
+        assertEquals(listOf("%d", "%d"), variables("%dx%d pixels"))
+        assertEquals(listOf("%d"), variables("%d% complete"))
+    }
+
+    @Test
+    fun `reads Symfony variables`() {
+        assertEquals(listOf("%name%", "%item_count%"), variables("Hello %name%, %item_count% new"))
+        assertEquals(listOf("%first%", "%last%"), variables("%first%%last%"))
+        assertEquals(listOf("%version%"), variables("v%version%"))
+    }
+
+    @Test
+    fun `reads Laravel variables where a translation must keep them, and only there`() {
+        val text = "Hello :name, page :current/:total (:Unit) \":file\""
+        assertEquals(
+            listOf(":name", ":current", ":total", ":Unit", ":file"),
+            MessagePlaceholders.protectedRanges(text).map { text.substring(it) }
+        )
+        assertEquals(emptyList<String>(), variables(text))
+    }
+
+    @Test
+    fun `a time, a percentage, a link and punctuation are no variable`() {
+        listOf(
+            "10:30", "Open 10:30-18:00", "Note: text", "Note:text", "Note : texte", "http://host", "http://localhost:8080/a", "mailto:me",
+            "50 %", "50%", "100% sure", "5% de remise", "100% free and 50% off", "100%free", "20%-off", "10 % d'intérêt",
+            "Welcome :D", "std::vector", "See @:common.save",
+        ).forEach { text ->
+            assertEquals(emptyList<IntRange>(), MessagePlaceholders.protectedRanges(text), text)
+        }
+        assertEquals(listOf(0..7), MessagePlaceholders.protectedRanges("{{host}}:port"))
+    }
+
+    @Test
     fun `ranges point at the variables in place`() {
         val text = "Hi {name}, {{count}} new"
         assertEquals(listOf(3..8, 11..19), MessagePlaceholders.variableRanges(text))

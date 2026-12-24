@@ -1,10 +1,11 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
+import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.review.ReviewMigration
-import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -16,6 +17,7 @@ import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.ui.Messages
 import com.intellij.psi.PsiElement
 import com.intellij.util.concurrency.AppExecutorUtil
 import org.jetbrains.concurrency.CancellablePromise
@@ -25,7 +27,6 @@ internal typealias KeySources = Pair<FullKey, List<LocalizationSource>>
 
 /**
  * Resolves and deletes a translation key from the matching localization sources.
- * Implements [CompositeKeyResolver] to reuse the existing key resolution logic.
  *
  * [moduleConfig] must be the module the rows were loaded with: the namespace-based
  * lookup alone is not enough, since two modules commonly own a file with the same
@@ -39,7 +40,7 @@ internal typealias KeySources = Pair<FullKey, List<LocalizationSource>>
 internal class OrphanKeyDeleter(
     private val project: Project,
     private val moduleConfig: ModuleConfig? = null,
-) : CompositeKeyResolver<PsiElement> {
+) {
 
     /**
      * Looks the sources up in a non-blocking read action, then deletes the key on the EDT and
@@ -52,7 +53,8 @@ internal class OrphanKeyDeleter(
 
     /**
      * Deletes every key of [fullKeys] the same way, in a single command: one undo restores
-     * them all. The promise yields each key with the sources it was looked up in.
+     * them all. The promise yields each key with the sources it was looked up in. The files whose
+     * format has no deletion are named once the others are done.
      */
     fun delete(fullKeys: List<FullKey>, onFinished: () -> Unit = {}): CancellablePromise<List<KeySources>> =
         ReadAction.nonBlocking<List<KeySources>> {
@@ -61,20 +63,37 @@ internal class OrphanKeyDeleter(
             .inSmartMode(project)
             .expireWith(project)
             .finishOnUiThread(ModalityState.defaultModalityState()) { sourcesByKey ->
-                if (sourcesByKey.any { it.second.isNotEmpty() }) deleteFromSources(sourcesByKey)
+                val left = if (sourcesByKey.any { it.second.isNotEmpty() }) deleteFromSources(sourcesByKey) else emptyList()
                 onFinished()
+                if (left.isNotEmpty()) {
+                    Messages.showInfoMessage(project, left.joinToString("\n\n"), PluginBundle.message("action.delete.key.title"))
+                }
             }
             .submit(AppExecutorUtil.getAppExecutorService())
 
+    /** The files holding one of [fullKeys] in a format no key can be deleted from. Needs a read action. */
+    fun undeletableFiles(fullKeys: List<FullKey>): List<String> =
+        undeletableFilesOf(fullKeys.flatMap { TranslationKeyDeletion.valuesOf(it, findSources(it)) })
+
+    /** The files only inheriting one of [fullKeys], written under another key there: nothing of it is deleted. Needs a read action. */
+    fun inheritingFiles(fullKeys: List<FullKey>): List<String> =
+        fullKeys.flatMap { TranslationKeyDeletion.inheritingFilesOf(it, findSources(it)) }.distinct()
+
+    /** The files that deleting [fullKeys] together would break ([TranslationKeyDeletion.anchoredAmong]). Needs a read action. */
+    fun anchoringFiles(fullKeys: List<FullKey>): List<String> =
+        TranslationKeyDeletion.anchoredAmong(fullKeys.associateWith { TranslationKeyDeletion.valuesOf(it, findSources(it)) }).values.flatten().distinct()
+
+    /** The files [fullKey] may be in: its namespace's, or the default namespaces' for a key naming none ([TranslationFileRouting]). */
     private fun findSources(fullKey: FullKey): List<LocalizationSource> {
         val sourceService = project.service<LocalizationSourceService>()
         val namespaces = fullKey.allNamespaces()
-        return sourceService.findSources(namespaces, project)
-            .ifEmpty { if (namespaces.isEmpty()) sourceService.findAllSources(project) else emptyList() }
-            .let { found -> scopeToModule(found) }
+        val found = if (namespaces.isNotEmpty()) sourceService.findSources(namespaces, project)
+            else TranslationFileRouting.filesOf(fullKey.source, sourceService.findAllSources(project), Settings.getInstance(project).config())
+        return scopeToModule(found)
     }
 
-    private fun deleteFromSources(sourcesByKey: List<KeySources>) {
+    /** Deletes the keys and returns why some were left: their files' format, or a YAML anchor another key refers to. */
+    private fun deleteFromSources(sourcesByKey: List<KeySources>): List<String> {
         // Collect first, then delete — both in one WriteCommandAction: a single undo restores
         // every key in every locale. Collecting inside it is what grants the PSI walk its read
         // access (the EDT no longer carries one) and keeps the lookup atomic with the deletion,
@@ -84,6 +103,7 @@ internal class OrphanKeyDeleter(
         // The deletion targets the whole property (not just its value, which used to leave a
         // dangling `"key":`) and removes the separating comma with it.
         val command = if (sourcesByKey.size > 1) "toolwindow.table.delete.orphans.command" else "toolwindow.table.delete.command"
+        var left = emptyList<String>()
         // Global and without confirmation: launched from the tool window, where no editor holds
         // the files, and the review file it may rewrite has none either.
         WriteCommandAction.writeCommandAction(project)
@@ -91,18 +111,21 @@ internal class OrphanKeyDeleter(
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> {
-                val properties = sourcesByKey.flatMap { (fullKey, sources) ->
-                    sources.mapNotNull { source ->
-                        val ref = resolveCompositeKey(fullKey.compositeKey, source) ?: return@mapNotNull null
-                        val element = ref.element
-                        if (ref.unresolved.isNotEmpty() || element == null) return@mapNotNull null
-                        TranslationPsi.propertyOf(element.value())
-                    }
-                }
+                val valuesByKey = sourcesByKey.associate { (fullKey, sources) -> fullKey to TranslationKeyDeletion.valuesOf(fullKey, sources) }
+                val anchored = TranslationKeyDeletion.anchoredAmong(valuesByKey)
+                val values = (valuesByKey - anchored.keys).values.flatten()
+                val undeletable = undeletableFilesOf(values)
+                left = listOfNotNull(
+                    undeletable.takeIf { it.isNotEmpty() }?.let { unsupportedMessage(it) },
+                    anchored.takeIf { it.isNotEmpty() }
+                        ?.let { TranslationKeyDeletion.anchoredMessage(it.keys.map(FullKey::source), it.values.flatten()) },
+                )
+                val properties = values.mapNotNull { TranslationPsi.propertyOf(it) }
                 val reviews = ReviewMigration.spotsOf(properties)
                 properties.forEach { if (it.isValid) deletePropertyAndSeparator(it) }
                 ReviewMigration.remove(project, reviews)
             }
+        return left
     }
 
     /** Keeps only the sources belonging to [moduleConfig], like TranslationDataLoader does for reads. */
@@ -120,6 +143,14 @@ internal class OrphanKeyDeleter(
             rows.filter { (_, usageCount) -> viewModel.usageStatus(usageCount) == UsageStatus.ORPHAN }
                 .map { it.first }
                 .distinct()
+
+        /** The files of the [values] whose format has no deletion. */
+        fun undeletableFilesOf(values: List<PsiElement>): List<String> =
+            TranslationPsi.fileNames(values.filter { TranslationPsi.propertyOf(it) == null })
+
+        /** Says that no key can be deleted from [files]. */
+        fun unsupportedMessage(files: List<String>): String =
+            PluginBundle.message("action.delete.key.unsupported", files.joinToString("\n") { "  $it" })
 
         /** How many keys the confirmation names before counting the rest. */
         const val CONFIRMATION_PREVIEW = 5

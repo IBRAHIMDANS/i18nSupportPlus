@@ -46,6 +46,36 @@ class CreateKeyQuickFixTest : PlatformBaseTest() {
         }
     }
 
+    @Test
+    fun cancellingTheValueWritesNothing() = assertNothingWritten("common:greeting", "{}", null)
+
+    /** `menu` is a text: nothing can be written under it, and the code must not point at the key. */
+    @Test
+    fun aKeyUnderATextIsNotWritten() = assertNothingWritten("common:menu.open", """{"menu":"Menu"}""", "Open")
+
+    /** `menu` holds keys: a call to it would show none of them. */
+    @Test
+    fun aKeyThatIsAGroupIsNotWritten() = assertNothingWritten("common:menu", """{"menu":{"open":"Open"}}""", "Menu")
+
+    private fun assertNothingWritten(source: String, content: String, answer: String?) {
+        addFileToProject("locales/en/common.json", content)
+        myFixture.configureByText("App.js", "const a = 1;")
+        var replacements = 0
+        val key = KeyParserBuilder.withSeparators(":", ".").build().parse(RawKey(listOf(KeyElement.literal(source))))!!
+
+        val previous = TestDialogManager.setTestInputDialog(answering(answer))
+        try {
+            CreateKeyQuickFix(key, AllSourcesSelector(), "Create key", "Hello") { replacements++ }
+                .invoke(project, myFixture.editor)
+            waitForAsyncWork()
+        } finally {
+            TestDialogManager.setTestInputDialog(previous)
+        }
+
+        Assertions.assertEquals(0, replacements, "the code must be left as it is")
+        Assertions.assertEquals(content, compact("locales/en/common.json"))
+    }
+
     /** Only the other locales of the chosen file are left to fill, not every other namespace. */
     @Test
     fun remainingSourcesKeepTheNamespaceOfTheSelection() {
@@ -69,8 +99,8 @@ class CreateKeyQuickFixTest : PlatformBaseTest() {
             project.service<LocalizationSourceService>().findAllSources(project)
         }
 
-    private fun answering(value: String) = object : TestInputDialog {
-        override fun show(message: String): String = value
-        override fun show(message: String, validator: InputValidator?): String = value
+    private fun answering(value: String?) = object : TestInputDialog {
+        override fun show(message: String): String? = value
+        override fun show(message: String, validator: InputValidator?): String? = value
     }
 }

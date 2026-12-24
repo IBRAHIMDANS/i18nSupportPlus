@@ -8,6 +8,7 @@ import io.mockk.every
 import io.mockk.mockkObject
 import io.mockk.unmockkAll
 import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNotNull
 import org.junit.jupiter.api.Assertions.assertNull
@@ -80,6 +81,26 @@ class TranslationStatsPanelLayoutTest : PlatformBaseTest() {
         assertEquals(1, table.rowCount)
         assertEquals(NamespaceFilter.Default.label(Config()), table.getValueAt(0, 0))
         assertNull(table.rowSorter, "rows keep the report's order")
+    }
+
+    @Test
+    fun `a reload keeps the selected cell on its namespace`() {
+        stub("common:a" to mapOf("en" to "A"), "zed:b" to mapOf("en" to "B"))
+        val panel = TranslationStatsPanel(project)
+        val table = loadedTable(panel)
+        table.setRowSelectionInterval(1, 1)
+        table.setColumnSelectionInterval(2, 2)
+
+        stub("auth:c" to mapOf("en" to "C"), "common:a" to mapOf("en" to "A"), "zed:b" to mapOf("en" to "B"))
+        panel.refresh()
+        val deadline = System.currentTimeMillis() + 15_000
+        while (table.rowCount != 4 && System.currentTimeMillis() < deadline) {
+            PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+            Thread.sleep(20)
+        }
+
+        Assertions.assertEquals(2, table.selectedRow, "common moved down one row")
+        Assertions.assertEquals(2, table.selectedColumn)
     }
 
     private fun stub(vararg translations: Pair<String, Map<String, String>>) {

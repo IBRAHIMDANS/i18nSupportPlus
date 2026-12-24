@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.PlatformTestUtil
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
@@ -105,6 +106,42 @@ class EditFromBrowserTest : PlatformBaseTest() {
         Assertions.assertEquals(Answer.NotFound, write(token, "save", "de", "x", null))
         Assertions.assertEquals(Answer.NotFound, write(token, "save", null, "x", null))
         Assertions.assertEquals("""{"save": "Save"}""", onDisk(en))
+    }
+
+    @Test
+    fun `a write still running after the wait is answered with what it did, never busy`() {
+        var writer: Thread? = null
+        val answer = BrowserKeyEditor.writeWithin(200, { writer = Thread(it).apply { start() } }) {
+            Thread.sleep(1_000)
+            Answer.Written
+        }
+        writer?.join()
+        Assertions.assertEquals(Answer.Written, answer)
+    }
+
+    @Test
+    fun `a write not started after the wait is answered busy, and never runs`() {
+        var posted: Runnable? = null
+        var writes = 0
+        val answer = BrowserKeyEditor.writeWithin(1, { posted = it }) {
+            writes++
+            Answer.Written
+        }
+        posted!!.run()
+        Assertions.assertEquals(Answer.Busy, answer)
+        Assertions.assertEquals(0, writes)
+    }
+
+    @Test
+    fun `while the IDE indexes, the page is told it is busy, not that the key is absent`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"save": "Save"}""")
+        val token = turnOn()
+        val request = OpenKeyRequest(token, "save", "common", "en", edit = ValueEdit("Changed", "Save"))
+        DumbModeTestUtils.runInDumbModeSynchronously(project) {
+            Assertions.assertEquals(Answer.Busy, BrowserKeyEditor.read(request))
+            Assertions.assertEquals(Answer.Busy, BrowserKeyEditor.write(request))
+            Assertions.assertEquals(BrowserKeyOpener.Answer.BUSY, BrowserKeyOpener.answer(request))
+        }
     }
 
     @Test

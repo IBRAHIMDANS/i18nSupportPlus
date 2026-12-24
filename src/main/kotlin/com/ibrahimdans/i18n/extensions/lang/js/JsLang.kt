@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.extensions.lang.js
 
+import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.Lang
 import com.ibrahimdans.i18n.isOfLanguage
 import com.ibrahimdans.i18n.extensions.lang.js.extractors.*
@@ -18,6 +19,7 @@ import com.ibrahimdans.i18n.plugin.utils.type
 import com.intellij.lang.javascript.patterns.JSPatterns
 import com.intellij.openapi.fileTypes.FileType
 import com.intellij.patterns.ElementPattern
+import com.intellij.lang.javascript.psi.JSArgumentList
 import com.intellij.lang.javascript.psi.JSFunction
 import com.intellij.lang.javascript.psi.JSCallExpression
 import com.intellij.lang.javascript.psi.JSReferenceExpression
@@ -75,6 +77,9 @@ open class JsLang : Lang {
 
         private val NEXT_INTL_RAW = NextIntlMethodExtractor(setOf(NextIntlMethodExtractor.RAW))
 
+        /** vue-i18n's `tm`, of `useI18n()`, and the global `$tm`: the messages under a key. */
+        private val VUE_OBJECT_FUNCTIONS = setOf("tm", "\$tm")
+
         private val SVELTE_I18N = SvelteI18nExtractor()
 
         private val SVELTE_I18N_JSON = SvelteI18nExtractor(setOf(SvelteI18nExtractor.JSON))
@@ -85,6 +90,9 @@ open class JsLang : Lang {
 
         /** i18next's `t($ => $.button.save)`: the key is the path the arrow reads, matched by the call's name like a string. */
         private val SELECTOR = SelectorKeyExtractor()
+
+        /** The pipes of an Angular template, whose code this language reads for the index of usages. */
+        private val PIPES: List<KeyExtractor> = listOf(AngularTranslatePipeExtractor(), TranslocoPipeExtractor())
 
         private val SYNTAX_OWNED_EXTRACTORS: List<KeyExtractor> = listOf(
             REACT_INTL_EXTRACTOR,
@@ -113,7 +121,24 @@ open class JsLang : Lang {
     private fun activeExtractors(preset: String?): List<KeyExtractor> =
         syntaxOwnedExtractors().filter { ModulePresets.allows(preset, frameworkOf(it)) }
 
-    override fun canExtractKey(element: PsiElement, translationFunctionNames: List<String>): Boolean {
+    override fun canExtractKey(element: PsiElement, translationFunctionNames: List<String>): Boolean =
+        // `'status_'` of `t('status_' + code)` is a piece of a key: checked alone, it was reported missing.
+        ComputedKeys.concatenationOf(element) == null && readsKeyAt(element, translationFunctionNames)
+
+    override fun computedKeyOf(element: PsiElement): RawKey? {
+        val literal = ComputedKeys.literalOf(element) ?: return null
+        val expression = ComputedKeys.startedBy(literal) ?: return null
+        val read = readsKeyAt(literal, Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }) ||
+            ModulePresets.presetOf(literal).let { preset ->
+                (activeExtractors(preset) + PIPES.filter { ModulePresets.allows(preset, frameworkOf(it)) })
+                    .any { it is KeyArgumentReader && it.readsKeyAt(expression) }
+            }
+        if (!read || jsRuleDecision(literal) == RuleDecision.EXCLUDE) return null
+        return (extractRawKey(literal) ?: RawKey(emptyList())).copy(keyElements = ComputedKeys.keyElementsOf(expression))
+    }
+
+    /** Whether a string at [element]'s place is a key, whole or the piece of one. */
+    private fun readsKeyAt(element: PsiElement, translationFunctionNames: List<String>): Boolean {
         val decision = jsRuleDecision(element)
         if (decision == RuleDecision.EXCLUDE) return false
         if (NEXT_INTL_HAS.canExtract(element)) return false
@@ -196,10 +221,16 @@ open class JsLang : Lang {
     /**
      * next-intl's `t.raw('list')` returns the message as written, so it may be an object or an array;
      * svelte-i18n's `$json('nav')` returns the messages under its key; i18next's
-     * `t('key', { returnObjects: true })` the object or array under its key.
+     * `t('key', { returnObjects: true })` the object or array under its key, vue-i18n's `tm('key')` too.
      */
-    override fun allowsObjectValue(element: PsiElement): Boolean =
-        NEXT_INTL_RAW.canExtract(element) || SVELTE_I18N_JSON.canExtract(element) || OptionsExtractor.returnsObjects(element)
+    override fun allowsObjectValue(element: PsiElement): Boolean {
+        val literal = ComputedKeys.literalOf(element) ?: return false
+        // The call's other strings — `defaultValue: 'Menu'` — name nothing.
+        val argument = PsiTreeUtil.findFirstParent(literal) { it.parent is JSArgumentList } ?: return false
+        if ((argument.parent as JSArgumentList).arguments.firstOrNull() !== argument) return false
+        return NEXT_INTL_RAW.canExtract(literal) || SVELTE_I18N_JSON.canExtract(literal) || OptionsExtractor.returnsObjects(literal) ||
+            ((argument.parent.parent as? JSCallExpression)?.methodExpression as? JSReferenceExpression)?.referenceName in VUE_OBJECT_FUNCTIONS
+    }
 
     override fun defaultTextOf(element: PsiElement): String? = OptionsExtractor.defaultValue(element)
 

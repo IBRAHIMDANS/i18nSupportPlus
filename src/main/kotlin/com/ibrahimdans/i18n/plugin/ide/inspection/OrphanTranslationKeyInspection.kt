@@ -72,14 +72,11 @@ class OrphanTranslationKeyInspection : LocalInspectionTool() {
             val entry = entryOf(root, path) ?: continue
             val key = path.joinToString(".")
             val message = PluginBundle.message("inspection.orphan.key.message", key, referenceLocale)
-            val remove = RemoveOrphanKeyFix(key)
-            if (referenceRoot != null && canHold(referenceRoot, path)) {
-                holder.registerProblem(entry.keyElement, message, remove, AddToReferenceFix(path, referenceLocale))
-            } else {
-                // The path runs into a leaf of the reference (`user` is a string there): no key can
-                // be added under it without overwriting a translation.
-                holder.registerProblem(entry.keyElement, message, remove)
-            }
+            val remove = if (isRemovable(entry.property)) RemoveOrphanKeyFix(key) else null
+            // When the path runs into a leaf of the reference (`user` is a string there), no key can
+            // be added under it without overwriting a translation.
+            val add = if (referenceRoot != null && canHold(referenceRoot, path)) AddToReferenceFix(path, referenceLocale) else null
+            holder.registerProblem(entry.keyElement, message, *listOfNotNull<LocalQuickFix>(remove, add).toTypedArray())
         }
     }
 
@@ -146,7 +143,7 @@ private class RemoveOrphanKeyFix(private val key: String) : LocalQuickFix {
     override fun applyFix(project: Project, descriptor: ProblemDescriptor) {
         val element = descriptor.psiElement ?: return
         val property = TranslationPsi.propertyOf(element) ?: return
-        deletePropertyAndSeparator(property)
+        if (isRemovable(property)) deletePropertyAndSeparator(property)
     }
 }
 

@@ -696,6 +696,21 @@ class FillMissingTranslationsActionTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a value that could not be written is not marked to review`() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}}""")
+        val fr = addFileToProject("locales/fr/common.json", """{"menu": "Menu"}""")
+        val root = reviewRoot()
+
+        MachineFill.write(
+            project, null, mapOf("fr" to mapOf("common:menu.home" to "Accueil")),
+            MachineFill.ReviewMarks(root, mapOf(deepL("fr", "common:menu.home")))
+        )
+
+        Assertions.assertEquals("""{"menu": "Menu"}""", FileDocumentManager.getInstance().getDocument(fr.virtualFile)!!.text)
+        Assertions.assertNull(root.findChild(ReviewLocation.DIRECTORY))
+    }
+
+    @Test
     fun `unchecked, nothing is created for reviews`() = myFixture.runWithConfig(config) {
         addFileToProject("locales/en/common.json", """{"save": "Save"}""")
         val fr = addFileToProject("locales/fr/common.json", "{}")

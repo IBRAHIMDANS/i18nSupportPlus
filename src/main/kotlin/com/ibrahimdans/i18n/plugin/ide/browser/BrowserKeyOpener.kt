@@ -13,6 +13,7 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.project.DumbService
 import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
@@ -23,14 +24,20 @@ import java.awt.Frame
 /** Answers an [OpenKeyRequest]: finds the project its token belongs to, then the key in its files. */
 internal object BrowserKeyOpener {
 
-    /** All a page is told: nothing of the project, nor why a key was not opened. */
-    enum class Answer { OPENED, NOT_FOUND, REFUSED }
+    /** All a page is told: nothing of the project, nor why a key was not found. [BUSY]: the IDE is indexing. */
+    enum class Answer { OPENED, NOT_FOUND, REFUSED, BUSY }
 
     /** Opens the key asked in the project's window. Reads the translation files: never on the EDT. */
     fun answer(request: OpenKeyRequest?): Answer {
         val project = projectOf(request)
         if (request == null || project == null) return Answer.REFUSED
-        val (file, offset) = locate(project, request) ?: return Answer.NOT_FOUND
+        // While the IDE indexes, a key the project has would read as absent.
+        if (DumbService.isDumb(project)) return Answer.BUSY
+        val (file, offset) = try {
+            locate(project, request) ?: return Answer.NOT_FOUND
+        } catch (_: IndexNotReadyException) {
+            return Answer.BUSY
+        }
         // Not over a dialog: opening waits for it to close rather than changing the file behind it.
         ApplicationManager.getApplication().invokeLater({
             if (file.isValid) {
@@ -60,13 +67,9 @@ internal object BrowserKeyOpener {
     fun find(project: Project, request: OpenKeyRequest): Found? {
         val config = Settings.getInstance(project).config()
         val module = moduleOf(config, project, request.directory)
-        return try {
-            val translations = TranslationDataLoader.loadAllTranslations(project, module)
-            val (key, values) = spellingsOf(request, config).firstNotNullOfOrNull { key -> translations[key]?.let { key to it } } ?: return null
-            Found(module, key, values, ReferenceLocale.of(module, config, values.keys))
-        } catch (_: IndexNotReadyException) {
-            null
-        }
+        val translations = TranslationDataLoader.loadAllTranslations(project, module)
+        val (key, values) = spellingsOf(request, config).firstNotNullOfOrNull { key -> translations[key]?.let { key to it } } ?: return null
+        return Found(module, key, values, ReferenceLocale.of(module, config, values.keys))
     }
 
     /**
@@ -78,11 +81,7 @@ internal object BrowserKeyOpener {
         val locale = request.locale?.let { LocaleMatching.pick(it, found.values.keys) ?: LocaleMatching.pick(it.substringBefore('-'), found.values.keys) }
             ?: found.reference
             ?: found.values.keys.firstOrNull() ?: return null
-        return try {
-            ReadAction.compute<Pair<VirtualFile, Int>?, RuntimeException> { TableViewModel().locate(project, found.key, locale, found.module) }
-        } catch (_: IndexNotReadyException) {
-            null
-        }
+        return ReadAction.compute<Pair<VirtualFile, Int>?, RuntimeException> { TableViewModel().locate(project, found.key, locale, found.module) }
     }
 
     /** The module holding the application's code; null, the whole project, when none does. */

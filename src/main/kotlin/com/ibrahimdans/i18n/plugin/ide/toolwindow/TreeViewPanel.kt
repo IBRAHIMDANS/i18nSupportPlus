@@ -92,7 +92,8 @@ private val NEUTRAL_STATUS = NodeStatus(KeyStatus.COMPLETE, emptyMap(), NodeComp
  * be found without expanding everything. A permanent legend sits at the bottom of the panel.
  *
  * Interaction: double-click or Enter edits the key, F4 opens the translation file at the
- * key, type-to-search jumps to a key, and a right-click menu carries the same actions.
+ * key, type-to-search jumps to a key, and a right-click menu carries the same actions, plus the
+ * table's ones on a key ([TableKeyActions]): copy, rename, move and delete.
  *
  * When [moduleConfig] is non-null, only translations from that module are shown.
  */
@@ -122,6 +123,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     private var nodeStatuses: Map<String, NodeStatus> = emptyMap()
     private var lastTranslationRoot: TranslationNode = TranslationNode(key = "root", fullPath = "", values = emptyMap())
     private var currentFilter: String = ""
+    private val keyActions = TableKeyActions(project, moduleConfig, ::refresh)
 
     /** Loads started by [refresh] and not finished yet; the tree paints busy while any is. */
     private var loading: Int = 0
@@ -263,7 +265,15 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
 
     /** Shows the menu of the selected node at ([x], [y]). */
     private fun showContextMenu(x: Int, y: Int) {
-        val data = selectedNodeData() ?: return
+        contextMenu()?.show(tree, x, y)
+    }
+
+    /**
+     * The menu of the selected node; null without one. Built from the node alone: the files are
+     * read once an entry is chosen.
+     */
+    internal fun contextMenu(): JPopupMenu? {
+        val data = selectedNodeData() ?: return null
 
         val menu = JPopupMenu()
         menu.add(JMenuItem(PluginBundle.message("toolwindow.tree.menu.edit")).apply {
@@ -280,7 +290,31 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
             isEnabled = data.namespace !is NamespaceFilter.Default
             addActionListener { CopyPasteManager.getInstance().setContents(StringSelection(text)) }
         })
-        menu.show(tree, x, y)
+        menu.addSeparator()
+        keyMenuItems(data).forEach(menu::add)
+        return menu
+    }
+
+    /**
+     * *Rename*, *Move* and *Delete*, the table's own. A group of keys is only renamed, as a level:
+     * it is neither moved nor deleted, which would take every key below it. A namespace row holds
+     * no key.
+     */
+    private fun keyMenuItems(data: TranslationNodeData): List<JMenuItem> {
+        val isKey = data.namespace == null && data.isLeaf
+        val isGroup = data.namespace == null && !data.isLeaf
+        fun item(messageKey: String, enabled: Boolean, run: () -> Unit) = JMenuItem(PluginBundle.message(messageKey)).apply {
+            isEnabled = enabled
+            if (!enabled && isGroup) toolTipText = PluginBundle.message("toolwindow.tree.menu.group.unavailable")
+            addActionListener { run() }
+        }
+        val rename = if (isGroup) item("toolwindow.tree.menu.rename.level", true) { keyActions.renameGroup(data.fullPath) }
+            else item("toolwindow.table.rename.key", isKey) { keyActions.rename(data.fullPath) }
+        return listOf(
+            rename,
+            item("toolwindow.table.move.key", isKey) { keyActions.move(data.fullPath) },
+            item("toolwindow.table.delete.key", isKey) { keyActions.delete(data.fullPath) },
+        )
     }
 
     private fun editTranslation(data: TranslationNodeData) {

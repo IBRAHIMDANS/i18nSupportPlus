@@ -154,7 +154,8 @@ class AnnotationHelper(
         val module = file.hostVirtualFile()?.let { ModuleSources.owner(config.modules, ModuleSources.FilePath.of(it, basePath)) }
         // Flat keys are never split, whatever the template says (RawKeyParser).
         val syntax = module?.takeUnless { config.usesFlatKeys() }?.let { KeyTemplate.parse(it.keyTemplate) }
-        val namespaces = fullKey.lookupNamespaces().ifEmpty { config.defaultNamespaces() }
+        val namespaces = fullKey.lookupNamespaces()
+            .ifEmpty { (config.defaultNamespaces() + fullKey.fallbackNamespaces).distinct() }
         val sourceService = project.service<LocalizationSourceService>()
         val searched = sourceService.findReadSources(fullKey, file)
         val origin = when {

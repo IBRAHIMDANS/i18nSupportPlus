@@ -18,11 +18,19 @@ object DynamicReach {
     /** What makes a key literal dynamic, in every language the plugin reads. */
     private const val INTERPOLATION = "\${"
 
+    /** A computed part of a key, whatever computes it. */
+    const val COMPUTED = "$INTERPOLATION}"
+
+    /** The text of the keys under [path], as a template would write them: what a call reading the object there uses. */
+    fun under(path: String, keySeparator: String): String = path + keySeparator + COMPUTED
+
     /**
      * The static ends of one dynamic key literal: [head] before its first interpolation, [tail]
      * after its last one. A key it can produce starts with the one and ends with the other.
+     * With [anyNamespace], a bare one-segment head reaches every namespace too: a call reading the
+     * object `menu` whole counts for `menu` in each of them, so for the keys under it as well.
      */
-    data class Shape(val head: String, val tail: String) {
+    data class Shape(val head: String, val tail: String, val anyNamespace: Boolean = false) {
 
         /**
          * Whether [key] — [bare] without its namespace — is one this literal can produce: it
@@ -35,7 +43,7 @@ object DynamicReach {
          * (`` menu.${'$'}{id}.label ``).
          */
         fun reaches(key: String, bare: String, nsSeparator: String, keySeparator: String): Boolean {
-            if (key != bare && tail.isEmpty() && isBareSegment(head, nsSeparator, keySeparator)) return false
+            if (!anyNamespace && key != bare && tail.isEmpty() && isBareSegment(head, nsSeparator, keySeparator)) return false
             return (key.startsWith(head) || bare.startsWith(head)) && (key.endsWith(tail) || bare.endsWith(tail))
         }
     }

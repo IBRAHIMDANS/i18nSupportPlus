@@ -41,7 +41,7 @@ object KeyResolver {
         // elements of their own: without it, `` t(`a.b`) `` was read as the three segments `` ` ``, `a.b`, `` ` ``.
         if (config.usesFlatKeys()) return KeyParserBuilder.withoutTokenizer().withTemplateNormalizer().build()
             .parse(rawKey, true, config.firstComponentNs)
-            ?.let { flatPrefixed(it, config.keySeparator) }
+            ?.let { withFallbacks(flatPrefixed(it, config.keySeparator), context) }
 
         val syntax = context.callerSyntax
         val templateSeparator = (syntax as? KeySyntax.Namespaced)?.nsSeparator
@@ -84,12 +84,13 @@ object KeyResolver {
     }
 
     /**
-     * [key] with i18next's `fallbackNS` attached, when its namespaces come from its hook: under
-     * `useTranslation('admin')`, `t('shared.ok')` is read from `common` too once `admin` lacks it.
-     * A key writing its own namespace, or holding none, is left as it is.
+     * [key] with i18next's `fallbackNS` attached, when it writes no namespace: under
+     * `useTranslation('admin')`, `t('shared.ok')` is read from `common` too once `admin` lacks it,
+     * and under `useTranslation()` once the default namespace does.
+     * A key writing its own namespace is left as it is.
      */
     private fun withFallbacks(key: FullKey, context: KeyContext): FullKey {
-        if (key.ns != null || key.namespaces.isNullOrEmpty()) return key
+        if (key.ns != null) return key
         val fallbacks = context.fallbackNamespaces
         return if (fallbacks.isEmpty()) key else key.copy(fallbackNamespaces = fallbacks)
     }

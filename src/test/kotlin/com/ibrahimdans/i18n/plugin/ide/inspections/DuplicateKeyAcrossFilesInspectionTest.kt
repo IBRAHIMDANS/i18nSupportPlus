@@ -134,4 +134,26 @@ class DuplicateKeyAcrossFilesInspectionTest : PlatformBaseTest() {
         myFixture.launchAction(myFixture.findSingleIntention("Remove this key from this file"))
         assertEquals("save: Save\n", myFixture.file.text)
     }
+
+    @Test
+    fun theFixIsNotOfferedOnAKeyWhoseAnchorAnotherKeyRefersTo() {
+        val own = "title: &title From A\nheading: *title\n"
+        val warnings = warnings("src/a/locales/en.yaml", "src/a/locales/en.yaml" to own, "src/b/locales/en.json" to """{"title": "From B"}""")
+        assertEquals(1, warnings.size, "$warnings")
+        myFixture.editor.caretModel.moveToOffset(own.indexOf("title") + 1)
+        assertTrue(myFixture.filterAvailableIntentions("Remove this key from this file").isEmpty())
+    }
+
+    /** Each key can go alone, not both: the second would take the anchored mapping with it. */
+    @Test
+    fun theFixKeepsTheLastKeyOfAnAnchoredMapping() {
+        val own = "base: &base\n  one: One\n  two: Two\nmenu: *base\n"
+        warnings("src/a/locales/en.yaml", "src/a/locales/en.yaml" to own, "src/b/locales/en.json" to """{"base": {"one": "1", "two": "2"}}""")
+        val fixes = listOf("one", "two").map {
+            myFixture.editor.caretModel.moveToOffset(own.indexOf(it) + 1)
+            myFixture.findSingleIntention("Remove this key from this file")
+        }
+        fixes.forEach { myFixture.launchAction(it) }
+        assertEquals("base:&basetwo:Twomenu:*base", myFixture.file.text.filterNot { it.isWhitespace() })
+    }
 }

@@ -79,6 +79,21 @@ class TranslationHistoryLoaderTest {
     }
 
     @Test
+    fun `a byte order mark added to a file hides none of its later versions`() {
+        write("locales/en.json", "\uFEFF" + """{"save": "Save and close", "cancel": "Cancel"}""")
+        commit("two")
+        write("locales/fr.json", "\uFEFF" + """{"save": "Enregistrer et fermer", "cancel": "Annuler"}""")
+        commit("three")
+        write("locales/en.json", "\uFEFF" + """{"save": "Save and close", "cancel": "Cancel all"}""")
+        commit("four")
+
+        val result = freshness(TranslationHistoryLoader(ProcessReader()))
+
+        assertEquals(Freshness.UP_TO_DATE, result.getValue(save).status)
+        assertEquals(Freshness.STALE, result.getValue(listOf("cancel")).status)
+    }
+
+    @Test
     fun `a translation updated after the source is up to date`() {
         write("locales/en.json", """{"save": "Save and close", "cancel": "Cancel"}""")
         commit("two")
@@ -191,6 +206,18 @@ class TranslationHistoryLoaderTest {
         fun source(text: String) = xliff("""<trans-unit id="save"><source>$text</source></trans-unit>""")
         val fr = xliff("""<trans-unit id="save"><source>Save</source><target>Enregistrer</target></trans-unit>""")
         assertStale(afterSourceChange("src/locale/messages.xlf" to source("Save"), "src/locale/messages.fr.xlf" to fr, source("Save and close"))[save])
+    }
+
+    /** A fuzzy draft counts as untranslated, so it has no freshness: the tool window warns of the draft itself. */
+    @Test
+    fun `a fuzzy PO entry is not called stale`() {
+        val result = afterSourceChange(
+            "po/en.po" to "msgid \"save\"\nmsgstr \"Save\"\n",
+            "po/fr.po" to "#, fuzzy\nmsgid \"save\"\nmsgstr \"Enregistrer\"\n",
+            "msgid \"save\"\nmsgstr \"Save and close\"\n",
+        )
+
+        assertEquals(null, result[save])
     }
 
     @Test

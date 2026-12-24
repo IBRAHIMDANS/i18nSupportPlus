@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.utils.PseudoLocalizer
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.ui.TestDialogManager
@@ -155,5 +156,39 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
 
         assertNull(myFixture.findFileInTempDir("locales/en/XA"))
         assertNull(myFixture.findFileInTempDir("common.json"))
+    }
+
+    @Test
+    fun arraysAndOtherValuesOfAJsonFileAreKept() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject(
+            "locales/en/common.json",
+            """{"days": ["Hi", {"name": "Hi", "n": 1}, []], "count": 3, "on": true, "none": null, "empty": {}}"""
+        )
+
+        generate()
+
+        val hi = "\"[Ĥî ·]\""
+        assertEquals(
+            "{\n  \"days\": [\n    $hi,\n    {\n      \"name\": $hi,\n      \"n\": 1\n    },\n    []\n  ],\n" +
+                "  \"count\": 3,\n  \"on\": true,\n  \"none\": null,\n  \"empty\": {}\n}\n",
+            textAt("locales/en-XA/common.json")
+        )
+    }
+
+    @Test
+    fun arraysAndOtherValuesOfAYamlFileAreKept() = myFixture.runWithConfig(Config()) {
+        myFixture.addFileToProject(
+            "locales/en/common.yaml",
+            "days:\n  - Hi\n  - name: Hi\n    n: 1\n  - []\ncount: 3\non: true\nnone:\ntilde: ~\nquoted: '3'\nempty: {}\n"
+        )
+
+        generate()
+
+        val hi = "\"[Ĥî ·]\""
+        assertEquals(
+            "\"days\": [$hi, {\"name\": $hi, \"n\": 1}, []]\n\"count\": 3\n\"on\": true\n\"none\": null\n\"tilde\": ~\n" +
+                "\"quoted\": \"${PseudoLocalizer.localize("3", PseudoLocalizer.styleOf("en-XA"))}\"\n\"empty\": {}\n",
+            textAt("locales/en-XA/common.yaml")
+        )
     }
 }

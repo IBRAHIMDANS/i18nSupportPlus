@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.extensions.lang.js.ReactIntlCall
 import com.ibrahimdans.i18n.extensions.lang.js.SvelteMarkupTextExtractor
 import com.ibrahimdans.i18n.plugin.factory.CallTemplate
 import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
+import com.ibrahimdans.i18n.plugin.ide.quickfix.CreateKeyQuickFix
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleTemplateResolver
@@ -18,7 +19,6 @@ import com.ibrahimdans.i18n.plugin.parser.RawKey
 import com.ibrahimdans.i18n.plugin.review.ReviewKey
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.review.ReviewSource
-import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
@@ -57,9 +57,10 @@ import com.intellij.psi.PsiManager
  * - [write], on the EDT: writes, without any dialog.
  *
  * A value never replaces another: a key the file already holds keeps its value, and a key whose path
- * runs into a value (`menu` is a text, the key is `menu.open`) is not written. A text whose reference
- * file can neither be found nor created — no module template, no `{lang}/{ns}` folder to follow — is
- * left as it is: its value, and its call in the code, would point at nothing.
+ * runs into a value (`menu` is a text, the key is `menu.open`) is not written, nor its call in the
+ * code. A text whose reference file can neither be found nor created — no module template, no
+ * `{lang}/{ns}` folder to follow — is left as it is: its value, and its call in the code, would
+ * point at nothing.
  */
 internal class I18nizeApply private constructor(
     private val project: Project?,
@@ -68,8 +69,13 @@ internal class I18nizeApply private constructor(
     val skipped: List<I18nizePlan.Entry>
 ) {
 
-    /** What [write] did: the calls written in the code, the translation files created, the values kept. */
-    data class Outcome(val replaced: Int, val createdFiles: List<String>, val keptValues: Int)
+    /**
+     * What [write] did: the calls written in the code, the translation files created, the values kept,
+     * and the texts left as they are because their key could not be written.
+     */
+    data class Outcome(
+        val replaced: Int, val createdFiles: List<String>, val keptValues: Int, val blocked: List<I18nizePlan.Entry> = emptyList()
+    )
 
     /** [plan]'s file, its texts written into [module], [reference] the locale the texts of the code go to. */
     private class FileWork(val plan: I18nizePlan.FilePlan, val entries: List<EntryWork>, val module: ModuleConfig?, val reference: String)
@@ -102,6 +108,7 @@ internal class I18nizeApply private constructor(
         var replaced = 0
         var kept = 0
         val created = mutableListOf<String>()
+        val blocked = mutableSetOf<EntryWork>()
         val project = project ?: return Outcome(0, emptyList(), 0)
         val marks = ReviewMarking(project)
         val codeFiles = files.map { it.plan.file }.filter { it.isValid }
@@ -113,18 +120,23 @@ internal class I18nizeApply private constructor(
                 val documents = PsiDocumentManager.getInstance(project)
                 documents.commitAllDocuments()
                 // Computed on the code as it is, before anything moves; applied last.
-                val code = files.mapNotNull { work -> codeEdits(project, work)?.let { it to work } }
+                val code = files.mapNotNull { work -> codeEdits(project, work, blocked)?.let { it to work } }
                 val createdSources = mutableMapOf<String, LocalizationSource>()
                 code.flatMap { (edits, work) -> edits.entries.map { it to work } }.forEach { (entry, work) ->
                     // What the other locales were translated from: the text of the code, the reference value.
                     val translatedFrom = ReviewSource.of(work.reference, entry.entry.candidate.originalText)
                     entry.values.forEach values@{ (target, value, locale) ->
+                        // The reference value comes first: without it, the key is written nowhere.
+                        if (entry in blocked) return@values
                         val source = when (target) {
                             is Target.Existing -> target.source
                             is Target.Missing -> {
                                 val id = target.base.url + "/" + target.path
                                 createdSources[id] ?: run {
-                                    val (source, fresh) = create(project, target, entry.fullKey, value) ?: return@values
+                                    val (source, fresh) = create(project, target, entry.fullKey, value) ?: run {
+                                        if (locale == null) blocked += entry
+                                        return@values
+                                    }
                                     createdSources[id] = source
                                     // A file just created holds the value it was created for.
                                     if (fresh) {
@@ -136,19 +148,28 @@ internal class I18nizeApply private constructor(
                                 }
                             }
                         }
-                        if (!writeValue(source, entry.fullKey, value)) kept++
-                        else if (locale != null) marks.written(work.module, locale, entry.entry, value, translatedFrom)
+                        when (CreateKeyQuickFix.writeKey(source, entry.fullKey, value)) {
+                            CreateKeyQuickFix.WriteResult.WRITTEN ->
+                                if (locale != null) marks.written(work.module, locale, entry.entry, value, translatedFrom)
+                            CreateKeyQuickFix.WriteResult.KEPT -> kept++
+                            CreateKeyQuickFix.WriteResult.BLOCKED -> if (locale == null) blocked += entry
+                        }
                     }
                 }
                 if (reviewOrigins != null) marks.mark(reviewOrigins)
-                code.forEach { (edits, _) ->
+                // Computed again without the texts whose key could not be written, hooks included.
+                val applied = if (blocked.isEmpty()) code.map { it.first } else {
+                    documents.commitAllDocuments()
+                    code.mapNotNull { (_, work) -> codeEdits(project, work, blocked) }
+                }
+                applied.forEach { edits ->
                     apply(edits.document, edits.edits)
                     if (edits.writesSvelteStore) SvelteMarkupTextExtractor.addImport(edits.document)
                     documents.commitDocument(edits.document)
                     replaced += edits.entries.size
                 }
             }
-        return Outcome(replaced, created, kept)
+        return Outcome(replaced, created, kept, blocked.map { it.entry })
     }
 
     /** [edits] for [document]; [writesSvelteStore] when a call reads svelte-i18n's store, which the component may not import yet. */
@@ -157,14 +178,16 @@ internal class I18nizeApply private constructor(
     /**
      * The calls replacing [work]'s texts, and the hooks and imports they need — react-intl's
      * `useIntl()` and `FormattedMessage` included, svelte-i18n's store once the calls are written;
-     * null when the file is gone.
+     * null when the file is gone. The texts of [excluded] are left as they are.
      */
-    private fun codeEdits(project: Project, work: FileWork): FileEdits? {
+    private fun codeEdits(project: Project, work: FileWork, excluded: Set<EntryWork>): FileEdits? {
         val file = work.plan.file
         if (!file.isValid) return null
         val document = PsiDocumentManager.getInstance(project).getDocument(file) ?: return null
         val extractors = I18nizeSources.extractors()
-        val entries = work.entries.filter { it.entry.candidate.literal.isValid }
+        // What the keys writing no namespace read: a key of another one says it.
+        val hookNamespace = Settings.getInstance(project).config().defaultNamespaces().first()
+        val entries = work.entries.filter { it !in excluded && it.entry.candidate.literal.isValid }
         val hooks = linkedMapOf<JSFunction, String>()
         val intlHooks = linkedSetOf<JSFunction>()
         val intlImports = sortedSetOf<String>()
@@ -175,7 +198,7 @@ internal class I18nizeApply private constructor(
             if (extractor is SvelteMarkupTextExtractor) svelte = true
             var call = CallTemplate.template(extractor, literal, entryWork.entry.candidate.originalText)("'${entryWork.entry.key}'")
             HookInsertion.componentNeedingHook(literal)?.let { component ->
-                hooks.putIfAbsent(component, entryWork.entry.namespace)
+                hooks.putIfAbsent(component, hookNamespace)
                 call = HookInsertion.callThroughHook(call)
             }
             if (call.startsWith("<${ReactIntlCall.FORMATTED_MESSAGE} ")) intlImports += ReactIntlCall.FORMATTED_MESSAGE
@@ -216,22 +239,6 @@ internal class I18nizeApply private constructor(
         ).containingFile
         return LocalizationSource(target.localization.elementsTree(file), name, folder.name, target.path, target.localization) to (existing == null)
     }
-
-    /**
-     * Writes [fullKey] = [value] into [source] the way *Create key* does; false when nothing is
-     * written: the key is there already — its value is kept — or its path runs into a value.
-     */
-    private fun writeValue(source: LocalizationSource, fullKey: FullKey, value: String): Boolean {
-        val reference = Resolver.resolveCompositeKey(fullKey.compositeKey, source) ?: return false
-        val element = reference.element ?: return false
-        if (reference.unresolved.isEmpty() || !element.isTree()) return false
-        val generator = source.localization.contentGenerator()
-        if (!generator.isSuitable(element.value())) return false
-        generator.generate(element.value(), fullKey, element.pathToCreate(reference.unresolved), value)
-        return true
-    }
-
-    private object Resolver : CompositeKeyResolver<PsiElement>
 
     /** The translations [write] wrote, by module root, to mark for review once written. */
     private class ReviewMarking(private val project: Project) {

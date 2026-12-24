@@ -1,12 +1,16 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.ide.actions.i18nize.I18nizePreviewModel
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.waitForAsyncWork
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.command.undo.UndoManager
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.TestDialogManager.setTestInputDialog
 import com.intellij.openapi.ui.TestInputDialog
+import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiManager
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Assertions.assertEquals
@@ -43,11 +47,7 @@ class BatchExtractI18nActionTest : ExtractionTestBase() {
         }
         assertEquals(listOf("Hello", "Goodbye everyone"), candidates.map { it.originalText })
 
-        // The translation value dialog of each key: null falls back to the literal's text.
-        setTestInputDialog(object : TestInputDialog {
-            override fun show(message: String): String? = null
-            override fun show(message: String, validator: InputValidator?): String? = null
-        })
+        acceptDefaultValues()
         action.extract(project, myFixture.editor, candidates.zip(listOf("test:greeting.hello", "test:greeting.goodbye")))
         waitForAsyncWork()
 
@@ -126,10 +126,176 @@ class BatchExtractI18nActionTest : ExtractionTestBase() {
         PsiManager.getInstance(project).findFile(myFixture.findFileInTempDir(path))!!.text
     }
 
-    private fun acceptDefaultValues() = setTestInputDialog(object : TestInputDialog {
-        override fun show(message: String): String? = null
-        override fun show(message: String, validator: InputValidator?): String? = null
+    /** The translation value dialog of each key: left empty, the literal's text is written. */
+    private fun acceptDefaultValues() = answerValues { "" }
+
+    private fun answerValues(answer: () -> String?) = setTestInputDialog(object : TestInputDialog {
+        override fun show(message: String): String? = answer()
+        override fun show(message: String, validator: InputValidator?): String? = answer()
     })
+
+    private val twoTexts = """
+        export const a = (i18n) => "Hello";
+        export const b = (i18n) => "Goodbye";
+    """.trimIndent()
+
+    /** `menu` is a text: `menu.open` cannot be written under it, and the code must not point at it. */
+    @Test
+    fun aKeyUnderAnExistingTextLeavesTheCodeAsItIs() = myFixture.runWithConfig(config("json")) {
+        val content = """{"menu": "Menu"}"""
+        myFixture.addFileToProject("assets/test.json", content)
+        val candidates = candidatesOf(twoTexts)
+        acceptDefaultValues()
+
+        BatchExtractI18nAction().extract(project, myFixture.editor, candidates.zip(listOf("test:menu.open", "test:goodbye")))
+        waitForAsyncWork()
+
+        myFixture.checkResult(twoTexts.replace("\"Goodbye\"", "i18n.t('test:goodbye')"))
+        val translations = translationsText("assets/test.json")
+        assertTrue(translations.contains("\"menu\": \"Menu\""), translations)
+        assertFalse(translations.contains("Hello"), translations)
+    }
+
+    @Test
+    fun cancellingAValueWritesNothingOfTheBatch() = myFixture.runWithConfig(config("json")) {
+        myFixture.addFileToProject("assets/test.json", "{}")
+        val candidates = candidatesOf(twoTexts)
+        val answers = ArrayDeque(listOf("Hi", null))
+        answerValues { answers.removeFirst() }
+
+        BatchExtractI18nAction().extract(project, myFixture.editor, candidates.zip(listOf("test:hello", "test:goodbye")))
+        waitForAsyncWork()
+
+        assertTrue(answers.isEmpty())
+        myFixture.checkResult(twoTexts)
+        assertEquals("{}", translationsText("assets/test.json"))
+    }
+
+    @Test
+    fun oneUndoRevertsTheWholeBatch() = myFixture.runWithConfig(config("json")) {
+        myFixture.addFileToProject("assets/test.json", """{"save": "Save"}""")
+        val code = twoTexts + "\nexport const c = (i18n) => \"Save\";"
+        val (hello, goodbye, save) = candidatesOf(code)
+        acceptDefaultValues()
+
+        BatchExtractI18nAction().extract(
+            project, myFixture.editor,
+            listOf(hello to "test:hello", goodbye to "test:goodbye", save.copy(existingKeys = listOf("test:save")) to "test:save")
+        )
+        waitForAsyncWork()
+        listOf("test:hello", "test:goodbye", "test:save").forEach {
+            assertTrue("i18n.t('$it')" in myFixture.editor.document.text, myFixture.editor.document.text)
+        }
+
+        UndoManager.getInstance(project).undo(FileEditorManager.getInstance(project).selectedEditor!!)
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        myFixture.checkResult(code)
+        assertEquals("""{"save": "Save"}""", translationsText("assets/test.json"))
+    }
+
+    @Test
+    fun severalKeysOfAGroupGoToAnEmptyYamlFile() = extractsToAnEmptyYamlFile("ref.", listOf("ref:", "hello: Hello", "goodbye: Goodbye"))
+
+    @Test
+    fun severalKeysGoToAnEmptyYamlFile() = extractsToAnEmptyYamlFile("", listOf("hello: Hello", "goodbye: Goodbye"))
+
+    private fun extractsToAnEmptyYamlFile(group: String, expected: List<String>) = myFixture.runWithConfig(config("yml")) {
+        myFixture.addFileToProject("assets/test.yml", "")
+        val candidates = candidatesOf(twoTexts)
+        acceptDefaultValues()
+
+        BatchExtractI18nAction().extract(project, myFixture.editor, candidates.zip(listOf("test:${group}hello", "test:${group}goodbye")))
+        waitForAsyncWork()
+
+        val lines = translationsText("assets/test.yml").lines().filter { it.isNotBlank() }
+        assertEquals(expected, lines.map { it.trim() })
+        val (hello, goodbye) = lines.takeLast(2).map { line -> line.takeWhile { it == ' ' } }
+        Assertions.assertEquals(hello, goodbye, "both keys on the same level")
+    }
+
+    private fun previewOf(candidates: List<Candidate>): I18nizePreviewModel =
+        ReadAction.compute<I18nizePreviewModel, RuntimeException> { BatchExtractI18nAction().preview(candidates, myFixture.file) }
+
+    /** The preview refuses a key that cannot be written, and says when one holds another text. */
+    @Test
+    fun thePreviewChecksTheKeysTyped() = myFixture.runWithConfig(config("json").copy(defaultNs = "common")) {
+        myFixture.addFileToProject("locales/en/common.json", """{"menu": "Menu", "actions": {"save": "Save"}}""")
+        val model = previewOf(candidatesOf(twoTexts))
+        val (hello, goodbye) = model.rows
+        assertEquals(I18nizePreviewModel.Status.NEW, hello.status())
+
+        hello.key = "menu.open"
+        assertEquals(I18nizePreviewModel.Status.CONFLICT, hello.status())
+        assertEquals(ExtractKeyModel.Conflict.LeafAsParent("menu"), hello.conflict())
+        assertEquals(hello, model.firstError())
+        hello.key = "common:actions"
+        assertEquals(ExtractKeyModel.Conflict.GroupAsLeaf("actions"), hello.conflict())
+        hello.key = "actions.save"
+        assertEquals(I18nizePreviewModel.Status.TAKEN, hello.status())
+
+        hello.key = "greeting"
+        goodbye.key = "greeting.end"
+        assertEquals(I18nizePreviewModel.Status.CONFLICT, hello.status())
+        goodbye.selected = false
+        assertEquals(I18nizePreviewModel.Status.NEW, hello.status())
+    }
+
+    /** The first key creates the file of the namespace, the others join it. */
+    @Test
+    fun severalKeysOfANamespaceWithoutFileAreAllWritten() = myFixture.runWithConfig(config("json")) {
+        val candidates = candidatesOf(twoTexts)
+        acceptDefaultValues()
+
+        BatchExtractI18nAction().extract(project, myFixture.editor, candidates.zip(listOf("fresh:hello", "fresh:goodbye")))
+        waitForAsyncWork()
+        waitForAsyncWork()
+
+        myFixture.checkResult(twoTexts.replace("\"Hello\"", "i18n.t('fresh:hello')").replace("\"Goodbye\"", "i18n.t('fresh:goodbye')"))
+        val translations = translationsText("fresh.json")
+        assertTrue("\"hello\": \"Hello\"" in translations && "\"goodbye\": \"Goodbye\"" in translations, translations)
+    }
+
+    private val accountComponent = """
+        import { useTranslation } from 'react-i18next';
+        export function Account() {
+            const { t } = useTranslation('account');
+            return <p>Delete</p>;
+        }
+    """.trimIndent()
+
+    /** The `t` of the hook reads `account`: the key goes there, not to the default namespace. */
+    @Test
+    fun aKeyGoesToTheNamespaceOfItsHook() = myFixture.runWithConfig(config("json").copy(defaultNs = "common")) {
+        myFixture.addFileToProject("locales/en/account.json", "{}")
+        myFixture.addFileToProject("locales/en/common.json", "{}")
+        val candidates = candidatesIn("Account.tsx", accountComponent)
+        acceptDefaultValues()
+
+        BatchExtractI18nAction().extract(project, myFixture.editor, candidates.zip(listOf("remove")))
+        waitForAsyncWork()
+
+        myFixture.checkResult(accountComponent.replace("Delete", "{t('remove')}"))
+        assertTrue("\"remove\": \"Delete\"" in translationsText("locales/en/account.json"))
+        assertEquals("{}", translationsText("locales/en/common.json"))
+    }
+
+    /** A key of the default namespace, reused under another hook, says its namespace. */
+    @Test
+    fun aDefaultNamespaceKeyReusedUnderAHookIsQualified() = myFixture.runWithConfig(config("json").copy(defaultNs = "common")) {
+        myFixture.addFileToProject("locales/en/account.json", "{}")
+        myFixture.addFileToProject("locales/en/common.json", """{"delete": "Delete"}""")
+        val candidates = candidatesIn("Account.tsx", accountComponent)
+        val found = ReadAction.compute<List<Candidate>, RuntimeException> {
+            BatchExtractI18nAction().withExistingKeys(candidates, myFixture.file)
+        }
+
+        BatchExtractI18nAction().extract(project, myFixture.editor, found.map { it to it.proposedKey })
+        waitForAsyncWork()
+
+        myFixture.checkResult(accountComponent.replace("Delete", "{t('common:delete')}"))
+        assertEquals("{}", translationsText("locales/en/account.json"))
+    }
 
     @Test
     fun aTextAlreadyTranslatedIsProposedItsKey() = myFixture.runWithConfig(config("json")) {
@@ -269,12 +435,12 @@ class BatchExtractI18nActionTest : ExtractionTestBase() {
             """
         )
         assertEquals(listOf("https://example.com", "Save"), candidates.map { it.originalText })
-        val (url, save) = candidates
+        val (url, save) = previewOf(candidates).rows
 
-        assertFalse(isCheckedByDefault(url))
-        assertEquals(PluginBundle.message("action.i18nize.reason.url"), uncheckedReasonText(url))
-        assertTrue(isCheckedByDefault(save))
-        assertNull(uncheckedReasonText(save))
+        assertFalse(url.selected)
+        assertEquals(PluginBundle.message("action.i18nize.reason.url"), url.entry.uncheckedReason?.message())
+        assertTrue(save.selected)
+        assertNull(save.entry.uncheckedReason)
     }
 
     /** react-intl: a string with no `useIntl()` in scope is listed, unchecked with the reason, and never replaced. */
@@ -285,8 +451,10 @@ class BatchExtractI18nActionTest : ExtractionTestBase() {
         val candidates = candidatesIn("label.js", code)
         val refused = candidates.single()
         assertTrue(refused.refusal != null, "$refused")
-        assertFalse(isCheckedByDefault(refused))
-        assertEquals(refused.refusal, uncheckedReasonText(refused))
+        val row = previewOf(candidates).rows.single()
+        assertFalse(row.selected)
+        assertFalse(row.selectable)
+        assertEquals(refused.refusal, row.entry.refusal)
 
         acceptDefaultValues()
         BatchExtractI18nAction().extract(project, myFixture.editor, listOf(refused to "test:save"))

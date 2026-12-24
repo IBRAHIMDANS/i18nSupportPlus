@@ -129,6 +129,27 @@ class I18nizeApplyTest : PlatformBaseTest() {
         Assertions.assertEquals("""{"menu": {"open": "Open the menu"}}""", textOf(translations))
     }
 
+    /** `menu` became a text since the preview: `menu.open` cannot be written, so its text stays in the code. */
+    @Test
+    fun aTextWhoseKeyCannotBeWrittenStaysInTheCode() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.json", """{"menu": "Menu"}""")
+        myFixture.addFileToProject("locales/fr/common.json", "{}")
+        val file = myFixture.addFileToProject("src/Menu.tsx", "export function Menu() { return <nav><p>Open</p><p>Close</p></nav>; }")
+        val alone = myFixture.addFileToProject("src/Alone.tsx", "export function Alone() { return <p>Open</p>; }")
+        val before = textOf(alone)
+        val keys = mapOf("Open" to "menu.open", "Close" to "actions.close")
+        val plan = planOf(file, alone).let { plan ->
+            I18nizePlan(plan.files.map { it.copy(entries = it.entries.map { e -> e.copy(key = keys.getValue(e.candidate.originalText)) }) })
+        }
+
+        val outcome = prepare(plan, mapOf("fr" to mapOf("menu.open" to "Ouvrir"))).write()
+
+        Assertions.assertTrue("<p>Open</p><p>{t('actions.close')}</p>" in textOf(file), textOf(file))
+        Assertions.assertEquals(before, textOf(alone), "no hook without a call")
+        Assertions.assertEquals("{}", fileText("locales/fr/common.json"))
+        Assertions.assertEquals(1, outcome.replaced)
+    }
+
     @Test
     fun theOtherLocalesGetTheValuesGivenAndTheirMissingFiles() = myFixture.runWithConfig(config) {
         myFixture.addFileToProject("locales/en/common.json", "{}")

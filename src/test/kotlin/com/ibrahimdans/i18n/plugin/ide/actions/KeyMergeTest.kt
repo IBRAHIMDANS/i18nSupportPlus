@@ -66,6 +66,28 @@ class KeyMergeTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a group named as the merged key in another locale is kept`() = myFixture.runWithConfig(config) {
+        val (en, fr) = locales("""{"a": "Open", "b": "Open"}""", """{"b": {"x": "Ouvrir"}, "ok": "OK"}""")
+
+        val plan = KeyMerge.plan(project, null, "common:b", "common:a")
+        Assertions.assertNull(plan.refusal)
+        KeyMerge.apply(project, plan)
+
+        Assertions.assertEquals("""{"a":"Open"}""", compact(en))
+        Assertions.assertEquals("""{"b":{"x":"Ouvrir"},"ok":"OK"}""", compact(fr))
+    }
+
+    @Test
+    fun `keys of a format without deletion are not merged`() = myFixture.runWithConfig(config) {
+        addFileToProject("src/main/resources/messages.properties", "a=Open\nb=Open\n")
+        addFileToProject("src/main/resources/messages_fr.properties", "a=Ouvrir\nb=Ouvrir\n")
+
+        val refusal = KeyMerge.plan(project, null, "b", "a").refusal
+
+        Assertions.assertTrue(refusal != null && "messages.properties" in refusal, "$refusal")
+    }
+
+    @Test
     fun `a call that cannot be rewritten refuses the merge and is named`() = myFixture.runWithConfig(config) {
         locales("""{"form": {"save": "Save"}, "button": {"save": "Save"}}""", """{"form": {"save": "OK"}, "button": {"save": "OK"}}""")
         addFileToProject(

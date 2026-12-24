@@ -10,6 +10,7 @@ const ANSWERS = {
   'not found': entry => `${entry.namespace}:${entry.key} is in no translation file the IDE knows.`,
   refused: () => 'The IDE refused: reload the project in the IDE, then try again.',
   'no ide': () => 'No IDE answers for this project. Open it, and turn on Settings | Tools | i18n Support Plus | Let the running application open keys.',
+  'no answer': () => 'The IDE did not answer in time. A text being saved may still have been written: click it again to see it.',
   busy: () => 'A dialog is open in the IDE, or it is still indexing: nothing was written. Try again.',
   changed: () => 'This text changed in the project since: nothing was written. Click it again to see it.',
   'no server': () => 'The development server does not relay to the IDE: add the i18nSupportPlus() plugin to the Vite configuration.',
@@ -43,13 +44,11 @@ function listen(i18n, marks) {
     if (problem) say(x, y, problem)
   }
 
-  const save = async (entry, changed) => {
-    for (const { locale, value, expected } of changed) {
-      const problem = problemOf(await ask('write', entry, locale, { value, expected: expected ?? undefined }), entry)
-      if (problem) return `${locale}: ${problem}`
-      // Shown at once, whether or not the server reloads its translations.
-      i18n.addResource(locale, entry.namespace, entry.key, value)
-    }
+  const save = async (entry, { locale, value, expected }) => {
+    const problem = problemOf(await ask('write', entry, locale, { value, expected: expected ?? undefined }), entry)
+    if (problem) return problem
+    // Shown at once, whether or not the server reloads its translations.
+    i18n.addResource(locale, entry.namespace, entry.key, value)
     i18n.emit('languageChanged', i18n.language)
     return null
   }
@@ -59,7 +58,7 @@ function listen(i18n, marks) {
     if (answer.result === 'not allowed') return open(entry, locale, x, y)
     const problem = problemOf(answer, entry)
     if (problem) return say(x, y, problem)
-    edit(x, y, entry, answer.values, locale, changed => save(entry, changed), () => open(entry, locale, x, y))
+    edit(x, y, entry, answer.values, locale, change => save(entry, change), () => open(entry, locale, x, y))
   }
 
   const displayed = () => i18n.resolvedLanguage ?? i18n.language

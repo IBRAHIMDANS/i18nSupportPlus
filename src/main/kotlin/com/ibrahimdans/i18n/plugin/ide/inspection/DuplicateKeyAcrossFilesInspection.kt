@@ -42,7 +42,8 @@ class DuplicateKeyAcrossFilesInspection : LocalInspectionTool() {
                 for (entry in TranslationPsi.allEntries(element)) {
                     if (entry.text == null) continue
                     val others = duplicates[TranslationFileKeys.keyOf(entry.keyElement)] ?: continue
-                    holder.registerProblem(entry.keyElement, messageOf(source.displayPath, others), RemoveKeyQuickFix("inspection.duplicate.key.files.fix"))
+                    val fixes = if (isRemovable(entry.property)) arrayOf(RemoveKeyQuickFix("inspection.duplicate.key.files.fix")) else emptyArray<RemoveKeyQuickFix>()
+                    holder.registerProblem(entry.keyElement, messageOf(source.displayPath, others), *fixes)
                 }
             }
         }

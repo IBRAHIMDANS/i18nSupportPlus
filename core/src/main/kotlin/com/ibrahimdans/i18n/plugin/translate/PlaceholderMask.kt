@@ -1,6 +1,15 @@
 package com.ibrahimdans.i18n.plugin.translate
 
+import com.ibrahimdans.i18n.plugin.utils.IcuMessageRenderer
 import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
+
+/**
+ * This translation with the whitespace [source] starts and ends with in place of its own: `"Price: "` is
+ * joined to an amount, and an engine drops the space or adds a line break. A blank one stays as it is.
+ */
+internal fun String.withEdgesOf(source: String): String =
+    if (isBlank()) this
+    else source.takeWhile { it.isWhitespace() } + trim() + source.takeLastWhile { it.isWhitespace() }
 
 /**
  * Hides what a translation engine must not touch — variables, markup tags, ICU syntax — behind
@@ -10,8 +19,8 @@ import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
  * keeps XML tags in place with `tag_handling=xml`, and an LLM copies them when asked to, so each
  * protected piece becomes one such tag, numbered in order.
  *
- * - **Variables** are those [MessagePlaceholders.variableRanges] recognises (`{{x}}`, `%{x}`, `{x}`,
- *   `%s`, `%1$s`), plus `#` inside a plural branch. A translation may move them.
+ * - **Variables** are those [MessagePlaceholders.protectedRanges] recognises (`{{x}}`, `%{x}`, `{x}`,
+ *   `%s`, `%.2f`, `%name%`, `:name`), plus `#` inside a plural branch. A translation may move them.
  * - **Markup** (`<0>`, `</0>`, `<b>`, `<br/>`) is masked tag by tag, the text between them left to
  *   translate. The tags must still nest correctly once restored.
  * - **ICU blocks** (`{count, plural, one {# item} other {# items}}`) keep their branch text
@@ -81,7 +90,7 @@ object PlaceholderMask {
     /** Masks [text] from [start] to [end] into [out]; [inPlural] makes `#` a variable. */
     private fun scan(text: String, start: Int, end: Int, inPlural: Boolean, tokens: MutableList<Token>, out: StringBuilder) {
         // Ranges come relative to the slice: shifted back onto [text].
-        val variables = MessagePlaceholders.variableRanges(text.substring(start, end)).associate { it.first + start to it.last + start }
+        val variables = MessagePlaceholders.protectedRanges(text.substring(start, end)).associate { it.first + start to it.last + start }
         var i = start
         while (i < end) {
             val c = text[i]
@@ -137,8 +146,14 @@ object PlaceholderMask {
         return close + 1
     }
 
-    /** The index of the `}` closing the `{` at [open], before [end]; -1 when it does not close. */
+    /**
+     * The index of the `}` closing the `{` at [open], before [end]; -1 when it does not close. ICU's quotes
+     * are read only when the braces of [text] do not close without them: elsewhere an apostrophe is an elision.
+     */
     private fun matchingBrace(text: String, open: Int, end: Int): Int {
+        if ('\'' in text && !MessagePlaceholders.bracesClose(text)) {
+            IcuMessageRenderer.matchingBrace(text, open, end)?.let { return it }
+        }
         var depth = 0
         for (j in open until end) {
             when (text[j]) {
@@ -174,11 +189,14 @@ object PlaceholderMask {
      * move; it may not be dropped, doubled or renamed.
      */
     fun samePlaceholders(source: String, translation: String): Boolean {
-        val expected = mask(source).tokens
-        val found = mask(translation).tokens
+        if (!MessagePlaceholders.keepsLaravelVariables(source, translation)) return false
+        val expected = mask(source).tokens.filterNot(::isLaravel)
+        val found = mask(translation).tokens.filterNot(::isLaravel)
         if (expected.groupingBy { it }.eachCount() != found.groupingBy { it }.eachCount()) return false
         return nests(found.filter { it.kind == Kind.MARKUP }.map { it.original })
     }
+
+    private fun isLaravel(token: Token): Boolean = token.kind == Kind.VARIABLE && MessagePlaceholders.isLaravel(token.original)
 
     /** Whether the [tags], in order, open and close as a well-formed tree. */
     private fun nests(tags: List<String>): Boolean {

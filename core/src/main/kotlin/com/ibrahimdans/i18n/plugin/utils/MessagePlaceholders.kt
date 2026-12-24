@@ -1,20 +1,84 @@
 package com.ibrahimdans.i18n.plugin.utils
 
 /**
- * Message variables, in the four shapes the plugin recognises:
- * i18next's `{{count}}`, i18n-js' `%{count}`, ICU / react-intl's `{name}`, and printf's
- * `%s` / `%1$s`.
+ * Message variables, in the shapes the plugin recognises: i18next's `{{count}}`, i18n-js'
+ * `%{count}`, ICU / react-intl's `{name}`, Symfony's `%name%`, printf's `%s`, `%1$s`, `%.2f`,
+ * `%@`, `%(count)d`, and Laravel's `:name`.
+ *
+ * No framework is known here, so each shape is only read where plain text cannot look like it:
+ * `10:30`, `Note: text`, `http://host`, `50 %`, `100% sure` and `100% free and 50% off` hold none.
  */
 object MessagePlaceholders {
+
+    /**
+     * Symfony's `%name%`. The name has two characters or more, `%d%` being a printf variable before a
+     * percent sign, and no letter follows it: `%dx%d` holds two printf variables.
+     */
+    private const val SYMFONY = """(?<!\d)%[A-Za-z_]\w+(?:[.-]\w+)*%(?![\w{])"""
+
+    /**
+     * printf's. The space flag is left out: `100% sure` would hold a `% s`. `%s`, `%d` and `%@` are read
+     * wherever they stand; the other conversions want an argument name, a position or a precision
+     * before them, or no letter after: `100%free` holds no `%f`.
+     */
+    private const val PRINTF =
+        """%(?:(?:\(\w+\)|\d+\$)[-+#]?\d*(?:\.\d+)?|[-+#]?\d*\.\d+)(?:ll|[hlqz])?[sdiufegxXoc@]""" +
+            """|%[0-9]*\$?[sd@]""" +
+            """|%[-+#]?\d*(?:ll|[hlqz])?[sdiufegxXoc](?!\p{IsLatin})"""
+
+    /**
+     * Laravel's `:name`: two characters or more, so that `:D` is a smiley, and nothing before the colon
+     * that makes it punctuation (`Note:text`), a time, vue-i18n's `@:key` or a `{host}:port`.
+     */
+    private const val LARAVEL = """(?<![\p{L}\p{N}_:@)}\]]):[A-Za-z_]\w+"""
+
+    /** The variables written without braces, as a pattern. */
+    internal const val UNBRACED = "$SYMFONY|$PRINTF|$LARAVEL"
 
     /**
      * The `{{…}}` and `%{…}` alternatives come before the single-brace one on purpose: on
      * `{{count}}` or `%{count}` it would match `{count}` and report a variable no translator
      * ever typed.
      */
-    private val VARIABLE_REGEX = Regex("""\{\{[^{}]+}}|%\{[^{}]+}|\{[^{}]+}|%[0-9]*\$?[sd]""")
+    private const val BRACED = """\{\{[^{}]+}}|%\{[^{}]+}|\{[^{}]+}"""
 
-    /** Where each message variable sits inside [text]. */
+    private val VARIABLE_REGEX = Regex("$BRACED|$SYMFONY|$PRINTF")
+    private val PROTECTED_REGEX = Regex("$BRACED|$UNBRACED")
+    private val LARAVEL_REGEX = Regex(LARAVEL)
+
+    /**
+     * Where each message variable sits inside [text]. Laravel's are left to [protectedRanges]: a word
+     * after a stray colon has their shape, and what reads this warns about a variable that is lost.
+     */
     fun variableRanges(text: String): List<IntRange> =
         VARIABLE_REGEX.findAll(text).map { it.range }.toList()
+
+    /** Where each piece of [text] a translation must keep sits: its variables, Laravel's `:name` included. */
+    fun protectedRanges(text: String): List<IntRange> =
+        PROTECTED_REGEX.findAll(text).map { it.range }.toList()
+
+    /** Whether each `{` of [text] closes, on any line, quoted or not. */
+    internal fun bracesClose(text: String): Boolean {
+        var depth = 0
+        for (ch in text) {
+            when (ch) {
+                '{' -> depth++
+                '}' -> if (--depth < 0) return false
+            }
+        }
+        return depth == 0
+    }
+
+    /** Whether [variable] is one of Laravel's. */
+    fun isLaravel(variable: String): Boolean = variable.startsWith(":")
+
+    /**
+     * Whether [translation] holds each Laravel variable of [source] as many times, in any case —
+     * Laravel reads `:name`, `:Name` and `:NAME`. They are looked for by name: Chinese or Japanese writes
+     * `你好:name` without a space, and a colon only [translation] has says nothing.
+     */
+    fun keepsLaravelVariables(source: String, translation: String): Boolean =
+        LARAVEL_REGEX.findAll(source).groupingBy { it.value.lowercase() }.eachCount().all { (variable, count) ->
+            Regex(Regex.escape(variable) + """(?!\w)""", RegexOption.IGNORE_CASE).findAll(translation).count() == count
+        }
 }

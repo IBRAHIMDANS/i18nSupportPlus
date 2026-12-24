@@ -172,4 +172,27 @@ class OrphanTranslationKeyInspectionTest : PlatformBaseTest() {
         val current = listOf(listOf("place_ordinal_many"), listOf("place_ordinal_other"), listOf("gone_ordinal_many"))
         Assertions.assertEquals(listOf(listOf("gone_ordinal_many")), OrphanTranslationKeyInspection.orphanPaths(reference, current, "-"))
     }
+
+    private fun removeFix(key: String) = myFixture.getAllQuickFixes()
+        .firstOrNull { it.text == PluginBundle.getMessage("inspection.orphan.key.fix.remove.name", key) }
+
+    /** Without `extra`, `*extra` refers to nothing and the file can no longer be read. */
+    @Test
+    fun removeIsNotOfferedOnAKeyWhoseAnchorAnotherKeyRefersTo() {
+        myFixture.addFileToProject("locales/en/common.yaml", "title: Title\n")
+        val warnings = orphanWarnings("locales/fr/common.yaml", "title: Titre\nextra: &extra Extra\nheading: *extra\n")
+        Assertions.assertEquals(setOf("extra", "heading"), keysOf(warnings).toSet())
+        Assertions.assertNull(removeFix("extra"))
+        Assertions.assertNotNull(removeFix("heading"))
+    }
+
+    /** Each key can go alone, not both: the second would take the anchored mapping with it. */
+    @Test
+    fun removingEveryKeyOfAnAnchoredMappingKeepsTheLast() {
+        myFixture.addFileToProject("locales/en/common.yaml", "title: Title\n")
+        orphanWarnings("locales/fr/common.yaml", "title: Titre\nbase: &base\n  one: Un\n  two: Deux\nmenu: *base\n")
+        val fixes = listOf(removeFix("base.one")!!, removeFix("base.two")!!)
+        fixes.forEach { myFixture.launchAction(it) }
+        Assertions.assertEquals("title:Titrebase:&basetwo:Deuxmenu:*base", myFixture.file.text.filterNot { it.isWhitespace() })
+    }
 }

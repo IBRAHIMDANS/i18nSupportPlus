@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions.i18nize
 import com.ibrahimdans.i18n.plugin.factory.TranslationExtractor
 import com.ibrahimdans.i18n.plugin.ide.actions.Candidate
 import com.ibrahimdans.i18n.plugin.ide.actions.ExistingKeyFinder
+import com.ibrahimdans.i18n.plugin.ide.actions.ExtractKeyModel
 import com.ibrahimdans.i18n.plugin.ide.actions.ExtractionCandidates
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.intellij.psi.PsiElement
@@ -66,8 +67,11 @@ internal data class I18nizePlan(val files: List<FilePlan>) {
                 }
                 FilePlan(file, candidates.map { candidate ->
                     val extractor = extractors.first { it.canExtract(candidate.literal) }
-                    val namespace = extractor.scopeNamespaces(candidate.literal).firstOrNull() ?: defaultNamespace
-                    val reused = candidate.existingKeys.firstOrNull()
+                    val scope = extractor.scopeNamespaces(candidate.literal)
+                    val reused = candidate.existingKeys.firstOrNull()?.let { ExtractKeyModel.reusedKey(it, scope, config) }
+                    // A key reused stays in its own namespace, whatever the hook reads.
+                    val written = reused?.takeIf { ExtractKeyModel.qualifies(config) }?.substringBefore(config.nsSeparator, defaultNamespace)
+                    val namespace = written ?: scope.firstOrNull() ?: defaultNamespace
                     Entry(
                         candidate, namespace,
                         reused ?: naming.keyFor(namespace, KeyNaming.componentOf(candidate.literal), candidate.originalText),

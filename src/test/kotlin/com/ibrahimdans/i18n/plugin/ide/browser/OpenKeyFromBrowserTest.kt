@@ -13,6 +13,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
+import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -87,6 +88,14 @@ class OpenKeyFromBrowserTest : PlatformBaseTest() {
         Assertions.assertTrue(handler.isAccessible(request(HttpMethod.POST, null, host = "127.0.0.1:63342")), "a development server")
         Assertions.assertFalse(handler.isAccessible(request(HttpMethod.POST, "https://example.com")))
         Assertions.assertFalse(handler.isAccessible(request(HttpMethod.POST, null, host = "example.com")))
+    }
+
+    @Test
+    fun `a request from another computer is not read, whatever its headers say`() {
+        Assertions.assertTrue(OpenKeyRequestHandler.isFromThisComputer(InetSocketAddress("127.0.0.1", 50_000)))
+        Assertions.assertTrue(OpenKeyRequestHandler.isFromThisComputer(InetSocketAddress("::1", 50_000)))
+        Assertions.assertFalse(OpenKeyRequestHandler.isFromThisComputer(InetSocketAddress("192.168.1.20", 50_000)))
+        Assertions.assertFalse(OpenKeyRequestHandler.isFromThisComputer(null))
     }
 
     @Test

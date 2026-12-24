@@ -2,7 +2,6 @@ package com.ibrahimdans.i18n.extensions.localization.json
 
 import com.ibrahimdans.i18n.*
 import com.ibrahimdans.i18n.extensions.localization.arb.ArbMetadata
-import com.ibrahimdans.i18n.plugin.edit.JsonTranslationEditor
 import com.ibrahimdans.i18n.plugin.ide.actions.JsonKeySorter
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
@@ -49,13 +48,13 @@ private class JsonContentGenerator: ContentGenerator {
     private val tabChar = "  "
 
     /**
-     * Keys and values are quoted alike ([JsonTranslationEditor.quote]): a key segment holding `"`
+     * Keys and values are quoted alike ([JsonStrings.quote]): a key segment holding `"`
      * or `\` was once written as typed, and the new file did not parse.
      */
     override fun generateContent(compositeKey: List<Literal>, value: String): String =
-        compositeKey.foldRightIndexed(JsonTranslationEditor.quote(value)) { i, key, acc ->
+        compositeKey.foldRightIndexed(JsonStrings.quote(value)) { i, key, acc ->
             val tab = tabChar.repeat(i)
-            "{\n$tabChar$tab${JsonTranslationEditor.quote(key.text)}: $acc\n$tab}"
+            "{\n$tabChar$tab${JsonStrings.quote(key.text)}: $acc\n$tab}"
         }
 
     override fun getType(): FileType = JsonFileType.INSTANCE
@@ -85,7 +84,7 @@ private class JsonContentGenerator: ContentGenerator {
     private fun addEntry(item: PsiElement, key: String, value: String, position: ((List<String>) -> Int)?) {
         val obj = item as JsonObject
         val project = item.project
-        val property = JsonElementGenerator(project).createValue<JsonObject>("{${JsonTranslationEditor.quote(key)}: $value}").propertyList.first()
+        val property = JsonElementGenerator(project).createValue<JsonObject>("{${JsonStrings.quote(key)}: $value}").propertyList.first()
         val config = Settings.getInstance(project).config()
         // A file kept sorted gets the key at its place too: appended at the end, it pushed the
         // re-sort below to move every key after it, a thousand tree changes in a 2,000-key file.

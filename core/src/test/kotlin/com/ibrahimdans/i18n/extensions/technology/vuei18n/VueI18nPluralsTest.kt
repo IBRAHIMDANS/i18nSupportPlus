@@ -29,5 +29,8 @@ class VueI18nPluralsTest {
         assertEquals(listOf("one", "few", "many"), VueI18nPlurals.formsOf("pl-PL"))
         assertEquals(listOf("one", "few", "other"), VueI18nPlurals.formsOf("cs"))
         assertEquals(listOf("other"), VueI18nPlurals.formsOf("ja"))
+        assertEquals(listOf("one", "two", "few", "many", "other"), VueI18nPlurals.formsOf("ga"))
+        assertEquals(listOf("one", "two", "few", "many", "other"), VueI18nPlurals.formsOf("mt"))
+        assertEquals(listOf("zero", "one", "two", "few", "many"), VueI18nPlurals.formsOf("ar"))
     }
 }

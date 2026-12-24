@@ -3,8 +3,13 @@ package com.ibrahimdans.i18n.plugin.translate
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
+import com.intellij.openapi.options.ConfigurationException
 import com.intellij.openapi.options.SearchableConfigurable
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.project.ProjectManager
+import com.intellij.util.concurrency.AppExecutorUtil
+import java.util.concurrent.Executor
+import java.util.concurrent.ExecutorService
 import javax.swing.JComponent
 
 /**
@@ -34,11 +39,26 @@ class MachineTranslationConfigurable(private val project: Project) : SearchableC
 
     override fun apply() {
         val copy = working ?: return
-        MachineTranslationSettings.getInstance(project).loadState(copy)
-        panel?.keys?.forEach { (id, key) -> PasswordSafeApiKeys.set(id, key) }
+        val settings = MachineTranslationSettings.getInstance(project)
+        val typed = panel?.keys.orEmpty().mapNotNull { (id, key) -> copy.engines.firstOrNull { it.id == id }?.let { it.copy() to key } }
+        typed.firstOrNull { (engine, key) -> key.isNotEmpty() && originOf(engine.url) == null }?.let { (engine, _) ->
+            throw ConfigurationException(PluginBundle.message("settings.translate.key.badUrl", engine.name))
+        }
+        val removed = settings.state.engines.map { it.id } - copy.engines.map { it.id }.toSet() - idsInOtherProjects()
+        // Detached: the form stays open on `copy`, and what is typed next waits for the next Apply.
+        settings.loadState(copy.detached())
         panel?.keys?.clear()
-        working = MachineTranslationSettings.getInstance(project).copy()
+        if (typed.isEmpty() && removed.isEmpty()) return
+        keyStorage.execute {
+            removed.forEach { PasswordSafeApiKeys.forgetEngine(it) }
+            typed.forEach { (engine, key) -> engine.bindKey(PasswordSafeApiKeys, key) }
+        }
     }
+
+    /** The engines of the other open projects: a copy of the same project shares its ids, hence its keys. */
+    private fun idsInOtherProjects(): Set<String> =
+        ProjectManager.getInstance().openProjects.filter { it != project && !it.isDisposed }
+            .flatMap { MachineTranslationSettings.getInstance(it).state.engines }.mapTo(mutableSetOf()) { it.id }
 
     override fun disposeUIResources() {
         panel = null
@@ -46,21 +66,25 @@ class MachineTranslationConfigurable(private val project: Project) : SearchableC
     }
 
     /** Reads a stored key off the EDT, where the password safe refuses to be read. */
-    private fun readKey(engineId: String, report: (String) -> Unit) = offEdt({ PasswordSafeApiKeys.get(engineId) }, report)
+    private fun readKey(engine: EngineState, report: (KeyAccess) -> Unit) =
+        offEdt(keyStorage, { engine.keyAccess(PasswordSafeApiKeys) }, report)
 
     /** Translates a sample off the EDT, then reports on it. */
-    private fun test(engine: EngineConfig, key: String, report: (String) -> Unit) = offEdt({
+    private fun test(engine: EngineConfig, key: String, report: (String) -> Unit) = offEdt(AppExecutorUtil.getAppExecutorService(), {
         testMessage(HttpTranslationProvider(engine, key, IdeHttpTransport).apply { glossaryWarnings = IdeGlossaryWarning })
     }, report)
 
-    private fun offEdt(compute: () -> String, report: (String) -> Unit) {
-        ApplicationManager.getApplication().executeOnPooledThread {
+    private fun <T> offEdt(executor: Executor, compute: () -> T, report: (T) -> Unit) {
+        executor.execute {
             val result = compute()
             ApplicationManager.getApplication().invokeLater({ report(result) }, ModalityState.any())
         }
     }
 
     companion object {
+        /** One task at a time, in order: a key read after *Apply* is the one just written. */
+        internal val keyStorage: ExecutorService = AppExecutorUtil.createBoundedApplicationPoolExecutor("i18n API keys", 1)
+
         /** What *Test* shows: the sample's translation, or why there is none. */
         internal fun testMessage(provider: TranslationProvider): String =
             when (val result = provider.translate(TranslationRequest(listOf("Hello {{name}}"), "en", "fr", "a greeting")).single()) {

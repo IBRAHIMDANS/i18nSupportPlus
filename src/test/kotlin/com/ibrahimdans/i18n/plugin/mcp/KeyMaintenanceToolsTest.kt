@@ -333,4 +333,43 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         undo(en)
         Assertions.assertTrue("\"unused\": \"Unused\"" in text(en), "one Ctrl+Z: ${text(en)}")
     }
+
+    /** The key left in a `.properties` file was reported as deleted. */
+    @Test
+    fun `a key of a format without deletion is rejected, not told as deleted`() = myFixture.runWithConfig(Config()) {
+        val file = myFixture.addFileToProject("src/main/resources/messages.properties", "home=Home\n")
+        myFixture.addFileToProject("src/main/resources/messages_fr.properties", "home=Accueil\n")
+
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("home")) })
+
+        Assertions.assertEquals(emptyList<String>(), result.deleted)
+        Assertions.assertEquals(0, result.entries)
+        Assertions.assertTrue("messages.properties" in result.rejected.getValue("home"), result.rejected.toString())
+        Assertions.assertEquals("home=Home\n", text(file))
+    }
+
+    @Test
+    fun `a key other keys share through a YAML anchor is neither unused nor deleted`() = myFixture.runWithConfig(config) {
+        val yaml = "defaults: &defaults\n  save: Save\nmenu:\n  <<: *defaults\nplain: Plain\n"
+        val file = myFixture.addFileToProject("locales/en/common.yml", yaml)
+
+        val check = ReadAction.compute<List<KeyMaintenanceTools.ModuleCheck>, RuntimeException> { tools().check(null) }.single()
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("common:defaults.save", "common:menu.save")) })
+
+        Assertions.assertEquals(listOf("common:plain"), tools().withUnused(check).unused)
+        Assertions.assertEquals(emptyList<String>(), result.deleted)
+        Assertions.assertEquals(KeyMaintenanceTools.SHARED, result.rejected["common:defaults.save"])
+        Assertions.assertEquals(yaml, text(file))
+    }
+
+    @Test
+    fun `a rename of an inherited key is refused with the file inheriting it`() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.yml", "defaults: &defaults\n  save: Save\nmenu:\n  <<: *defaults\n")
+
+        val refused = Assertions.assertThrows(TranslationAgentTools.Refused::class.java) {
+            readOffEdt { tools().planRename(null, "common:menu.save", "common:menu.store") }
+        }
+
+        Assertions.assertTrue("inherited in en/common.yml" in refused.message.orEmpty(), refused.message)
+    }
 }

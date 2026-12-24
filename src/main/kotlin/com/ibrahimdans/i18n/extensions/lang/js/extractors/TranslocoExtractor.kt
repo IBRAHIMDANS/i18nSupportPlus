@@ -30,15 +30,17 @@ private val TRANSLOCO_PACKAGES = listOf("@jsverse/transloco", "@ngneat/transloco
  * service (`transloco` in it, any case): `translate` alone is too common a method name to claim. For
  * the same reason a bare `translate('key')` is Transloco's only in a file importing Transloco.
  */
-class TranslocoExtractor : KeyExtractor {
+class TranslocoExtractor : KeyExtractor, KeyArgumentReader {
 
-    override fun canExtract(element: PsiElement): Boolean {
-        if (element !is JSLiteralExpression || !element.isQuotedLiteral) return false
-        val call = PsiTreeUtil.getParentOfType(element, JSCallExpression::class.java) ?: return false
-        if (call.arguments.firstOrNull() !== element) return false
+    override fun canExtract(element: PsiElement): Boolean =
+        element is JSLiteralExpression && element.isQuotedLiteral && readsKeyAt(element)
+
+    override fun readsKeyAt(argument: PsiElement): Boolean {
+        val call = PsiTreeUtil.getParentOfType(argument, JSCallExpression::class.java) ?: return false
+        if (call.arguments.firstOrNull() !== argument) return false
         val method = call.methodExpression as? JSReferenceExpression ?: return false
         val qualifier = method.qualifier?.text
-            ?: return method.referenceName in TRANSLOCO_FUNCTIONS && TRANSLOCO_PACKAGES.any { importsPackage(it, element) }
+            ?: return method.referenceName in TRANSLOCO_FUNCTIONS && TRANSLOCO_PACKAGES.any { importsPackage(it, argument) }
         if (method.referenceName !in TRANSLOCO_METHODS) return false
         return qualifier.contains("transloco", ignoreCase = true)
     }
@@ -61,9 +63,11 @@ class TranslocoDirectiveExtractor : AngularDirectiveExtractor("transloco")
  * [AngularTranslatePipeExtractor] recognises `| translate` ([isPipeInput]), with no compile-time
  * dependency on the Angular plugin.
  */
-class TranslocoPipeExtractor : KeyExtractor {
+class TranslocoPipeExtractor : KeyExtractor, KeyArgumentReader {
 
     override fun canExtract(element: PsiElement): Boolean = isPipeInput(element, PIPE)
+
+    override fun readsKeyAt(argument: PsiElement): Boolean = isBeforePipe(argument, PIPE)
 
     override fun extract(element: PsiElement): RawKey = RawKey(listOf(KeyElement.literal(pipeKeyOf(element))))
 

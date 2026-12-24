@@ -197,8 +197,8 @@ class TranslationGlossaryTest {
         }
         val transport = Recorder { chat("Panier") }
         val keys = object : ApiKeyStore {
-            override fun get(engineId: String) = ""
-            override fun set(engineId: String, key: String) = Unit
+            override fun get(entry: String) = ""
+            override fun set(entry: String, key: String) = Unit
         }
 
         service.provider(keys, transport)!!.translate(TranslationRequest(listOf("Cart"), "en", "fr"))

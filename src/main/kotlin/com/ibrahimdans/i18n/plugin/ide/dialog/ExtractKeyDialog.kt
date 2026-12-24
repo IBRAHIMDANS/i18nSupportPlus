@@ -276,7 +276,7 @@ internal class ExtractKeyDialog(
         pluralBox.isVisible = pluralisable
         pluralBox.isEnabled = reused == null
         val check = if (reused == null) model.checkKey(namespace(), keyText()) else KeyCheck.AVAILABLE
-        val conflict = if (reused == null) model.conflict(namespace(), keyText())?.let(::message) else null
+        val conflict = if (reused == null) model.conflict(namespace(), keyText())?.message() else null
         when {
             reused != null || check == KeyCheck.EMPTY -> keyStatus.showKeyStatus(null, "")
             conflict != null -> keyStatus.showKeyStatus(AllIcons.General.Error, conflict)
@@ -327,7 +327,7 @@ internal class ExtractKeyDialog(
             KeyCheck.INVALID_SEGMENT -> return ValidationInfo(PluginBundle.message("dialog.translation.key.status.invalid"), keyField)
             KeyCheck.TAKEN, KeyCheck.AVAILABLE -> Unit
         }
-        model.conflict(namespace(), keyText())?.let { return ValidationInfo(message(it), keyField) }
+        model.conflict(namespace(), keyText())?.let { return ValidationInfo(it.message(), keyField) }
         model.variableProblem(variables)?.let { name ->
             val field = variableFields.getOrNull(variables.indexOfFirst { it.name == name })
             return ValidationInfo(PluginBundle.message("dialog.extract.variables.invalid", name), field)
@@ -365,11 +365,6 @@ internal class ExtractKeyDialog(
     internal fun confirm() = doOKAction()
 
     override fun getPreferredFocusedComponent(): JComponent = keyField.also { it.selectAll() }
-
-    private fun message(conflict: ExtractKeyModel.Conflict): String = when (conflict) {
-        is ExtractKeyModel.Conflict.LeafAsParent -> PluginBundle.message("dialog.extract.conflict.leaf", conflict.path)
-        is ExtractKeyModel.Conflict.GroupAsLeaf -> PluginBundle.message("dialog.extract.conflict.group", conflict.path)
-    }
 
     private fun String.ellipsised(): String = if (length <= MAX_TEXT_SHOWN) this else take(MAX_TEXT_SHOWN - 1) + "…"
 

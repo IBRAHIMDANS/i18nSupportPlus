@@ -78,7 +78,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         onSaved = { key, locale, value ->
             // Keep the row cache in sync so filtering/rebuilds show the new value.
             allRows = allRows.map {
-                if (it.key == key) it.copy(values = it.values + (locale to value)) else it
+                if (it.key == key) it.copy(values = it.values + (locale to value), fuzzy = it.fuzzy - locale) else it
             }
         },
         onFailed = { key, locale ->
@@ -127,6 +127,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     private var sources: List<LocalizationSource> = emptyList()
     private var currentFilter: String = ""
 
+    /** True while a rebuild waits for the cell edit in progress to end, see [applyFilters]. */
+    private var rebuildPending = false
+
     /**
      * Where the module's reviews folder hangs, resolved at each load; replaced by tests, whose
      * project-relative paths are not where a light fixture keeps its files.
@@ -156,6 +159,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
     /** Loads started by [refresh] and not finished yet; the table paints busy while any is. */
     private var loading: Int = 0
+
+    /** Loads are numbered in the order they start: two may run at once and end in the other order. */
+    private var startedLoad = 0
+    private var appliedLoad = 0
 
     /** Counts the usages of [allRows]; [countUsages] is read when the count runs, so a test can replace it. */
     private val usageScan = TableUsageScan(project, { allRows }, { countUsages(it) }) { scanned ->
@@ -250,6 +257,14 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         installShowMenuShortcut(table) { menus.showSelectionMenu() }
         TableKeyboard.install(table, { tableModel.isCellEditable(0, it) }, menus::editSelectedRow, menus::openSelectedRowFile)
 
+        // Set to null when the edit ends, committed or cancelled. Rebuilt later: the table is still
+        // removing its editor, and Tab or Enter have yet to move the selection.
+        table.addPropertyChangeListener("tableCellEditor") {
+            if (it.newValue == null && rebuildPending) {
+                ApplicationManager.getApplication().invokeLater({ if (rebuildPending) applyFilters() }, project.disposed)
+            }
+        }
+
         add(filterBar, BorderLayout.NORTH)
         scrollPane.viewport.addComponentListener(object : ComponentAdapter() {
             override fun componentResized(e: ComponentEvent) = stretchLocales()
@@ -257,6 +272,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         add(scrollPane, BorderLayout.CENTER)
         updateEmptyText()
     }
+
+    /** True while a load started by [refresh] is not applied yet; for the tests. */
+    internal val isLoading: Boolean get() = loading > 0
 
     /**
      * True once a scan has counted the keys: until then the Usage column has nothing to show, and
@@ -299,10 +317,11 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
      */
     fun refresh() {
         setLoading(+1)
+        val number = ++startedLoad
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the table painting busy for good.
             try {
-                load()
+                load(number)
             } finally {
                 ApplicationManager.getApplication().invokeLater { setLoading(-1) }
             }
@@ -320,7 +339,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         updateEmptyText()
     }
 
-    private fun load() {
+    private fun load(number: Int) {
         val rows = viewModel.loadRows(project, moduleConfig)
         config = Settings.getInstance(project).config()
         val discovered = viewModel.getLocales(project, moduleConfig)
@@ -329,10 +348,13 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val root = resolveReviewRoot()
         val loadedSources = TranslationDataLoader.findSources(project, moduleConfig)
         val gitStale = GitStaleKeys.cachedStaleByLocale(project, loadedSources)
-        gitStaleCells = gitStale
         val loadedReviews = viewModel.loadReviews(project, root, discovered, config, moduleConfig, gitStale) { rowsByKey[it] }
 
         ApplicationManager.getApplication().invokeLater {
+            // A load started later is already shown: this one read older files.
+            if (number < appliedLoad) return@invokeLater
+            appliedLoad = number
+            gitStaleCells = gitStale
             sources = loadedSources
             reviewRoot = root
             reviews = loadedReviews
@@ -361,6 +383,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     }
 
     private fun applyFilters() {
+        // A rebuild drops the cell editor and what is typed in it. The rows loaded meanwhile are
+        // kept in [allRows], so the rebuild run when the edit ends shows the newest ones.
+        rebuildPending = table.isEditing
+        if (rebuildPending) return
         val shown = viewModel.visibleLocales(locales, hiddenLocales)
         val filtered = viewModel.visibleRows(allRows, currentFilter, filters.namespace, filters.status, shown, reviews, config::parentLocale)
         val withNamespace = viewModel.showsNamespaceColumn(filters.namespace, viewModel.namespaceFilters(allRows))
@@ -389,7 +415,21 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     /** The status filters the combo offers right now; for the tests. */
     internal fun statusFilterEntries(): List<StatusFilter> = filters.statusEntries()
 
+    /**
+     * Lays [rows] out anew, keeping the user's sort, the selected cells and the scroll position.
+     * All three are kept by key and column name: a reload moves rows, and adds or removes locales.
+     */
     private fun rebuildTable(rows: List<TranslationRow>, locales: List<String>, withNamespace: Boolean = false) {
+        // Read before the new data replaces them. The default sort is not kept: it follows the columns.
+        val userSort = table.rowSorter?.sortKeys.orEmpty()
+            .takeIf { it != defaultSortKeys(leadingColumns) }.orEmpty()
+            .map { tableModel.getColumnName(it.column) to it.sortOrder }
+        val selectedKeys = leadLast(table.selectedRows, table.selectionModel.leadSelectionIndex)
+            .map { table.getValueAt(it, keyColumn) }
+        val selectedColumns = leadLast(table.selectedColumns, table.columnModel.selectionModel.leadSelectionIndex)
+            .map { table.getColumnName(it) }
+        val position = scrollPane.viewport.viewPosition
+
         shownLocales = locales
         leadingColumns = if (withNamespace) 2 else 1
         val columnNames = viewModel.columnNames(locales, withNamespace).toTypedArray()
@@ -398,7 +438,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         tableModel.setDataVector(data, columnNames)
 
         layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited,
-            namespaceNamed = filters.namespace is NamespaceFilter.Named)
+            namespaceNamed = filters.namespace is NamespaceFilter.Named, fuzzy = ::cellFuzzy)
         stretchLocales()
 
         val sorter = TableRowSorter(tableModel)
@@ -407,9 +447,23 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
             // Namespace first, then the full key: the rows of one namespace stay together, and
             // that is what lets the column read as group boundaries rather than as a label.
             if (withNamespace) sorter.setComparator(0, viewModel.namespaceOrder(config))
-            sorter.sortKeys = (0 until leadingColumns).map { RowSorter.SortKey(it, SortOrder.ASCENDING) }
+            sorter.sortKeys = userSort
+                .mapNotNull { (name, order) -> columnNames.indexOf(name).takeIf { it >= 0 }?.let { RowSorter.SortKey(it, order) } }
+                .ifEmpty { defaultSortKeys(leadingColumns) }
         }
+
+        table.clearSelection()
+        val rowByKey = (0 until table.rowCount).associateBy { table.getValueAt(it, keyColumn) }
+        selectedKeys.mapNotNull { rowByKey[it] }.forEach { table.addRowSelectionInterval(it, it) }
+        selectedColumns.map { columnNames.indexOf(it) }.filter { it >= 0 }.forEach { table.addColumnSelectionInterval(it, it) }
+        scrollPane.viewport.viewPosition = position
     }
+
+    private fun defaultSortKeys(leading: Int): List<RowSorter.SortKey> =
+        (0 until leading).map { RowSorter.SortKey(it, SortOrder.ASCENDING) }
+
+    /** [indices] with [lead] at the end: the interval added last is the one the keyboard moves from. */
+    private fun leadLast(indices: IntArray, lead: Int): List<Int> = indices.sortedBy { it == lead }
 
     /** The locale [column] displays, or null when it is a leading or the usage column. */
     private fun localeAt(column: Int): String? = shownLocales.getOrNull(column - leadingColumns)
@@ -419,6 +473,13 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val locale = localeAt(column) ?: return null
         val key = table.getValueAt(row, keyColumn) as? String ?: return null
         return rowsByKey[key]?.let { viewModel.inheritedFrom(it, locale, config::parentLocale) }
+    }
+
+    /** Whether the cell at the view [row] and [column] holds a fuzzy draft. */
+    private fun cellFuzzy(row: Int, column: Int): Boolean {
+        val locale = localeAt(column) ?: return false
+        val key = table.getValueAt(row, keyColumn) as? String ?: return false
+        return locale in rowsByKey[key]?.fuzzy.orEmpty()
     }
 
     // ── Reviews ───────────────────────────────────────────────────────────────

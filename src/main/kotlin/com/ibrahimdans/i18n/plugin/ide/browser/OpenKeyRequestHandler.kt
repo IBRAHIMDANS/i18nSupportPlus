@@ -14,6 +14,8 @@ import io.netty.handler.codec.http.HttpResponseStatus
 import io.netty.handler.codec.http.HttpVersion
 import io.netty.handler.codec.http.QueryStringDecoder
 import org.jetbrains.ide.HttpRequestHandler
+import java.net.InetSocketAddress
+import java.net.SocketAddress
 
 /**
  * What the running application asks, on the IDE's own server: `POST /i18n-support-plus/open` opens a key,
@@ -22,6 +24,8 @@ import org.jetbrains.ide.HttpRequestHandler
  * Any page a browser shows can reach that server. What keeps the others out: the platform refuses a
  * request whose `Host` or `Origin` is not local, before [process]; only `POST` is read, which a link or
  * an image cannot send; and the token of [BrowserLink], which only a file of the user's home holds.
+ * Another computer writes the headers it likes, and reaches the port the IDE opens to the network
+ * under *Can accept external connections*: [process] looks at where the request comes from.
  */
 internal class OpenKeyRequestHandler : HttpRequestHandler() {
 
@@ -29,6 +33,8 @@ internal class OpenKeyRequestHandler : HttpRequestHandler() {
         request.method() == HttpMethod.POST && request.uri() in PATHS
 
     override fun process(urlDecoder: QueryStringDecoder, request: FullHttpRequest, context: ChannelHandlerContext): Boolean {
+        // Left to the server, which answers it as a path nobody serves.
+        if (!isFromThisComputer(context.channel().remoteAddress())) return false
         // Read here: the request is released once this returns.
         val body = request.content().takeIf { it.readableBytes() <= MAX_BODY }?.toString(Charsets.UTF_8)
         val path = request.uri()
@@ -62,6 +68,9 @@ internal class OpenKeyRequestHandler : HttpRequestHandler() {
         const val WRITE_PATH = "/i18n-support-plus/write"
         private val PATHS = setOf(PATH, VALUES_PATH, WRITE_PATH)
 
+        fun isFromThisComputer(remote: SocketAddress?): Boolean =
+            (remote as? InetSocketAddress)?.address?.isLoopbackAddress == true
+
         /** A key, a path and two versions of a text: far less than this. */
         private const val MAX_BODY = 100_000
 
@@ -77,6 +86,7 @@ internal class OpenKeyRequestHandler : HttpRequestHandler() {
                 BrowserKeyOpener.Answer.OPENED -> result(HttpResponseStatus.OK, "opened")
                 BrowserKeyOpener.Answer.NOT_FOUND -> NOT_FOUND
                 BrowserKeyOpener.Answer.REFUSED -> result(HttpResponseStatus.FORBIDDEN, "refused")
+                BrowserKeyOpener.Answer.BUSY -> result(HttpResponseStatus.SERVICE_UNAVAILABLE, "busy")
             }
         }
 

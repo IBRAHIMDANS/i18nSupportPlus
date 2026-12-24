@@ -31,9 +31,10 @@ class TableViewModel {
      */
     fun loadRows(project: Project, moduleConfig: ModuleConfig? = null): List<TranslationRow> {
         val data = TranslationDataLoader.loadAllTranslations(project, moduleConfig)
+        val fuzzy = TranslationDataLoader.fuzzyTranslations(project, moduleConfig)
         return data.entries
             .sortedBy { it.key }
-            .map { (key, localeValues) -> TranslationRow(key, localeValues) }
+            .map { (key, localeValues) -> TranslationRow(key, localeValues, fuzzy = fuzzy[key].orEmpty()) }
     }
 
     /**
@@ -109,7 +110,9 @@ class TableViewModel {
         return when (filter) {
             StatusFilter.ALL -> rows
             StatusFilter.MISSING -> rows.filter { row ->
-                shownLocales.any { valueStatus(row.values[it] ?: "") == ValueStatus.MISSING && inheritedFrom(row, it, parentLocale) == null }
+                shownLocales.any {
+                    it in row.fuzzy || valueStatus(row.values[it] ?: "") == ValueStatus.MISSING && inheritedFrom(row, it, parentLocale) == null
+                }
             }
             StatusFilter.BLANK -> rows.filter(anyShown(ValueStatus.BLANK))
             StatusFilter.ORPHAN -> rows.filter { usageStatus(it.usageCount) == UsageStatus.ORPHAN }
@@ -342,8 +345,8 @@ class TableViewModel {
      * a monorepo) would resolve to whichever comes first project-wide, and an edit made
      * in one module's table would land in the other module's file.
      *
-     * Returns false when no matching translation file exists or the write fails
-     * (e.g. read-only file) — the caller must then restore the previous cell value.
+     * Returns false when no matching translation file exists, the key conflicts with the keys
+     * there, or the write fails (e.g. read-only file) — the caller must then restore the previous cell value.
      * Must be called on the EDT.
      */
     fun saveValue(
@@ -358,7 +361,6 @@ class TableViewModel {
             DialogViewModel(project).saveTranslation(
                 source, KeysSynchronizer().buildFullKey(key, Settings.getInstance(project).config()), value
             )
-            true
         } catch (e: RuntimeException) {
             false
         }

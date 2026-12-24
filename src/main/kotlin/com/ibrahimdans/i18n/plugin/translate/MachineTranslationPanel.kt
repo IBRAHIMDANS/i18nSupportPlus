@@ -7,16 +7,20 @@ import com.ibrahimdans.i18n.plugin.ide.settings.EmptyList
 import com.ibrahimdans.i18n.plugin.ide.settings.ListEditorPanel
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.icons.AllIcons
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBTextField
 import com.intellij.ui.dsl.builder.AlignX
 import com.intellij.ui.dsl.builder.AlignY
 import com.intellij.ui.dsl.builder.RightGap
 import com.intellij.ui.dsl.builder.panel
+import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.UIUtil
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Container
+import java.awt.event.FocusAdapter
+import java.awt.event.FocusEvent
 import javax.swing.DefaultComboBoxModel
 import javax.swing.DefaultListModel
 import javax.swing.JButton
@@ -41,15 +45,18 @@ import javax.swing.event.DocumentListener
  */
 internal class MachineTranslationPanel(
     private val settings: MachineTranslationSettings.Settings,
-    private val readKey: (engineId: String, report: (String) -> Unit) -> Unit,
+    private val readKey: (engine: EngineState, report: (KeyAccess) -> Unit) -> Unit,
     private val test: (EngineConfig, String, (String) -> Unit) -> Unit
 ) : ItemEditorPanel<EngineState>() {
 
     /** API keys typed in this form, by engine id. */
     val keys = mutableMapOf<String, String>()
 
-    /** Id of the engine the form shows. */
-    private var shown: String? = null
+    /** Id of the engine the form shows, and the address its key was asked for. */
+    private var shown: Pair<String, String?>? = null
+
+    /** The stored key the engine shown may not use until the user confirms it. */
+    private var withheld: KeyAccess.Withheld? = null
 
     val enabledBox = JCheckBox(PluginBundle.message("settings.translate.enabled"), settings.enabled).apply {
         name = PluginBundle.message("settings.translate.enabled")
@@ -97,6 +104,19 @@ internal class MachineTranslationPanel(
             override fun changedUpdate(e: DocumentEvent?) = keyTyped()
         })
     }
+
+    private val keyNoteLabel = JLabel().apply { name = "translate.key.note"; icon = AllIcons.General.Warning }
+
+    private val confirmKeyButton = JButton(PluginBundle.message("settings.translate.key.confirm")).apply {
+        name = "translate.key.confirm"
+        // Written as if typed: saved for the engine's address on Apply.
+        addActionListener { withheld?.let { keyField.text = it.key } }
+    }
+
+    private val keyNote = panel {
+        row { cell(keyNoteLabel) }
+        row { cell(confirmKeyButton) }
+    }.apply { isVisible = false }
 
     private val testButton = JButton(PluginBundle.message("settings.translate.test")).apply {
         name = "translate.test"
@@ -173,6 +193,10 @@ internal class MachineTranslationPanel(
             listLabel = PluginBundle.message("settings.translate.engines"),
             empty = EmptyList(PluginBundle.message("settings.translate.empty.title"), PluginBundle.message("settings.translate.empty.text")),
         )
+        // Not on every keystroke: the keychain is asked once the address is written.
+        urlField.addFocusListener(object : FocusAdapter() {
+            override fun focusLost(e: FocusEvent?) = readKeyOfAddress()
+        })
         val top = JPanel(BorderLayout()).apply {
             add(enabledBox, BorderLayout.NORTH)
             add(warning, BorderLayout.CENTER)
@@ -193,6 +217,7 @@ internal class MachineTranslationPanel(
         row(PluginBundle.message("settings.translate.url")) { cell(urlField) }
         row("") { cell(localNote) }
         row(PluginBundle.message("settings.translate.apiKey")) { cell(keyField) }
+        row("") { cell(keyNote) }
         row(PluginBundle.message("settings.translate.headers")) { scrollCell(headersArea).align(AlignX.FILL) }
         row(PluginBundle.message("settings.translate.body")) {
             // On its own, the area asks for the width of its longest line, and the page grows past its window.
@@ -235,23 +260,47 @@ internal class MachineTranslationPanel(
     private fun keyTyped() {
         if (loading) return
         editor.selected()?.let { keys[it.id] = String(keyField.password) }
+        showWithheld(null)
     }
 
     private fun bind(engine: EngineState?) {
-        shown = engine?.id
+        shown = engine?.let(::target)
         fill(engine)
-        if (engine != null && engine.id !in keys) readKey(engine.id) { showStoredKey(engine.id, it) }
+        showWithheld(null)
+        if (engine != null && engine.id !in keys) readKey(engine) { showStoredKey(target(engine), it) }
+    }
+
+    private fun target(engine: EngineState) = engine.id to originOf(engine.url)
+
+    /** Asks for the key again when the engine shown now points to another address. */
+    private fun readKeyOfAddress() {
+        val engine = editor.selected() ?: return
+        val current = target(engine)
+        if (current == shown || engine.id in keys) return
+        shown = current
+        readKey(engine) { showStoredKey(current, it) }
     }
 
     /** The key may come after another engine was selected, or after one was typed: neither is written over. */
-    private fun showStoredKey(engineId: String, key: String) {
-        if (engineId in keys || shown != engineId) return
+    private fun showStoredKey(target: Pair<String, String?>, access: KeyAccess) {
+        if (target.first in keys || shown != target) return
         loading = true
         try {
-            keyField.text = key
+            keyField.text = (access as? KeyAccess.Granted)?.key.orEmpty()
         } finally {
             loading = false
         }
+        showWithheld(access as? KeyAccess.Withheld)
+    }
+
+    private fun showWithheld(access: KeyAccess.Withheld?) {
+        withheld = access
+        keyNote.isVisible = access != null
+        if (access == null) return
+        keyNoteLabel.text = "<html><body width='${JBUI.scale(NOTE_WIDTH)}'>" +
+            StringUtil.escapeXmlEntities(PluginBundle.message("settings.translate.key.withheld", access.address)) + "</body></html>"
+        // Without a readable address there is nothing to save the key for.
+        confirmKeyButton.isVisible = shown?.second != null
     }
 
     private fun fill(engine: EngineState?) = load(engine) { selected ->
@@ -266,7 +315,7 @@ internal class MachineTranslationPanel(
         unescapeBox.isSelected = selected?.unescapeHtml == true
         keyField.text = selected?.let { keys[it.id] }.orEmpty()
         testResult.text = " "
-        localNote.isVisible = selected?.local == true
+        localNote.isVisible = selected?.runsHere() == true
         listOf(presetCombo, nameField, urlField, headersArea, bodyArea, pathField, unescapeBox, keyField, testButton)
             .forEach { it.isEnabled = selected != null }
         val index = selected?.let { settings.engines.indexOf(it) } ?: -1
@@ -306,7 +355,21 @@ internal class MachineTranslationPanel(
         val engine = editor.selected() ?: return
         testResult.foreground = JBColor.foreground()
         testResult.text = PluginBundle.message("settings.translate.test.running")
-        test(engine.toConfig(GlossaryTerm.glossary(settings.glossary), settings.style()), String(keyField.password)) { message -> testResult.text = message }
+        val config = engine.toConfig(GlossaryTerm.glossary(settings.glossary), settings.style())
+        val report = { message: String -> testResult.text = message }
+        val typed = keys[engine.id]
+        if (typed != null) return test(config, typed, report)
+        // Asked again rather than taken from the field: the URL may have changed since it was filled.
+        readKey(engine) { access ->
+            when (access) {
+                is KeyAccess.Granted -> test(config, access.key, report)
+                is KeyAccess.Withheld -> if (shown?.first == engine.id) {
+                    testResult.text = " "
+                    shown = target(engine)
+                    showStoredKey(target(engine), access)
+                }
+            }
+        }
     }
 
     private fun refresh() {
@@ -319,11 +382,14 @@ internal class MachineTranslationPanel(
     }
 
     override fun onItemChanged() {
-        localNote.isVisible = editor.selected()?.local == true
+        localNote.isVisible = editor.selected()?.runsHere() == true
     }
 
     private companion object {
         /** Narrow on purpose: the fields fill the page, and the page must fit a small settings window. */
         const val AREA_COLUMNS = 30
+
+        /** The width the note about the key wraps at. */
+        const val NOTE_WIDTH = 260
     }
 }

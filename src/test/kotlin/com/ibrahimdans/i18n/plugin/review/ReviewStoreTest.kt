@@ -3,6 +3,8 @@ package com.ibrahimdans.i18n.plugin.review
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.intellij.notification.Notification
+import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.command.undo.UndoManager
@@ -10,6 +12,7 @@ import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.testFramework.PlatformTestUtil
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -216,4 +219,30 @@ class ReviewStoreTest : PlatformBaseTest() {
         Assertions.assertFalse(paths.any { ReviewLocation.DIRECTORY in it }, "a review file was read as a translation: $paths")
         Assertions.assertEquals(listOf("fr"), TranslationDataLoader.discoverLocales(project))
     }
+
+    @Test
+    fun anApprovalElsewhereKeepsAnEntryThatCannotBeReadAndReportsItOnce() {
+        val root = root("app")
+        val store = store()
+        val file = addFileToProject(
+            "app/.i18n-reviews/fr.json", """{"version": 1, "reviews": {"common:a": {"status": "Aproved", "hash": "h"}}}"""
+        ).virtualFile
+        val seen = mutableListOf<Notification>()
+        project.messageBus.connect(testRootDisposable).subscribe(Notifications.TOPIC, object : Notifications {
+            override fun notify(notification: Notification) {
+                seen += notification
+            }
+        })
+
+        write { Assertions.assertTrue(store.decide(root, "fr", key, ReviewState.APPROVED, "Panier")) }
+        write { Assertions.assertTrue(store.comment(root, "fr", key, "Panier", "OK")) }
+        Assertions.assertEquals(ReviewState.APPROVED, store.reviews(root, "fr")[key]?.state)
+
+        Assertions.assertTrue("\"status\": \"Aproved\"" in textOf(file), textOf(file))
+        PlatformTestUtil.dispatchAllEventsInIdeEventQueue()
+
+        Assertions.assertEquals(1, seen.size, "${seen.map { it.content }}")
+        Assertions.assertTrue("fr.json" in seen.single().content, seen.single().content)
+    }
 }
+
