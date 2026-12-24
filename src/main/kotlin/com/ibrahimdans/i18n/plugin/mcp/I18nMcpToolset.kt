@@ -13,7 +13,7 @@ import kotlinx.coroutines.withContext
 /**
  * The plugin's tools on the IDE's MCP server, for an agent — Codex or Claude in AI Assistant (with
  * *Pass IntelliJ MCP server* checked), Codex CLI, Claude Code — to translate through the plugin
- * rather than by rewriting files. [TranslationAgentTools] and [KeyMaintenanceTools] do the work; this
+ * rather than by rewriting files. [TranslationAgentTools], [KeyMaintenanceTools] and [KeyMove] do the work; this
  * class only adapts the protocol. With `McpCalls.kt`, it is all that names the MCP server's classes.
  *
  * Built against 2025.3, whose API 2025.2.6 already has: in the first 2025.2 builds the server keeps the
@@ -156,6 +156,23 @@ class I18nMcpToolset : McpToolset {
     ): String = maintain(readsCode = true) { tools, _ ->
         val plan = readAction { tools.planRename(module, key, newKey) }
         withContext(Dispatchers.EDT) { tools.applyRename(plan) }
+    }
+
+    @McpTool(name = "i18n_move_key")
+    @McpDescription(
+        description = "Moves one key, with the forms of its plural, to another existing namespace, in every locale and call " +
+            "site, in one command the user can undo. Refused when the namespace already holds the key. 'notRewritten' " +
+            "lists the calls that could not name the new namespace (key prefix, key built at runtime): they no longer " +
+            "find the key, fix them by hand."
+    )
+    suspend fun i18n_move_key(
+        @McpDescription(description = "Key to move, e.g. 'common:button.save'") key: String,
+        @McpDescription(description = "Namespace to move it to, e.g. 'checkout'") namespace: String,
+        @McpDescription(description = "Module name from i18n_list_modules; omit when there is only one") module: String? = null,
+    ): String = respond(readsCode = true) { project, _ ->
+        val move = KeyMove(project)
+        val plan = withContext(Dispatchers.Default) { move.plan(module, key, namespace) }
+        withContext(Dispatchers.EDT) { move.apply(plan) }
     }
 
     @McpTool(name = "i18n_create_key")

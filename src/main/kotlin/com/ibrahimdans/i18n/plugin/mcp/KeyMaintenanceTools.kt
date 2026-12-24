@@ -285,7 +285,7 @@ class KeyMaintenanceTools(private val project: Project) {
             newName.isEmpty() || newPath.any { it.isEmpty() } -> throw Refused("Invalid new key '$newKey'")
             key == newKey -> throw Refused("The new key is the key itself")
             namespaceOf(key) != namespaceOf(newKey) || oldPath.size != newPath.size || oldPath.dropLast(1) != newPath.dropLast(1) ->
-                throw Refused("Only the last segment of a key is renamed: '$key' can become '${spell(key, oldPath.dropLast(1) + newName)}'. Moving a key to another level or namespace is done in the IDE")
+                throw Refused("Only the last segment of a key is renamed: '$key' can become '${spell(key, oldPath.dropLast(1) + newName)}'. i18n_move_key moves a key to another namespace; to another level, it is done in the IDE")
         }
         val translations = TranslationDataLoader.loadAllTranslations(project, module)
         val form = PluralKey.stripSuffix(key, config.pluralSeparator)

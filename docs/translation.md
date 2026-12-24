@@ -57,7 +57,7 @@ The file is created by the first description. It follows a key renamed, moved to
 
 ## AI Agents (MCP)
 
-On IntelliJ-based IDEs 2025.2.6 and later, the plugin adds eleven tools to the IDE's built-in MCP server, so an AI agent translates, checks and maintains keys through the plugin rather than by rewriting the files — with your own Codex or Claude plan, no API key:
+On IntelliJ-based IDEs 2025.2.6 and later, the plugin adds twelve tools to the IDE's built-in MCP server, so an AI agent translates, checks and maintains keys through the plugin rather than by rewriting the files — with your own Codex or Claude plan, no API key:
 
 | Tool | What it does |
 |------|--------------|
@@ -69,6 +69,7 @@ On IntelliJ-based IDEs 2025.2.6 and later, the plugin adds eleven tools to the I
 | `i18n_find_keys` | Finds existing keys by key pattern (`common:actions.*`), key prefix or the text they hold — equal values first, then whole words — with their value in every locale and how often the code uses them, so an agent reuses a key instead of creating its twin |
 | `i18n_key_usages` | Where the code uses a key: file, line and the line of code, and whether a key built at runtime may also reach it |
 | `i18n_rename_key` | Renames a key's last segment in every locale and call site, as Shift+F6 does — a whole level or a plural group too — in one undoable command; refused when the new key exists, keys built at runtime listed rather than rewritten |
+| `i18n_move_key` | Moves a key, with the forms of its plural, to another existing namespace in every locale and call site, as *Move i18n Key to Namespace…* does, its reviews and description following, in one undoable command; refused when that namespace holds the key or one of its files cannot take it. The calls that cannot name the new namespace — under a hook's key prefix, or built at runtime — are listed (`notRewritten`) to fix by hand |
 | `i18n_create_key` | Creates a key with its values in one undoable command; refused when it exists, or without a value in the reference locale, and a value losing a placeholder of the reference one is refused with the reason. Not created while another key holds the same reference text: the answer lists it (`existing`), and `allowDuplicate` creates the key anyway |
 | `i18n_delete_unused_keys` | Deletes keys from every locale, their reviews included, in one undoable command; a key still used, kept, or possibly built at runtime is refused with the reason |
 | `i18n_hardcoded_texts` | The hard-coded texts of the JS/TS, JSX, Vue, Svelte and Angular code — a file, a folder or the whole project, page by page — with file, line and the key *Internationalize…* would give them: an existing one when a translation already holds the text. Strings that look like data (URLs, identifiers) are only counted. Changes nothing; needs the JavaScript plugin |
@@ -146,7 +147,7 @@ If you can't edit the project's instruction file, Claude Code can load the serve
 - Stale translations need reviews: a value is stale when it is still the one reviewed while the reference text recorded with that review changed since. In a module without `.i18n-reviews/`, `i18n_stale_translations` is refused with the reason; *Show Translation Changes* still shows the locales lagging behind the reference.
 - ICU plurals (`{count, plural, …}`) are listed with the branches the locale needs, those the reference lacks copied from `other` (`pluralFromOther`); a value whose branches are not exactly those is refused with the reason. One nested in more than one other block, or without `other`, is listed but not written: edit it in the file.
 - Reviews: in a module with a `.i18n-reviews/` folder, the values written are marked *to review* as `machine:<agent>`; an agent never creates that folder.
-- Renaming, creating and deleting a key are each one command: one Ctrl+Z in the IDE undoes it. A rename only changes a key's last segment; moving a key to another namespace is done with *Move i18n Key to Namespace…*.
+- Renaming, moving, creating and deleting a key are each one command: one Ctrl+Z in the IDE undoes it. A rename only changes a key's last segment, a move only its namespace.
 - Nothing appears? Check that the plugin's tools are listed by your client (`/mcp` in Claude Code), that the MCP server is enabled, and that the IDE is 2025.2.6 or later.
 
 ## What leaves your machine
