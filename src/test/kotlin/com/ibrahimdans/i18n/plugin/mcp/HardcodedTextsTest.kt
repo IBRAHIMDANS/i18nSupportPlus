@@ -3,7 +3,11 @@ package com.ibrahimdans.i18n.plugin.mcp
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.WriteAction
 import com.intellij.openapi.project.guessProjectDir
+import com.intellij.openapi.vfs.VfsUtil
+import com.intellij.psi.PsiDocumentManager
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.io.File
@@ -57,6 +61,21 @@ class HardcodedTextsTest : PlatformBaseTest() {
         Assertions.assertEquals(listOf("Open"), second.items.map { it.text })
         Assertions.assertEquals(3, second.total)
         Assertions.assertEquals(emptyList<HardcodedTexts.Item>(), list(offset = 10).items)
+    }
+
+    @Test
+    fun `a text written between two pages is listed by the next one`() = myFixture.runWithConfig(config) {
+        seed()
+        Assertions.assertEquals(3, list(limit = 1).total)
+
+        addFileToProject("src/pages/About.tsx", "export const About = () => <h1>About us</h1>;")
+        Assertions.assertEquals(4, list(limit = 1, offset = 1).total, "a file added")
+
+        val home = myFixture.findFileInTempDir("src/pages/Home.tsx")
+        WriteAction.runAndWait<Throwable> { VfsUtil.saveText(home, "export const Home = () => null;") }
+        // As the tool does before it answers: TranslationFilesRefresh.refreshCode.
+        ApplicationManager.getApplication().invokeAndWait { PsiDocumentManager.getInstance(project).commitAllDocuments() }
+        Assertions.assertEquals(3, list(limit = 1, offset = 2).total, "a text removed")
     }
 
     @Test

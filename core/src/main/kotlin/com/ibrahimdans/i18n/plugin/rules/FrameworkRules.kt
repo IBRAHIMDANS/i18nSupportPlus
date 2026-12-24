@@ -70,6 +70,7 @@ enum class CalleeMatch {
  * @param namespaceOption the property of the options object, passed after the key, naming its namespace(s): i18next's `ns`
  * @param contextOption the property of the options object naming the key's context: i18next's `context`
  * @param importedFrom package prefixes one of which the file must import for the call to be read: lodash's `_` is not svelte-i18n's
+ * @param readsObject whether the call returns the messages under the key, every one of them being used
  */
 data class CallRule(
     val callee: String,
@@ -78,6 +79,7 @@ data class CallRule(
     val namespaceOption: String? = null,
     val contextOption: String? = null,
     val importedFrom: List<String> = emptyList(),
+    val readsObject: Boolean = false,
 )
 
 /** What a hook's first argument gives the keys of the `t` it binds. */

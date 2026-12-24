@@ -502,6 +502,24 @@ class CodeUsagesTest {
     }
 
     @Test
+    fun `code - vue-i18n's tm and svelte-i18n's json use the keys under their own`(@TempDir project: Path) {
+        Files.writeString(
+            project.resolve("en.json"),
+            """{"nav": {"home": "Home"}, "menu": {"open": "Open"}, "faq": {"one": "One"}, "other": {"dead": "Dead"}}""",
+        )
+        Files.writeString(
+            project.resolve("App.vue"),
+            "<script setup>\nimport { useI18n } from 'vue-i18n';\nconst { tm } = useI18n();\nconst menu = tm('menu');\n</script>\n" +
+                "<template><a v-for=\"link in \$tm('nav')\">{{ link }}</a></template>",
+        )
+        Files.writeString(project.resolve("Faq.svelte"), "<script>\nimport { json } from 'svelte-i18n';\n</script>\n{#each \$json('faq') as item}{item}{/each}")
+
+        val report = JsonParser.parseString(check(project.toString(), "--code", "--format", "json").out).asJsonObject
+        assertEquals(listOf("other.dead"), report["unused"].asJsonArray.map { it.asString })
+        assertEquals(0, report["unknown"].asJsonArray.size())
+    }
+
+    @Test
     fun `code - keptKeys are not unused, a dead key beside them still is`(@TempDir project: Path) {
         fun write(path: String, text: String) = project.resolve(path).also { Files.createDirectories(it.parent) }.let { Files.writeString(it, text) }
         write("i18n-check.json", """{ "defaultNs": "common", "keptKeys": "settings:tabs.*, errors.offline" }""")

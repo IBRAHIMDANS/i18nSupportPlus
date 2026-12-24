@@ -16,6 +16,8 @@ import com.ibrahimdans.i18n.plugin.review.ShownReview
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -353,7 +355,10 @@ class TableViewModel {
             DialogViewModel(project).saveTranslation(
                 source, KeysSynchronizer().buildFullKey(key, Settings.getInstance(project).config()), value
             ).written
+        } catch (e: ProcessCanceledException) {
+            throw e
         } catch (e: RuntimeException) {
+            LOG.warn("Saving a value from the translation table failed", e)
             false
         }
     }
@@ -403,6 +408,8 @@ class TableViewModel {
     }
 
     companion object {
+        private val LOG = logger<TableViewModel>()
+
         /** Namespaces are short words (`common`, `deposit-box`): narrower than a locale value. */
         internal const val NAMESPACE_COLUMN_WIDTH = 120
 

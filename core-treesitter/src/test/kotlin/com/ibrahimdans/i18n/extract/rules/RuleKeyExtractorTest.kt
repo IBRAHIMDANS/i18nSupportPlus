@@ -141,7 +141,7 @@ class RuleKeyExtractorTest {
     @Test
     fun `svelte-i18n - the stores, the id of a descriptor, and the gated names only once imported`() {
         assertEquals(
-            listOf(literal("a"), literal("b"), literal("c")),
+            listOf(literal("a"), literal("b"), literal("c").copy(readsObject = true)),
             keys(FrameworkPresets.SVELTE_I18N, """${'$'}_('a'); ${'$'}format({ id: 'b', values: { n } }); ${'$'}json('c'); _('d'); ${'$'}t('e');"""),
         )
         assertEquals(
