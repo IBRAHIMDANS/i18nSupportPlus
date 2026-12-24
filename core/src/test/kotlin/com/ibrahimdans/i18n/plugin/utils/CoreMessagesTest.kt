@@ -49,7 +49,7 @@ class CoreMessagesTest {
 
     @Test
     fun `a locale without its own file reads the base bundle`() {
-        CoreMessages.locale = { Locale.GERMAN }
+        CoreMessages.locale = { Locale.ITALIAN }
 
         assertEquals("Empty CSV: no header row", CoreMessages.message("csv.error.no.header"))
     }

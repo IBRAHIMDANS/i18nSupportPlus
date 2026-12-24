@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
 import java.io.File
+import java.text.MessageFormat
 import java.util.Locale
 import java.util.Properties
 import java.util.ResourceBundle
@@ -20,13 +21,60 @@ class PluginBundleTest {
 
     private companion object {
         const val BUNDLE = "messages.I18nBundle"
-        val LOCALES = listOf(Locale.FRENCH)
+
+        /** The base files whose translations are checked, the plugin's and the one of `core`. */
+        val BASE_FILES = listOf(
+            File("src/main/resources/messages/I18nBundle.properties"),
+            File("core/src/main/resources/messages/I18nCoreBundle.properties"),
+        )
 
         /** Keys used through the bundle, as they appear in the sources. */
         val KEY_CALL = Regex("""PluginBundle\.(?:message|getMessage)\(\s*"([^"]+)"""")
 
         /** A MessageFormat argument, as it appears in a bundle value. */
         val PLACEHOLDER = Regex("""\{(\d+)[^}]*}""")
+
+        /** What a value shows as it is: a placeholder of the user's own files (`{key}`, `{{name}}`), or `%s`. */
+        val LITERAL_PLACEHOLDER = Regex("""\{\{?[A-Za-z]\w*}?}|%s""")
+
+        /** An HTML tag with its attributes: a link's target is not translated. */
+        val TAG = Regex("""</?[A-Za-z][^<>|{}]*>""")
+
+        /** What UTF-8 read as ISO-8859-1 gives. `Ã` alone is Portuguese. */
+        val MOJIBAKE = Regex("\uFFFD|[ÃÂ][\u0080-\u00BF]")
+
+        /** An apostrophe a MessageFormat pattern reads as a quote: one that is not doubled. */
+        val QUOTE = Regex("""(?<!')'(?!')""")
+    }
+
+    /** One language of a bundle: [file], its [values] and those of the [base] file it translates. */
+    private class Translation(val file: String, val base: Map<String, String>, val values: Map<String, String>)
+
+    /** Every translation next to a base file: a new language is checked as soon as its file exists. */
+    private fun translations(): List<Translation> = BASE_FILES.flatMap { baseFile ->
+        val files = baseFile.parentFile
+            .listFiles { file -> file.name.startsWith("${baseFile.nameWithoutExtension}_") && file.extension == "properties" }
+            .orEmpty()
+        assertTrue(files.isNotEmpty(), "expected translations of ${baseFile.absolutePath}")
+        val base = valuesOf(baseFile)
+        files.sortedBy { it.name }.map { Translation(it.name, base, valuesOf(it)) }
+    }
+
+    /** The values the file itself holds: a [ResourceBundle] would also give its parent's. */
+    private fun valuesOf(file: File): Map<String, String> {
+        val properties = Properties()
+        file.reader(Charsets.UTF_8).use { properties.load(it) }
+        return properties.stringPropertyNames().associateWith { properties.getProperty(it) }
+    }
+
+    /** Fails on every translated value [problem] says something about, given its base value and itself. */
+    private fun assertNoProblem(message: String, problem: (String, String) -> String?) {
+        val found = translations().flatMap { translation ->
+            translation.values.mapNotNull { (key, value) ->
+                translation.base[key]?.let { problem(it, value) }?.let { "${translation.file}, $key: $it" }
+            }
+        }
+        assertEquals(emptyList<String>(), found.sorted(), message)
     }
 
     private fun bundle(locale: Locale): ResourceBundle =
@@ -35,30 +83,16 @@ class PluginBundleTest {
     /** The English bundle, loaded with a locale no translation exists for. */
     private fun baseBundle(): ResourceBundle = bundle(Locale.ROOT)
 
-    /**
-     * The keys the file of [locale] itself holds. A [ResourceBundle]'s `keySet()` also holds its
-     * parent's, the base bundle's: compared with the base, every key would always be there.
-     */
-    private fun ownKeys(locale: Locale): Set<String> {
-        val resource = "${BUNDLE.replace('.', '/')}_$locale.properties"
-        val stream = PluginBundleTest::class.java.classLoader.getResourceAsStream(resource)
-            ?: error("no $resource on the test classpath")
-        return stream.reader(Charsets.UTF_8).use { Properties().apply { load(it) } }.stringPropertyNames()
-    }
-
     @Test
     fun `every translated bundle covers exactly the base keys`() {
-        val base = baseBundle().keySet()
-
-        for (locale in LOCALES) {
-            val translated = ownKeys(locale)
+        for (translation in translations()) {
             assertEquals(
-                emptySet<String>(), base - translated,
-                "keys missing from I18nBundle_$locale.properties — they would silently fall back to English"
+                emptyList<String>(), (translation.base.keys - translation.values.keys).sorted(),
+                "keys missing from ${translation.file} — they would silently fall back to English"
             )
             assertEquals(
-                emptySet<String>(), translated - base,
-                "keys in I18nBundle_$locale.properties that no longer exist in the base bundle"
+                emptyList<String>(), (translation.values.keys - translation.base.keys).sorted(),
+                "keys in ${translation.file} that no longer exist in the base bundle"
             )
         }
     }
@@ -77,12 +111,10 @@ class PluginBundleTest {
     }
 
     @Test
-    fun `no accented value came back mangled`() {
-        val suspicious = bundle(Locale.FRENCH).keySet()
-            .map { it to bundle(Locale.FRENCH).getString(it) }
-            .filter { (_, value) -> value.contains('�') || value.contains("Ã") }
-
-        assertEquals(emptyList<Pair<String, String>>(), suspicious, "mojibake — the file was not read as UTF-8")
+    fun `no value came back mangled`() {
+        assertNoProblem("mojibake — the file was not saved as UTF-8") { _, value ->
+            value.takeIf(MOJIBAKE::containsMatchIn)
+        }
     }
 
     @Test
@@ -90,19 +122,41 @@ class PluginBundleTest {
         // A translation dropping a {0} loses the path, the name or the count it was meant to
         // carry, and the parity test above cannot see it: the key is there, only its content
         // is wrong. The reader gets a sentence with a hole in it.
-        val base = baseBundle()
+        assertNoProblem("placeholders lost or invented") { base, value ->
+            difference(placeholders(base), placeholders(value))
+        }
+    }
 
-        for (locale in LOCALES) {
-            val translated = bundle(locale)
-            val mismatched = base.keySet()
-                .map { key -> key to (placeholders(base.getString(key)) to placeholders(translated.getString(key))) }
-                .filter { (_, sets) -> sets.first != sets.second }
-                .map { (key, sets) -> "$key: expected ${sets.first}, got ${sets.second}" }
+    @Test
+    fun `every translated value keeps the tags, the entities and the literal placeholders of its base value`() {
+        assertNoProblem("tags lost, invented or changed") { base, value -> difference(all(TAG, base), all(TAG, value)) }
+        assertNoProblem("{key}, {{name}} or %s lost or invented") { base, value ->
+            difference(all(LITERAL_PLACEHOLDER, base).toSet(), all(LITERAL_PLACEHOLDER, value).toSet())
+        }
+        // An entity, or the mnemonic of a button: a language adding one the base has not underlines a letter at random.
+        assertNoProblem("& lost or invented") { base, value -> difference(base.count { it == '&' }, value.count { it == '&' }) }
+    }
 
-            assertEquals(
-                emptyList<String>(), mismatched,
-                "placeholders lost or invented in I18nBundle_$locale.properties"
-            )
+    /**
+     * A value is a MessageFormat pattern only when it takes parameters: there an apostrophe is doubled,
+     * or what follows it is shown as written, `{0}` included. In the others a doubled one shows twice.
+     */
+    @Test
+    fun `every translated value quotes its apostrophes as it is read`() {
+        assertNoProblem("apostrophes that hide a parameter, or show twice") { base, value ->
+            if (placeholders(base).isEmpty()) "'' without a parameter".takeIf { "''" in value }
+            else difference(QUOTE.findAll(base).count(), QUOTE.findAll(value).count())
+        }
+    }
+
+    @Test
+    fun `every translated value with parameters can be formatted, whatever the count`() {
+        assertNoProblem("not a valid MessageFormat pattern") { base, value ->
+            if (placeholders(base).isEmpty()) return@assertNoProblem null
+            listOf(0, 1, 2, 1000).firstNotNullOfOrNull { count ->
+                val shown = runCatching { MessageFormat(value, Locale.ENGLISH).format(Array<Any>(5) { count }) }
+                shown.exceptionOrNull()?.message ?: shown.getOrNull()?.takeIf { PLACEHOLDER.containsMatchIn(it) }
+            }
         }
     }
 
@@ -120,15 +174,21 @@ class PluginBundleTest {
         )
     }
 
+    /** The MessageFormat argument indexes used by [value], e.g. `{0}` and `{1}`. */
+    private fun placeholders(value: String): Set<String> =
+        PLACEHOLDER.findAll(value).map { it.groupValues[1] }.toSet()
+
+    private fun all(pattern: Regex, value: String): List<String> = pattern.findAll(value).map { it.value }.sorted().toList()
+
+    /** What differs between the base's and the translation's, or null when nothing does. */
+    private fun difference(expected: Any, actual: Any): String? =
+        if (expected == actual) null else "expected $expected, got $actual"
+
     /**
      * Walks the Kotlin sources from the module root. Tests run with the project directory as
      * working directory, and the walk is anchored on a directory that must exist, so a wrong
      * root fails loudly rather than silently scanning nothing.
      */
-    /** The MessageFormat argument indexes used by [value], e.g. `{0}` and `{1}`. */
-    private fun placeholders(value: String): Set<String> =
-        PLACEHOLDER.findAll(value).map { it.groupValues[1] }.toSet()
-
     private fun sourceFiles(): Sequence<File> {
         val root = File("src/main/kotlin")
         assertTrue(root.isDirectory, "expected the Kotlin sources at ${root.absolutePath}")
