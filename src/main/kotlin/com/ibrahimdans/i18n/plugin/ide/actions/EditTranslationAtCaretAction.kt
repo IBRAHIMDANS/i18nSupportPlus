@@ -124,15 +124,16 @@ class EditTranslationAtCaretAction : AnAction() {
          * The key as the dialog reads it: the path of the translation found — a plural `t('item')`
          * resolves to `item_one`, a `keyPrefix` is part of the path — in the namespace of its file
          * when the code took it from its hook (`useTranslation('dashboard')`) rather than writing
-         * it. The dialog only reads the key's own namespace, so without it every file was offered.
+         * it, or when it was found in a fallback namespace. The dialog only reads the key's own
+         * namespace, so without it every file was offered.
          */
         private fun editedKey(fullKey: FullKey, source: LocalizationSource, translation: PsiElement): FullKey {
             val path = TranslationFileKeys.pathOf(translation)
             val compositeKey = if (path.isEmpty()) fullKey.compositeKey else path.map(::Literal)
-            val ns = fullKey.ns ?: fullKey.allNamespaces().takeIf { it.isNotEmpty() }?.let {
-                val config = Settings.getInstance(translation.project).config()
-                Literal(TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first()))
-            }
+            val config = Settings.getInstance(translation.project).config()
+            val ns = fullKey.ns ?: TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
+                .takeIf { fullKey.allNamespaces().isNotEmpty() || it in fullKey.fallbackNamespaces }
+                ?.let(::Literal)
             return fullKey.copy(ns = ns, compositeKey = compositeKey)
         }
     }

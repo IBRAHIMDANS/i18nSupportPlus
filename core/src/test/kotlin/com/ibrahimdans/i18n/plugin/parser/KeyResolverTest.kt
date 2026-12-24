@@ -92,8 +92,8 @@ class KeyResolverTest {
             KeyContext(Config(), fallbackNamespaces = { listOf("common") }), "admin|shared.ok|", namespaces = listOf("admin")
         ),
         Case(
-            "a key without namespaces gets no fallback", "shared.ok",
-            KeyContext(Config(), fallbackNamespaces = { listOf("common") }), "|shared.ok|"
+            "fallback namespaces follow a key without namespaces too", "shared.ok",
+            KeyContext(Config(), fallbackNamespaces = { listOf("common") }), "|shared.ok|common"
         )
     )
 

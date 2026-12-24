@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide
 
+import com.ibrahimdans.i18n.extensions.lang.js.JsFoldingBuilder
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.inspection.UnusedTranslationKeyInspection
@@ -8,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.util.TextRange
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
@@ -16,7 +18,8 @@ import org.junit.jupiter.api.Test
 
 /**
  * i18next's `fallbackNS`: under `useTranslation('admin')`, `t('shared.ok')` is read from `common`
- * once `admin` lacks it — for resolving and usage counts, never for writing.
+ * once `admin` lacks it — and from `common` once the default namespace lacks a key naming none.
+ * For resolving and usage counts, never for writing.
  */
 class FallbackNamespaceTest : PlatformBaseTest() {
 
@@ -34,6 +37,17 @@ class FallbackNamespaceTest : PlatformBaseTest() {
             "src/App.tsx",
             "import { useTranslation } from 'react-i18next';\n" +
                 "export const A = () => { const { t } = useTranslation('admin'); return [$calls]; };"
+        )
+        myFixture.configureFromExistingVirtualFile(file.virtualFile)
+    }
+
+    /** `useTranslation()`: the hook names no namespace, so the key is read from the default one. */
+    private fun openComponentWithoutNamespace(calls: String) {
+        addFileToProject("locales/en/translation.json", """{"home": "Home"}""")
+        val file = addFileToProject(
+            "src/App.tsx",
+            "import { useTranslation } from 'react-i18next';\n" +
+                "export const A = () => { const { t } = useTranslation(); return [$calls]; };"
         )
         myFixture.configureFromExistingVirtualFile(file.virtualFile)
     }
@@ -62,6 +76,29 @@ class FallbackNamespaceTest : PlatformBaseTest() {
         addTranslations()
         openComponent("t('shared.ok')")
         assertEquals(listOf("shared.ok"), unresolvedKeys())
+    }
+
+    @Test
+    fun aKeyMissingFromTheDefaultNamespaceResolvesAndFoldsInTheFallback() =
+        myFixture.runWithConfig(withFallback.copy(foldingEnabled = true)) {
+            addTranslations()
+            openComponentWithoutNamespace("t('shared.ok')")
+            assertTrue(unresolvedKeys().isEmpty(), "${unresolvedKeys()}")
+            assertEquals("OK", resolvedValue("shared.ok"))
+            val placeholders = ReadAction.compute<List<String>, RuntimeException> {
+                JsFoldingBuilder().buildFoldRegions(myFixture.file, myFixture.editor.document, false)
+                    .map { it.placeholderText.orEmpty() }
+            }
+            assertEquals(listOf("OK"), placeholders)
+        }
+
+    @Test
+    fun completionWithoutNamespaceOffersTheDefaultAndFallbackKeys() = myFixture.runWithConfig(withFallback) {
+        addTranslations()
+        openComponentWithoutNamespace("t('<caret>')")
+        myFixture.completeBasic()
+        val offered = myFixture.lookupElementStrings.orEmpty()
+        assertTrue(offered.containsAll(listOf("home", "dead")), "$offered")
     }
 
     @Test

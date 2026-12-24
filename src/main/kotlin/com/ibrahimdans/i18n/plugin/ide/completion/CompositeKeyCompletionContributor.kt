@@ -93,7 +93,7 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
             // allNamespaces, not ns: a key written without one works in the namespaces its hook
             // declares (`useTranslation('auth')`), exactly as the annotator resolves it. Asking for
             // the explicit namespace alone offered the default namespace's keys — or every file's.
-            findCompletions(source, fullKey.lookupNamespaces(), fullKey.compositeKey.dropLast(1), element, fullKey.context)
+            findCompletions(source, fullKey.lookupNamespaces(), fullKey.compositeKey.dropLast(1), element, fullKey.context, fullKey.fallbackNamespaces)
         }
 
     /**
@@ -128,9 +128,14 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
         compositeKey: List<Literal>,
         element: PsiElement,
         context: ContextOption? = null,
+        fallbacks: List<String> = emptyList(),
     ): List<LookupElementBuilder> {
         val config = Settings.getInstance(element.project).config()
-        val sources = element.project.service<LocalizationSourceService>().findSources(namespaces, element)
+        val service = element.project.service<LocalizationSourceService>()
+        val own = service.findSources(namespaces, element)
+        // For a key without any namespace, [namespaces] does not name the fallback ones.
+        val sources = own + fallbacks.flatMap { service.findSources(listOf(it), element) }
+            .filter { fallback -> own.none { it.displayPath == fallback.displayPath } }
         // Matched through LocaleMatching like inlay hints and hover, so `en` finds `en-GB`.
         val previewLocale = LocaleMatching.pick(PreviewLocaleSwitcher.effective(config), sources.map { it.localeLabel() })
         val values = mutableMapOf<String, String>()

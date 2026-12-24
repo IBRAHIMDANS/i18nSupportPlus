@@ -16,9 +16,9 @@ data class FullKey(
     val keyPrefix: List<Literal> = listOf(),
     val keyPrefixSource: String? = null,
     /**
-     * i18next's `fallbackNS`: where the key is looked up once its own namespaces lack it. Set only
-     * for a key whose namespaces come from its hook — a key writing its namespace is looked up there
-     * alone, which keeps a typo in it visible.
+     * i18next's `fallbackNS`: where the key is looked up once its hook's namespaces, or else the
+     * default one, lack it. Set only for a key writing no namespace — one writing it is looked up
+     * there alone, which keeps a typo in it visible.
      */
     val fallbackNamespaces: List<String> = listOf(),
     /**
@@ -46,7 +46,8 @@ data class FullKey(
      * The namespaces to *read* the key from: [allNamespaces], then the [fallbackNamespaces] i18next
      * tries after them. For resolving, hints, completion and usage counts — never for writing, which
      * goes to the key's own namespace: creating a missing key must not add it to the fallback file.
-     * A key without any namespace keeps the plugin's own lookup over every file.
+     * Empty for a key without any namespace, which keeps the plugin's own default lookup: its
+     * [fallbackNamespaces] are then added by the callers that read them.
      */
     fun lookupNamespaces(): List<String> {
         val own = allNamespaces()
