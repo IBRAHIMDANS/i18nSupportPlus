@@ -72,6 +72,25 @@ object MessagePlaceholders {
         return depth == 0
     }
 
+    /** Whether the apostrophes of [text] quote its braces, as in ICU: its braces do not close without them. Elsewhere one is an elision. */
+    internal fun quotesBraces(text: String): Boolean = '\'' in text && !bracesClose(text)
+
+    /**
+     * The index of the `}` closing the `{` at [open], before [end]; -1 when it does not close. ICU's quotes
+     * are read only when the braces of [text] do not close without them ([quotesBraces]).
+     */
+    internal fun matchingBrace(text: String, open: Int, end: Int): Int {
+        if (quotesBraces(text)) IcuMessageRenderer.matchingBrace(text, open, end)?.let { return it }
+        var depth = 0
+        for (j in open until end) {
+            when (text[j]) {
+                '{' -> depth++
+                '}' -> if (--depth == 0) return j
+            }
+        }
+        return -1
+    }
+
     /** Whether [variable] is one of Laravel's. */
     fun isLaravel(variable: String): Boolean = variable.startsWith(":")
 

@@ -1,6 +1,5 @@
 package com.ibrahimdans.i18n.plugin.translate
 
-import com.ibrahimdans.i18n.plugin.utils.IcuMessageRenderer
 import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
 
 /**
@@ -105,7 +104,7 @@ object PlaceholderMask {
         while (i < end) {
             val c = text[i]
             if (c == '{') {
-                val close = matchingBrace(text, i, end)
+                val close = MessagePlaceholders.matchingBrace(text, i, end)
                 val header = if (close > 0) ICU_HEADER.find(text.substring(i, close + 1)) else null
                 if (header != null) {
                     i = icu(text, i, close, header.value, header.groupValues[1] == "plural", tokens, out)
@@ -137,7 +136,7 @@ object PlaceholderMask {
             }
             protect(Kind.ICU, selector.value, tokens, out)
             val branchOpen = selector.range.last
-            val branchClose = matchingBrace(text, branchOpen, close)
+            val branchClose = MessagePlaceholders.matchingBrace(text, branchOpen, close)
             if (branchClose < 0) {
                 protect(Kind.ICU, text.substring(branchOpen + 1, close), tokens, out)
                 i = close
@@ -154,24 +153,6 @@ object PlaceholderMask {
         }
         protect(Kind.ICU, "}", tokens, out)
         return close + 1
-    }
-
-    /**
-     * The index of the `}` closing the `{` at [open], before [end]; -1 when it does not close. ICU's quotes
-     * are read only when the braces of [text] do not close without them: elsewhere an apostrophe is an elision.
-     */
-    private fun matchingBrace(text: String, open: Int, end: Int): Int {
-        if ('\'' in text && !MessagePlaceholders.bracesClose(text)) {
-            IcuMessageRenderer.matchingBrace(text, open, end)?.let { return it }
-        }
-        var depth = 0
-        for (j in open until end) {
-            when (text[j]) {
-                '{' -> depth++
-                '}' -> if (--depth == 0) return j
-            }
-        }
-        return -1
     }
 
     private fun protect(kind: Kind, original: String, tokens: MutableList<Token>, out: StringBuilder) {
