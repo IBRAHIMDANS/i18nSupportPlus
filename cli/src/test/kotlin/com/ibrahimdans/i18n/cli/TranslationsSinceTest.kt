@@ -9,6 +9,7 @@ import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Locale
 
 /** `--since`: what a pull request changes, and the locales it leaves behind. */
 class TranslationsSinceTest {
@@ -48,6 +49,14 @@ class TranslationsSinceTest {
         assertTrue("| `common:save` | fr |" in behind && "| `common:new` | fr |" in behind, report)
         assertFalse("exit" in behind || "old" in behind || "same" in report, report)
         assertEquals(I18nCheck.OK, since("--max-problems", "2").first)
+    }
+
+    @Test
+    fun `the report is in English or French, whatever other languages the IDE has`() {
+        assertEquals(Locale.FRANCE, reportLocale(Locale.FRANCE))
+        for (tag in listOf("en-US", "zh-CN", "ja-JP", "ko-KR", "de-DE", "es-ES", "pt-BR")) {
+            assertEquals(Locale.ENGLISH, reportLocale(Locale.forLanguageTag(tag)), tag)
+        }
     }
 
     @Test

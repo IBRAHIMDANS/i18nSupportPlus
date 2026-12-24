@@ -2,16 +2,25 @@ package com.ibrahimdans.i18n.cli
 
 import com.ibrahimdans.i18n.plugin.ide.inspection.KeepList
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.utils.CoreMessages
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import java.io.PrintStream
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.Locale
 import kotlin.system.exitProcess
 
 fun main(args: Array<String>) {
+    CoreMessages.locale = { reportLocale(Locale.getDefault()) }
     exitProcess(I18nCheck.run(args.toList(), System.out, System.err))
 }
+
+/**
+ * The language of the report `--since` writes: French on a [system] in French, English elsewhere. The other
+ * languages of the bundles are the IDE's, a pull request's comment does not follow the machine that writes it.
+ */
+internal fun reportLocale(system: Locale): Locale = if (system.language == "fr") system else Locale.ENGLISH
 
 /** A command line the check cannot run: printed with the usage. */
 class UsageError(message: String) : Exception(message)
