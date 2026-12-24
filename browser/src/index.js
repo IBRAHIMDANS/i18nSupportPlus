@@ -10,6 +10,7 @@ const ANSWERS = {
   'not found': entry => `${entry.namespace}:${entry.key} is in no translation file the IDE knows.`,
   refused: () => 'The IDE refused: reload the project in the IDE, then try again.',
   'no ide': () => 'No IDE answers for this project. Open it, and turn on Settings | Tools | i18n Support Plus | Let the running application open keys.',
+  'no answer': () => 'The IDE did not answer in time. A text being saved may still have been written: click it again to see it.',
   busy: () => 'A dialog is open in the IDE, or it is still indexing: nothing was written. Try again.',
   changed: () => 'This text changed in the project since: nothing was written. Click it again to see it.',
   'no server': () => 'The development server does not relay to the IDE: add the i18nSupportPlus() plugin to the Vite configuration.',
