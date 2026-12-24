@@ -214,7 +214,10 @@ class TranslationAgentTools(private val project: Project) {
             val marks = plan.reviewRoot?.let {
                 MachineFill.ReviewMarks(it, mapOf(plan.locale to accepted.mapValues { plan.origin }), mapOf(plan.locale to plan.reviewSources))
             }
-            MachineFill.write(project, plan.module, mapOf(plan.locale to accepted), marks, mapOf(plan.locale to plan.replaced))
+            MachineFill.write(project, plan.module, mapOf(plan.locale to accepted.toMap()), marks, mapOf(plan.locale to plan.replaced)).forEach { refusal ->
+                accepted.remove(refusal.key)
+                rejected[refusal.key] = "Not written: ${refusal.result.reason()}"
+            }
         }
         return WriteResult(accepted.keys.toList(), rejected)
     }

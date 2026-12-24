@@ -192,8 +192,8 @@ class I18nMcpToolset : McpToolset {
     ): String = maintain { tools, _ ->
         val plan = readAction { tools.planCreate(module, key, values, allowDuplicate) }
         plan.done ?: run {
-            withContext(Dispatchers.EDT) { tools.applyCreate(plan) }
-            readAction { tools.created(plan) }
+            val refused = withContext(Dispatchers.EDT) { tools.applyCreate(plan) }
+            readAction { tools.created(plan, refused) }
         }
     }
 

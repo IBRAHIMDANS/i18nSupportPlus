@@ -379,23 +379,24 @@ class KeyMaintenanceTools(private val project: Project) {
 
     /**
      * Writes [plan]'s values in one undoable command; refused, nothing written, when one of the module's
-     * files changed since it was planned. Runs on the EDT.
+     * files changed since it was planned. Returns why a locale's file refused its value (`locale -> reason`),
+     * for [created]. Runs on the EDT.
      */
-    internal fun applyCreate(plan: CreatePlan) {
-        if (plan.done != null) return
+    internal fun applyCreate(plan: CreatePlan): Map<String, String> {
+        if (plan.done != null) return emptyMap()
         if (plan.stamps.changed()) throw Refused(CREATE_CHANGED)
-        MachineFill.write(
+        return MachineFill.write(
             project, plan.module, plan.accepted.mapValues { (_, text) -> mapOf(plan.key to text) },
             command = PluginBundle.message("quickfix.create.key"),
-        )
+        ).associate { it.locale to "Not written: ${it.result.reason()}" }
     }
 
-    /** What [applyCreate] wrote of [plan], each value it could not write told apart. Needs a read action. */
-    internal fun created(plan: CreatePlan): CreateResult {
+    /** What [applyCreate] wrote of [plan], each value it could not write told apart, with its reason in [refused]. Needs a read action. */
+    internal fun created(plan: CreatePlan, refused: Map<String, String> = emptyMap()): CreateResult {
         plan.done?.let { return it }
         val now = TranslationDataLoader.loadAllTranslations(project, plan.module)[plan.key].orEmpty()
         val rejected = sortedMapOf<String, String>().apply { putAll(plan.rejected) }
-        plan.accepted.keys.filter { now[it] != plan.accepted[it] }.forEach { rejected[it] = NOT_WRITTEN }
+        plan.accepted.keys.filter { now[it] != plan.accepted[it] }.forEach { rejected[it] = refused[it] ?: NOT_WRITTEN }
         return CreateResult(plan.key, plan.accepted.keys.filter { now[it] == plan.accepted[it] }, rejected, plan.existing)
     }
 

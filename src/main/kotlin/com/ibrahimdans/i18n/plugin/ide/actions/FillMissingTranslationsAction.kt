@@ -598,13 +598,13 @@ internal object MachineFill {
      * while it is still that one — edited since, it is left as it is; any other key only fills a
      * missing or blank value, or a fuzzy PO draft. With [marks], each value written — not one left as it is — is marked
      * to review in the same command, reviews turned on under the root first: one Ctrl+Z, named
-     * [command], undoes the values and their marks.
+     * [command], undoes the values and their marks. Returns the values the files refused, which the user is told.
      */
     fun write(
         project: Project, module: ModuleConfig?, accepted: Map<String, Map<String, String>>, marks: ReviewMarks? = null,
         replaced: Map<String, Map<String, String>> = emptyMap(), command: String = PluginBundle.message("action.fill.command"),
-    ) {
-        if (accepted.values.all { it.isEmpty() }) return
+    ): List<Refusal> {
+        if (accepted.values.all { it.isEmpty() }) return emptyList()
         val config = Settings.getInstance(project).config()
         val synchronizer = KeysSynchronizer()
         val sources = ReadAction.compute<List<LocalizationSource>, RuntimeException> { TranslationDataLoader.findSources(project, module) }
@@ -614,7 +614,7 @@ internal object MachineFill {
         val order = referenceKeys.withIndex().associate { (index, key) -> key to index }
         val placed = synchronizer.orderOf(referenceKeys, config)
         val viewModel = DialogViewModel(project)
-        val refused = mutableListOf<Pair<String, WriteResult>>()
+        val refused = mutableListOf<Refusal>()
         WriteCommandAction.writeCommandAction(project)
             .withName(command)
             .withGlobalUndo()
@@ -629,7 +629,7 @@ internal object MachineFill {
                         if (if (seen == null) filled else now != seen) return@filter false
                         val file = translationFileFor(key, target, sources, config) ?: return@filter false
                         val result = viewModel.saveTranslation(file, synchronizer.buildFullKey(key, config), value, order = placed)
-                        if (result.refused) refused += "$key ($target)" to result
+                        if (result.refused) refused += Refusal(target, key, result)
                         result.written
                     }
                 }
@@ -639,9 +639,15 @@ internal object MachineFill {
                 }
             }
         if (refused.isNotEmpty()) PluginNotifications.notify(
-            project, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString("<br/>")), NotificationType.WARNING,
+            project,
+            PluginBundle.message("write.refused.message", WriteResult.describe(refused.map { "${it.key} (${it.locale})" to it.result }).joinToString("<br/>")),
+            NotificationType.WARNING,
         )
+        return refused
     }
+
+    /** The value of [key] in [locale] that its file did not take, and why. */
+    class Refusal(val locale: String, val key: String, val result: WriteResult)
 
     /**
      * The keys of the reference locale among [sources], in the order its files list them: a key the
