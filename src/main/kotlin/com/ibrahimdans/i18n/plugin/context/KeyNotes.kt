@@ -151,15 +151,34 @@ object KeyNotes {
     }
 
     /** Rewrites the entries under [root] with [edit]; the file is created only when there is something to write. */
-    internal fun update(root: VirtualFile, edit: (Map<ReviewKey, JsonObject>) -> Map<ReviewKey, JsonObject>): Boolean {
+    private fun update(root: VirtualFile, edit: (Map<ReviewKey, JsonObject>) -> Map<ReviewKey, JsonObject>): Boolean =
+        rewrite(root) { Decoded(edit(it.entries), it.unread, it.root) }
+
+    /**
+     * Rewrites the entries under [root] with [edit], which moves or drops whole entries: it is handed those
+     * that are no object too, so that they follow their key unaltered.
+     */
+    internal fun rekey(root: VirtualFile, edit: (Map<ReviewKey, JsonElement>) -> Map<ReviewKey, JsonElement>): Boolean =
+        rewrite(root) { current ->
+            val unread = current.unread.mapNotNull { (stored, value) -> ReviewKey.parse(stored)?.let { it to value } }.toMap()
+            // A note replaces the unread entry of its key, as when the file is written.
+            val edited = edit(unread + current.entries)
+            val notes = mutableMapOf<ReviewKey, JsonObject>()
+            // An entry under a name that is no key follows nothing.
+            val left = current.unread.filterKeys { ReviewKey.parse(it) == null }.toMutableMap()
+            edited.forEach { (key, value) -> if (value is JsonObject) notes[key] = value else left[key.stored] = value }
+            Decoded(notes, left, current.root)
+        }
+
+    private fun rewrite(root: VirtualFile, edit: (Decoded) -> Decoded): Boolean {
         ApplicationManager.getApplication().assertWriteAccessAllowed()
         val current = read(root) ?: return false
-        val updated = edit(current.entries)
-        if (updated == current.entries) return true
+        val updated = edit(current)
+        if (updated.entries == current.entries && updated.unread == current.unread) return true
         return try {
             val file = root.findChild(FILE_NAME) ?: root.createChildData(this, FILE_NAME)
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return false
-            document.setText(encode(updated, current.unread, current.root))
+            document.setText(encode(updated.entries, updated.unread, updated.root))
             true
         } catch (_: IOException) {
             false

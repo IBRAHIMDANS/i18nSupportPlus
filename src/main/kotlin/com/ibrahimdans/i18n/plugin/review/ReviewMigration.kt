@@ -139,10 +139,10 @@ object ReviewMigration {
         fun <V> moved(kept: Map<ReviewKey, V>, inFile: List<ReviewMove>) =
             movedEach(kept, inFile.map { move -> Triple(move.from.key, move.to, separator.takeUnless { move.flat }) })
         val reviewsMoved = moves.distinct().filter { store.isEnabled(it.from.root) }.groupBy { it.from.root to it.from.locale }
-            .map { (place, inFile) -> store.update(place.first, place.second) { moved(it, inFile) } }
+            .map { (place, inFile) -> store.rekey(place.first, place.second) { moved(it, inFile) } }
         val notesMoved = moves.filter { KeyNotes.existIn(it.from.root) }.groupBy { it.from.root }
             .map { (root, inRoot) ->
-                KeyNotes.update(root) { notes -> moved(notes, inRoot.distinctBy { Triple(it.from.key, it.to, it.flat) }) }
+                KeyNotes.rekey(root) { notes -> moved(notes, inRoot.distinctBy { Triple(it.from.key, it.to, it.flat) }) }
             }
         return (reviewsMoved + notesMoved).all { it }
     }
@@ -156,10 +156,10 @@ object ReviewMigration {
         val separator = levelSeparator(Settings.getInstance(project).config())
         val store = ReviewStore.getInstance(project)
         val reviewsRemoved = spots.filter { store.isEnabled(it.root) }.groupBy { it.root to it.locale }.map { (place, inFile) ->
-            store.update(place.first, place.second) { removed(it, inFile.map(ReviewSpot::key), separator) }
+            store.rekey(place.first, place.second) { removed(it, inFile.map(ReviewSpot::key), separator) }
         }
         val notesRemoved = if (!everyLocale) emptyList() else spots.filter { KeyNotes.existIn(it.root) }.groupBy { it.root }.map { (root, inRoot) ->
-            KeyNotes.update(root) { removed(it, inRoot.map(ReviewSpot::key).distinct(), separator) }
+            KeyNotes.rekey(root) { removed(it, inRoot.map(ReviewSpot::key).distinct(), separator) }
         }
         return (reviewsRemoved + notesRemoved).all { it }
     }

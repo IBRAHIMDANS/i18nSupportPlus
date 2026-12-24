@@ -30,6 +30,7 @@
 
 ### Fixes
 
+- [Reviews] **A review or note that cannot be read follows its key** when it is renamed, moved or deleted, its content untouched.
 - [Reviews] **What a later version wrote at the top of a review or key notes file is kept** when the file is rewritten.
 - [Editor] **A text can be typed over a JSON `null`**, from the table or the translation dialog. A number or `true`/`false` is still left as it is.
 - [Tool window] **A column you resize in the Table keeps its width** when the translations reload.

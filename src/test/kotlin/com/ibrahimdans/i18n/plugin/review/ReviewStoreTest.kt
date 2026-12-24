@@ -244,5 +244,27 @@ class ReviewStoreTest : PlatformBaseTest() {
         Assertions.assertEquals(1, seen.size, "${seen.map { it.content }}")
         Assertions.assertTrue("fr.json" in seen.single().content, seen.single().content)
     }
-}
 
+    @Test
+    fun anEntryThatCannotBeReadFollowsItsKeyWhenItIsRenamedOrDeleted() {
+        val root = root("app")
+        val store = store()
+        val from = ReviewKey("common", "a")
+        val to = ReviewKey("common", "b")
+        write { store.enable(root) }
+        val directory = ReviewLocation.directoryOf(root)!!
+        val file = myFixture.tempDirFixture.createFile(
+            "app/${ReviewLocation.DIRECTORY}/fr.json", """{"version": 1, "reviews": {"common:a": {"status": "later"}}}"""
+        )
+        Assertions.assertEquals(directory, file.parent)
+
+        write { Assertions.assertTrue(ReviewMigration.move(project, listOf(ReviewMove(ReviewSpot(root, "fr", from), to)))) }
+
+        Assertions.assertTrue("\"common:b\": {\n      \"status\": \"later\"\n    }" in textOf(file), textOf(file))
+        Assertions.assertFalse("common:a" in textOf(file), textOf(file))
+
+        write { Assertions.assertTrue(ReviewMigration.remove(project, listOf(ReviewSpot(root, "fr", to)))) }
+
+        Assertions.assertFalse("later" in textOf(file), textOf(file))
+    }
+}

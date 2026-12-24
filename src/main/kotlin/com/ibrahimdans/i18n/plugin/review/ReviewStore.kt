@@ -106,18 +106,38 @@ class ReviewStore(private val project: Project) : Disposable {
      * when reviews are off under [root] (no folder: see [enable]) or when the file is there but cannot
      * be read — a merge conflict left in it — rather than overwrite every review it holds.
      */
-    fun update(root: VirtualFile, locale: String, edit: (Map<ReviewKey, Review>) -> Map<ReviewKey, Review>): Boolean {
+    fun update(root: VirtualFile, locale: String, edit: (Map<ReviewKey, Review>) -> Map<ReviewKey, Review>): Boolean =
+        rewrite(root, locale) { it.copy(reviews = edit(it.reviews)) }
+
+    /**
+     * [update] for an [edit] that moves or drops whole entries: it is handed the raw JSON of those that
+     * cannot be read too, a [String] next to the [Review]s, so that they follow their key unaltered.
+     */
+    internal fun rekey(root: VirtualFile, locale: String, edit: (Map<ReviewKey, Any>) -> Map<ReviewKey, Any>): Boolean =
+        rewrite(root, locale) { current ->
+            val unread = current.unread.mapNotNull { (stored, raw) -> ReviewKey.parse(stored)?.let { it to raw } }.toMap()
+            // A review replaces the unread entry of its key, as when the file is written.
+            val entries = edit(unread + current.reviews)
+            current.copy(
+                reviews = entries.mapNotNull { (key, entry) -> (entry as? Review)?.let { key to it } }.toMap(),
+                // An entry under a name that is no key follows nothing.
+                unread = current.unread.filterKeys { ReviewKey.parse(it) == null } +
+                    entries.mapNotNull { (key, entry) -> (entry as? String)?.let { key.stored to it } },
+            )
+        }
+
+    private fun rewrite(root: VirtualFile, locale: String, edit: (ReviewCodec.Decoded) -> ReviewCodec.Decoded): Boolean {
         ApplicationManager.getApplication().assertWriteAccessAllowed()
         val directory = ReviewLocation.directoryOf(root) ?: return false
         val current = decoded(root, locale)
         if (!current.readable) return false
-        val updated = edit(current.reviews)
-        if (updated == current.reviews) return true
+        val updated = edit(current)
+        if (updated == current) return true
         try {
             val file = ReviewLocation.fileOf(directory, locale)
                 ?: directory.createChildData(this, ReviewLocation.fileName(locale))
             val document = FileDocumentManager.getInstance().getDocument(file) ?: return false
-            val text = ReviewCodec.write(updated, current.unread, current.root)
+            val text = ReviewCodec.write(updated.reviews, updated.unread, updated.root)
             if (document.text != text) document.setText(text)
             cache.remove(file.path)
         } catch (_: IOException) {
