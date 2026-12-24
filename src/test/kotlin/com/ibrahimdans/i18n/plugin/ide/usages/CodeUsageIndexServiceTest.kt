@@ -105,6 +105,22 @@ class CodeUsageIndexServiceTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `what one key's question reads of the project serves the next ones, until something changes`() {
+        val menu = menu()
+        profile()
+        Assertions.assertEquals(1, count("menu.home"))
+        val service = CodeUsageIndexService.getInstance(project)
+        val before = service.askedRead()
+
+        repeat(5) { Assertions.assertEquals(1, count("profile.name")) }
+        Assertions.assertEquals(before, service.askedRead())
+
+        write(menu, "export const none = 1;")
+        Assertions.assertEquals(0, count("menu.home"))
+        Assertions.assertTrue(service.askedRead() > before)
+    }
+
+    @Test
     fun `an edited file is read again, and only it`() {
         val menu = menu()
         profile()
