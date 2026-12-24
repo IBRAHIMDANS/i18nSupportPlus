@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.extensions.localization.properties
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.utils.TranslationEntry
 import com.intellij.lang.properties.parsing.PropertiesTokenTypes
 import com.intellij.lang.properties.psi.PropertiesFile
@@ -46,8 +47,10 @@ internal object PropertiesTranslationPsi {
     fun readValue(element: PsiElement): String? = propertyOf(element)?.unescapedValue
 
     /** Replaces the value of the key [element] belongs to with [newValue], escaped as the format needs. */
-    fun replaceValue(element: PsiElement, newValue: String) {
-        propertyOf(element)?.setValue(newValue, PropertyKeyValueFormat.MEMORY)
+    fun replaceValue(element: PsiElement, newValue: String): WriteResult {
+        val property = propertyOf(element) ?: return WriteResult.UNSUPPORTED
+        property.setValue(newValue, PropertyKeyValueFormat.MEMORY)
+        return WriteResult.WRITTEN
     }
 
     private fun propertyOf(element: PsiElement): Property? = PsiTreeUtil.getParentOfType(element, Property::class.java, false)

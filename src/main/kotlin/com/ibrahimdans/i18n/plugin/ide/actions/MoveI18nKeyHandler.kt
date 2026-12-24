@@ -543,15 +543,12 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val rootOrLeaf = ref.element?.value() ?: return
         val generator = target.localization.contentGenerator()
         if (ref.unresolved.isEmpty()) {
-            updatePsiValue(rootOrLeaf, value, project)
+            TranslationPsi.replaceValue(rootOrLeaf, value, project)
         } else if (generator.isSuitable(rootOrLeaf)) {
             generator.generate(rootOrLeaf, fullKeyOf(targetNs, compositeKey, config), ref.unresolved, value)
         }
     }
 
-
-    private fun updatePsiValue(element: PsiElement, newValue: String, project: Project) =
-        TranslationPsi.replaceValue(element, newValue, project)
 
     internal fun hasCollision(project: Project, targetNs: String, compositeKey: List<Literal>, caller: PsiElement, config: Config): Boolean =
         ReadAction.compute<Boolean, RuntimeException> {

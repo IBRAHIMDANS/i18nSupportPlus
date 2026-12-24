@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.extensions.localization.plain.`object`
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.format.PoEntry
 import com.ibrahimdans.i18n.plugin.format.PoTranslationTree
 import com.ibrahimdans.i18n.plugin.utils.TextSpan
@@ -26,9 +27,11 @@ object PoTranslationPsi {
     /** Whether [element]'s entry holds a fuzzy draft: a translation gettext does not use until reviewed. */
     fun isFuzzyDraft(element: PsiElement): Boolean = entryOf(element)?.let { it.fuzzy && it.value.isNotBlank() } == true
 
-    /** Writes [newValue] as the translation of [element]'s entry, no longer fuzzy ([PoEntry.rewrite]). */
-    fun replaceValue(element: PsiElement, newValue: String) {
-        edit(element) { entry, text -> entry.rewrite(text, newValue) }
+    /** Writes [newValue] as the translation of [element]'s entry, no longer fuzzy ([PoEntry.rewrite]); a plural entry is left. */
+    fun replaceValue(element: PsiElement, newValue: String): WriteResult = when {
+        entryOf(element)?.plural == true -> WriteResult.PLURAL
+        edit(element) { entry, text -> entry.rewrite(text, newValue) } -> WriteResult.WRITTEN
+        else -> WriteResult.UNSUPPORTED
     }
 
     /** Takes the draft of [element]'s entry as it is ([PoEntry.accept]); false when there was none to take. */

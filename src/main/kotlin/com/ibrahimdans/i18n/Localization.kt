@@ -62,8 +62,8 @@ interface TranslationValues {
     /** The text of the value [element], its escapes read, or null for any other element. */
     fun readValue(element: PsiElement): String?
 
-    /** Replaces the value [element] stands for with [newValue]; nothing for any other element. */
-    fun replaceValue(element: PsiElement, newValue: String, project: Project)
+    /** Replaces the value [element] stands for with [newValue]; anything but a text is left, and the result says why. */
+    fun replaceValue(element: PsiElement, newValue: String, project: Project): WriteResult
 }
 
 val SOURCE_ROOT = Key<Boolean>("i18n#sourceRoot")

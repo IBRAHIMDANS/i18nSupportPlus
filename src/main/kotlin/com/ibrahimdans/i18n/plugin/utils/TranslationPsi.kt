@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.utils
 
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.TranslationValues
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.extensions.localization.plain.`object`.PoTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTranslationPsi
@@ -14,6 +15,7 @@ import com.intellij.json.psi.JsonArray
 import com.intellij.json.psi.JsonObject
 import com.intellij.json.psi.JsonProperty
 import com.intellij.json.psi.JsonStringLiteral
+import com.intellij.json.psi.JsonValue
 import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
@@ -212,18 +214,24 @@ object TranslationPsi {
         return XliffTranslationPsi.readValue(element) ?: element.text
     }
 
-    /** Replaces the value [element] stands for with [newValue]; nothing for an unknown element. */
-    fun replaceValue(element: PsiElement, newValue: String, project: Project) {
+    /**
+     * Replaces the value [element] stands for with [newValue], and says whether it did. A group of keys and a
+     * list are left, which the text would erase, and so is a number or a boolean: turned into a text, it can
+     * break the application. A `null` is not translated yet, and is written over.
+     */
+    fun replaceValue(element: PsiElement, newValue: String, project: Project): WriteResult {
         if (element is JsonStringLiteral || element is JsonNullLiteral) {
             element.replace(JsonElementGenerator(project).createStringLiteral(newValue))
-            return
+            return WriteResult.WRITTEN
         }
+        if (element is JsonObject || element is JsonArray) return WriteResult.CONFLICT
+        if (element is JsonValue) return WriteResult.NOT_A_TEXT
         if (isYaml(element)) return YamlTranslationPsi.replaceValue(element, newValue, project)
         // A Laravel translation file's value: edited from the tool window like any other.
         valuesOf(element)?.let { return it.replaceValue(element, newValue, project) }
         if (isProperties(element)) return PropertiesTranslationPsi.replaceValue(element, newValue)
         // A PO value written from the plugin is reviewed: its `fuzzy` flag goes.
         if (PoTranslationPsi.isPo(element)) return PoTranslationPsi.replaceValue(element, newValue)
-        XliffTranslationPsi.replaceValue(element, newValue)
+        return if (XliffTranslationPsi.replaceValue(element, newValue)) WriteResult.WRITTEN else WriteResult.UNSUPPORTED
     }
 }

@@ -35,6 +35,7 @@
 
 ### Fixes
 
+- [Translations] **A value the plugin cannot write is no longer reported as saved**: a gettext entry with plural forms, a value of a TypeScript catalogue, or an expression in a PHP array.
 - [MCP] An AI agent filling a locale is offered its fuzzy PO drafts, with the text of each, as *Fill Missing Translations* does.
 - A `null` value in a JSON or YAML file now reads as not translated: empty in the table, hover, folding, hints and exports, never the word "null".
 - [Tool window] **Accept a fuzzy draft as it is**: right-click the selected cells in the Table and choose *Accept Fuzzy Translation*; the flag is removed, and one Ctrl+Z brings it back.
