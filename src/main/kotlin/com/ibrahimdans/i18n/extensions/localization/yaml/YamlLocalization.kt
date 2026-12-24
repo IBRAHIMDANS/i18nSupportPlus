@@ -116,6 +116,12 @@ private class YamlContentGenerator: ContentGenerator {
         }
         val column = YAMLUtil.getIndentToThisElement(props.first())
         val keyValue = entryAt(project, key, value, column)
+        // A key written without a value (`title:`) is missing to the reader, but adding it again would duplicate it.
+        val empty = obj.getKeyValueByKey(key)
+        if (empty != null && empty.value == null) {
+            PostprocessReformattingAspect.getInstance(project).disablePostprocessFormattingInside { empty.replace(keyValue) }
+            return
+        }
         val config = Settings.getInstance(project).config()
         val before = when {
             config.extractSorted -> props.takeWhile { config.keyOrder.comparator.compare(it.name ?: "", key) < 0 }

@@ -50,6 +50,22 @@ class GroupKeyWriteTest : PlatformBaseTest() {
     fun yamlKeyBelowATextIsRefused() =
         assertRefused("locales/en/common.yml", "menu: Menu\n", "common:menu.home")
 
+    private fun assertWritten(content: String, key: String, expected: String) {
+        addFileToProject("locales/en/common.yml", content)
+
+        Assertions.assertTrue(viewModel.saveValue(project, key, "en", "Menu"))
+
+        Assertions.assertEquals(expected, textOf("locales/en/common.yml"))
+    }
+
+    @Test
+    fun yamlKeyWithoutValueIsFilledNotDuplicated() =
+        assertWritten("title:\nother: x\n", "common:title", "title: Menu\nother: x\n")
+
+    @Test
+    fun yamlGroupWithoutValueReceivesItsFirstKey() =
+        assertWritten("menu:\nother: x\n", "common:menu.home", "menu:\n  home: Menu\nother: x\n")
+
     private fun missing(): List<Pair<String, String>> =
         ReadAction.compute<List<Pair<String, String>>, RuntimeException> {
             KeysSynchronizer().missingEntries(project, Settings.getInstance(project).config()).map { it.locale to it.key }
