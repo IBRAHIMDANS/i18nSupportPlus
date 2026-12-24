@@ -114,6 +114,7 @@
 - [Rename] **Renaming a level of a key works with one file per language** (`locales/en.json`), where it was said not to be found, and a key's new name already taken there is refused.
 - [Delete] **Deleting a key always shows where it is still used**, also right after its translation file changed.
 - [Tool window] **Typing no longer waits for the Tree, the Table and Stats** while they read your translation files again: their reading gives way and goes on afterwards.
+- [Laravel] **Editing code that calls JSON phrases is much faster**: `__('Welcome back')` read every PHP translation file again several times on each keystroke. Large `lang/*.php` files are quicker to edit too.
 - [Tool window] **The tool window updates with less work**: your translation files are read once for the Tree, the Table and Stats, not once for each.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.

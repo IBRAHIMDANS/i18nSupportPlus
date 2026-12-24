@@ -14,6 +14,7 @@ import com.intellij.openapi.fileEditor.FileDocumentManager
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.TestDialogManager
 import com.intellij.openapi.ui.TestInputDialog
+import com.intellij.psi.PsiDocumentManager
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
@@ -64,6 +65,19 @@ class PhpArrayLocalizationTest : PlatformBaseTest() {
     fun aKeyResolvesInTheFileNamedByItsFirstSegment() {
         laravelProject()
         assertEquals("Welcome", resolvedValue("<?php echo __('messages.wel<caret>come');"))
+    }
+
+    @Test
+    fun aKeyRenamedInTheFileIsReadUnderItsNewNameOnly() {
+        laravelProject()
+        assertEquals("Welcome", resolvedValue("<?php echo __('messages.wel<caret>come');"))
+        myFixture.configureFromExistingVirtualFile(myFixture.findFileInTempDir("lang/en/messages.php"))
+        myFixture.editor.caretModel.moveToOffset(myFixture.file.text.indexOf("welcome'") + "welcome".length)
+        myFixture.type("d")
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        assertEquals("Welcome", resolvedValue("<?php echo __('messages.wel<caret>comed');"))
+        assertEquals(listOf("welcome"), unresolvedKeys("<?php echo __('messages.welcome');"))
     }
 
     @Test
