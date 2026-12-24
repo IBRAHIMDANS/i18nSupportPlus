@@ -20,9 +20,9 @@ import com.intellij.openapi.ui.Messages
 import java.awt.datatransfer.StringSelection
 
 /**
- * The editor's actions on a key — copy, rename, move, delete — on a row of the table, whose keys are
- * spelled as it spells them, in [module]: the same dialogs and the same commands. [refresh] reloads the
- * rows after a change.
+ * The editor's actions on a key — copy, rename, move, delete — on a row of the table or a node of the
+ * tree, whose keys are spelled as the table spells them, in [module]: the same dialogs and the same
+ * commands. [refresh] reloads the view after a change.
  */
 internal class TableKeyActions(private val project: Project, private val module: ModuleConfig?, private val refresh: () -> Unit) {
 
@@ -42,16 +42,26 @@ internal class TableKeyActions(private val project: Project, private val module:
 
     /** Renames [key], or the group it is a plural form of, in every locale and call. */
     fun rename(key: String) {
-        val title = PluginBundle.message("action.rename.title")
-        val level = reading(title) { levelOf(key) } ?: return notFound(key, title)
-        RenameI18nKeyHandler().renameLevel(project, level, leaf = true)
+        renameAs(key, leaf = true)
+    }
+
+    /** Renames the level [key], a group of keys, in every locale and call. */
+    fun renameGroup(key: String) {
+        renameAs(key, leaf = false)
+    }
+
+    private fun renameAs(key: String, leaf: Boolean) {
+        val title = PluginBundle.message(if (leaf) "action.rename.title" else "action.rename.level.title")
+        val level = reading(title) { levelOf(key, leaf) } ?: return notFound(key, title)
+        RenameI18nKeyHandler().renameLevel(project, level, leaf = leaf)
         refresh()
     }
 
     /** [key] as what a rename moves; null when no translation file of a format it writes holds it. Needs a read action. */
-    private fun levelOf(key: String): KeyLevelRename? =
+    private fun levelOf(key: String, leaf: Boolean): KeyLevelRename? =
         TranslationKeyDeletion.leafProperties(ModuleSources.sourcesOf(project, module), key, config).firstOrNull()
-            ?.let { KeyLevelRename.inTranslationFile(it, plural = isPluralForm(key)) }
+            // A group named `step_one` is no plural form: its name is taken whole.
+            ?.let { KeyLevelRename.inTranslationFile(it, plural = leaf && isPluralForm(key)) }
 
     /** Moves [key], or the group it is a plural form of, to the namespace the user chooses, in every locale and call. */
     fun move(key: String) {
