@@ -339,7 +339,8 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         //    code literals write the moved key — told by parsing them, which needs their key intact.
         val reviews = sourceLeaves.mapNotNull { ReviewMigration.moveOf(it, namespace = targetNs) }
         val movedKeys = movedKeysOf(sourceLeaves, compositeKey, config)
-        val rewrites = codeUsages.distinct().mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }
+        // Distinct once rewritten: two elements may stand for one literal, whose second edit would eat the text after it.
+        val rewrites = codeUsages.mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }.distinct()
 
         // 1. Copy into the target namespace, one file per source locale (created if missing).
         val copied = mutableListOf<Pair<MoveTarget, List<Literal>>>()
