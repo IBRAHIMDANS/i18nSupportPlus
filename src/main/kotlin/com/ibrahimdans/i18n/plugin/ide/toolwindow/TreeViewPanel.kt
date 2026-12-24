@@ -163,16 +163,16 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     }
 
     /**
-     * Reloads translation data and rebuilds the tree.
+     * Reloads translation data and rebuilds the tree. [load] as in [TableViewPanel.refresh].
      */
-    fun refresh() {
+    fun refresh(load: TranslationLoad = TranslationLoad(project, moduleConfig)) {
         setLoading(+1)
         val number = ++startedLoad
         ApplicationManager.getApplication().executeOnPooledThread {
             // A failed or cancelled load must not leave the tree painting busy for good.
             try {
-                val translationRoot = viewModel.loadTranslations(project, moduleConfig)
-                val locales = TranslationDataLoader.discoverLocales(project, moduleConfig)
+                val translationRoot = viewModel.loadTranslations(project, moduleConfig, load)
+                val locales = load.locales
                 val config = Settings.getInstance(project).config()
                 val statuses = viewModel.describeTree(translationRoot, locales, config::parentLocale)
                 val reference = ReferenceLocale.of(moduleConfig, config, locales)

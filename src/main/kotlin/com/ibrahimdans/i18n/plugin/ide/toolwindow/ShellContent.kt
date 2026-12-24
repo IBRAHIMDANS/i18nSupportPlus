@@ -138,7 +138,7 @@ internal const val INLINE_FILTERS_MIN_WIDTH = 1000
  * the row it took above the table goes to the rows.
  */
 internal class ShellContent(
-    project: Project,
+    private val project: Project,
     val diagnostics: ShellDiagnostics,
     private val onRunWizard: () -> Unit,
     private val onOpenSettings: () -> Unit,
@@ -270,12 +270,13 @@ internal class ShellContent(
         }
     }
 
-    /** Reloads translation data in every panel. */
+    /** Reloads translation data in every panel, the files of a module read once for its three views. */
     fun refresh() {
         for (set in moduleSets) {
-            set.tree.refresh()
-            set.table.refresh()
-            set.stats.refresh()
+            val load = TranslationLoad(project, set.config)
+            set.tree.refresh(load)
+            set.table.refresh(load)
+            set.stats.refresh(load)
         }
     }
 

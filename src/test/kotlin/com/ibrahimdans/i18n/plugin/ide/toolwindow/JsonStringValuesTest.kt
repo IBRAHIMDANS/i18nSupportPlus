@@ -94,7 +94,7 @@ class JsonStringValuesTest : PlatformBaseTest() {
 
         Assertions.assertEquals("", shown("title"))
         Assertions.assertEquals("null", shown("word"), "a text written \"null\" stays a text")
-        Assertions.assertEquals("", TranslationDataLoader.loadTranslatedValues(project)["common:title"]?.get("en"))
+        Assertions.assertEquals("", TranslationDataLoader.translatedValues(TranslationLoad(project))["common:title"]?.get("en"))
     }
 
     @Test

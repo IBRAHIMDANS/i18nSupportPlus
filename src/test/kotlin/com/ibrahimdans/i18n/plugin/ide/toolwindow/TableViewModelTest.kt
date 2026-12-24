@@ -135,34 +135,6 @@ class TableViewModelTest {
         assertEquals(-1, rows[0].usageCount)
     }
 
-    // --- getLocales tests ---
-
-    @Test
-    fun `getLocales returns empty list when no sources exist`() {
-        every { TranslationDataLoader.discoverLocales(project) } returns emptyList()
-
-        val locales = viewModel.getLocales(project)
-        assertTrue(locales.isEmpty())
-    }
-
-    @Test
-    fun `getLocales returns discovered locales`() {
-        every { TranslationDataLoader.discoverLocales(project) } returns listOf("de", "en", "fr")
-
-        val locales = viewModel.getLocales(project)
-
-        assertEquals(3, locales.size)
-        assertEquals(listOf("de", "en", "fr"), locales)
-    }
-
-    @Test
-    fun `getLocales delegates to TranslationDataLoader`() {
-        every { TranslationDataLoader.discoverLocales(project) } returns listOf("ja")
-
-        val locales = viewModel.getLocales(project)
-        assertEquals(listOf("ja"), locales)
-    }
-
     // --- filter tests ---
 
     @Test
