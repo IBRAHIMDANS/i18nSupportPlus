@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
@@ -152,9 +153,10 @@ private class AddPluralFormsFix(private val forms: List<String>) : LocalQuickFix
         val config = Settings.getInstance(project).config()
         val parentPath = TranslationFileKeys.pathOf(anchor).dropLast(1)
         val synchronizer = KeysSynchronizer()
-        for (form in forms) {
+        val results = forms.map { form ->
             val key = (parentPath + form).fold("") { spelled, segment -> KeySpelling.child(config, spelled, segment) }
-            DialogViewModel(project).saveTranslation(source, synchronizer.buildFullKey(key, config), "")
+            form to DialogViewModel(project).saveTranslation(source, synchronizer.buildFullKey(key, config), "")
         }
+        PluginNotifications.notifyRefused(project, results)
     }
 }

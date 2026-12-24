@@ -1,11 +1,13 @@
 package com.ibrahimdans.i18n.plugin.ide.inspection
 
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.deletePropertyAndSeparator
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
@@ -191,11 +193,13 @@ private class AddToReferenceFix(private val path: List<String>, private val refe
             if (ReadonlyStatusHandler.getInstance(project).ensureFilesWritable(listOf(referenceFile)).hasReadonlyFiles()) {
                 return@invokeLater
             }
+            var result = WriteResult.UNSUPPORTED
             WriteCommandAction.writeCommandAction(project)
                 .withName(getName())
                 .withGlobalUndo()
                 .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
-                .run<RuntimeException> { DialogViewModel(project).saveTranslation(reference, fullKey, "") }
+                .run<RuntimeException> { result = DialogViewModel(project).saveTranslation(reference, fullKey, "") }
+            PluginNotifications.notifyRefused(project, listOf(reference.displayPath to result))
         }, project.disposed)
     }
 }

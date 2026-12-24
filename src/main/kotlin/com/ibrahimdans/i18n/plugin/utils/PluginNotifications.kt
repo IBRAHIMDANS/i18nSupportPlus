@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.utils
 
+import com.ibrahimdans.i18n.WriteResult
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationAction
 import com.intellij.notification.NotificationGroupManager
@@ -40,5 +41,12 @@ object PluginNotifications {
         actions.forEach { notification.addAction(it) }
         notification.notify(project)
         return notification
+    }
+
+    /** Tells which of [results], each a file or a key with what writing it did, were refused, and why; nothing when none was. */
+    fun notifyRefused(project: Project, results: List<Pair<String, WriteResult>>) {
+        val refused = results.filter { it.second.refused }
+        if (refused.isEmpty()) return
+        notify(project, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString("<br/>")), NotificationType.WARNING)
     }
 }

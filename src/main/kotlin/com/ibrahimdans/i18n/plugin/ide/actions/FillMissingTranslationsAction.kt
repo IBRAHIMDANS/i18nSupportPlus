@@ -638,11 +638,7 @@ internal object MachineFill {
                     markWritten(project, marks.root, written, marks.origins, marks.sources) { ReviewKey.fromSpelling(it, defaultNamespace) }
                 }
             }
-        if (refused.isNotEmpty()) PluginNotifications.notify(
-            project,
-            PluginBundle.message("write.refused.message", WriteResult.describe(refused.map { "${it.key} (${it.locale})" to it.result }).joinToString("<br/>")),
-            NotificationType.WARNING,
-        )
+        PluginNotifications.notifyRefused(project, refused.map { "${it.key} (${it.locale})" to it.result })
         return refused
     }
 
