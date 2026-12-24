@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
@@ -171,7 +172,7 @@ internal class DialogKeyField(
         val combo = namespaceCombo ?: return
         viewModel.createNamespace(name)
         // Refresh combo with new namespaces and select the newly created one
-        val updated = viewModel.loadNamespaces()
+        val updated = readTranslationFiles(project) { viewModel.loadNamespaces() }
         if (missingNamespace in updated) missingNamespace = null
         combo.removeAllItems()
         (updated + listOfNotNull(missingNamespace)).sorted().forEach { combo.addItem(it) }

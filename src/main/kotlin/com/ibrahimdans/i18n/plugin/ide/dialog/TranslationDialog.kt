@@ -104,7 +104,7 @@ class TranslationDialog(
 ) : DialogWrapper(project) {
 
     private val viewModel = DialogViewModel(project)
-    private val sources: Map<LocalizationSource, String?> = viewModel.loadTranslations(fullKey, caller, tabModule)
+    private val sources: Map<LocalizationSource, String?> = viewModel.loadForOpening(fullKey, mode, caller, tabModule)
 
     private val textAreas = LinkedHashMap<LocalizationSource, JBTextArea>()
 

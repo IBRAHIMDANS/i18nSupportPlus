@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -49,7 +50,7 @@ class RetranslateStaleAction : AnAction() {
             return
         }
         val config = Settings.getInstance(project).config()
-        val locales = TranslationDataLoader.discoverLocales(project, scope.config)
+        val locales = readTranslationFiles(project) { TranslationDataLoader.discoverLocales(project, scope.config) }
         val source = ReferenceLocale.of(scope.config, config, locales) ?: return
         val targets = locales.filter { it != source }.toTypedArray()
         if (targets.isEmpty()) {

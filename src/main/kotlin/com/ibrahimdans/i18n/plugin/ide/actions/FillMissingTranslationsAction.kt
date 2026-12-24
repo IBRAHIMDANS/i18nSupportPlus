@@ -36,6 +36,7 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
@@ -87,7 +88,7 @@ class FillMissingTranslationsAction : AnAction() {
         }
         val scope = chooseModuleScope(project, title) ?: return
         val config = Settings.getInstance(project).config()
-        val locales = TranslationDataLoader.discoverLocales(project, scope.config)
+        val locales = readTranslationFiles(project) { TranslationDataLoader.discoverLocales(project, scope.config) }
         val source = ReferenceLocale.of(scope.config, config, locales) ?: locales.firstOrNull() ?: return
         val targets = locales.filter { it != source }.toTypedArray()
         if (targets.isEmpty()) {

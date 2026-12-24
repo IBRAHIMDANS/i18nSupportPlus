@@ -8,12 +8,11 @@ import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
+import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
-import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.InputValidatorEx
 import com.intellij.openapi.ui.Messages
@@ -40,7 +39,7 @@ class AddLanguageAction : AnAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
         val scope = chooseModuleScope(project, title()) ?: return
-        val languages = reading(project) { languagesOf(project, scope.config) }
+        val languages = readTranslationFiles(project) { languagesOf(project, scope.config) }
         val reference = languages.reference ?: run {
             notify(project, PluginBundle.message("action.add.language.noReference"), NotificationType.WARNING)
             return
@@ -100,14 +99,8 @@ class AddLanguageAction : AnAction() {
 
         /** Creates [locale]'s files in [module], in one command; the paths written, none when the reference has no file of a format that can be created. */
         fun create(project: Project, module: ModuleConfig?, locale: String): List<String> {
-            val files = reading(project) { GeneratePseudoLocaleAction.emptyLocaleFiles(project, module, locale) }
+            val files = readTranslationFiles(project) { GeneratePseudoLocaleAction.emptyLocaleFiles(project, module, locale) }
             return GeneratePseudoLocaleAction.write(project, files, PluginBundle.message("action.add.language.command", locale), keepExisting = true)
         }
-
-        /** [read] off the EDT, under a progress shown past a moment: a project's translation files are parsed. */
-        private fun <T> reading(project: Project, read: () -> T): T =
-            ProgressManager.getInstance().runProcessWithProgressSynchronously<T, RuntimeException>(
-                { ReadAction.compute<T, RuntimeException> { read() } }, PluginBundle.message("action.add.language.progress"), false, project
-            )
     }
 }

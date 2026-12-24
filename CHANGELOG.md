@@ -125,6 +125,7 @@
 - [Usages] **A key only another translation links to (`@:key`, `$t(key)`) stays used** when the IDE starts indexing while the links are read; it was shown as unused until the next edit of a translation file.
 - [PHP] **PHP keys in double quotes or built at runtime count as used**: `__("menu.home")`, `__("errors.$code")` and `__('errors.' . $code)` left their keys shown as unused.
 - [Usages] **A click on "2 usages" above a key opens its calls**; it listed the keys of the same name in the other JSON files.
+- [Translate] **Fill Missing Translations, Proofread, Retranslate Stale and the key dialog no longer freeze the IDE while they open** in a large project: they show a progress while your translation files are found.
 - [Settings] **The Machine Translation page no longer freezes** while the API key is read from the system keychain.
 - [Tool window] **The Table's right-click menu no longer waits for the system keychain** when machine translation is on.
 - [Translate] **A new key goes where the reference locale has it**, not at the end of the file, when missing keys are filled, synchronized or written by an AI agent. JSON and YAML files.
