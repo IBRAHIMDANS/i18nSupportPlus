@@ -74,12 +74,9 @@ class ProofreadTranslationsAction : AnAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
         val title = PluginBundle.message("action.proofread.title")
-        val proofreader = proofreader(project) ?: return
+        if (proofreader(project) == null) return
         val module = (chooseModuleScope(project, title) ?: return).config
-        val root = ReviewActions.enabledRoot(project, module) ?: run {
-            Messages.showInfoMessage(project, PluginBundle.message("action.proofread.noReviews"), title)
-            return
-        }
+        if (reviewRoot(project, module) == null) return
         val locales = TranslationDataLoader.discoverLocales(project, module)
         val reference = ReferenceLocale.of(module, Settings.getInstance(project).config(), locales) ?: return
         val targets = locales.filter { it != reference }.toTypedArray()
@@ -90,12 +87,33 @@ class ProofreadTranslationsAction : AnAction() {
         val target = Messages.showEditableChooseDialog(
             PluginBundle.message("action.proofread.target", reference), title, null, targets, targets.first(), null
         )?.takeIf { it in targets } ?: return
-        Proofreading.run(project, module, root, reference, target, proofreader)
+        proofread(project, module, mapOf(target to null))
     }
 
     companion object {
         /** The project's LLM engines, null when it has none or has not opted in; a test swaps it. */
         internal var proofreader: (Project) -> Proofreader? = { MachineTranslationSettings.getInstance(it).proofreader() }
+
+        /**
+         * Proofreads the translations of [wanted] in [module], `locale -> keys` spelled as the table spells them,
+         * null for every key of the locale: the menu entry's locale, or a selection of cells. The reference locale
+         * is left out. Null, nothing sent, without an LLM engine or — said to the user — without reviews. On the EDT.
+         */
+        internal fun proofread(project: Project, module: ModuleConfig?, wanted: Map<String, Collection<String>?>): Job? {
+            val proofreader = proofreader(project) ?: return null
+            val root = reviewRoot(project, module) ?: return null
+            val locales = TranslationDataLoader.discoverLocales(project, module)
+            val reference = ReferenceLocale.of(module, Settings.getInstance(project).config(), locales) ?: return null
+            val targets = (wanted - reference).ifEmpty { return null }
+            return Proofreading.run(project, module, root, reference, targets, proofreader)
+        }
+
+        /** Where the reviews of [module] are; null, said to the user, when they are off. */
+        private fun reviewRoot(project: Project, module: ModuleConfig?): VirtualFile? =
+            ReviewActions.enabledRoot(project, module) ?: run {
+                Messages.showInfoMessage(project, PluginBundle.message("action.proofread.noReviews"), PluginBundle.message("action.proofread.title"))
+                null
+            }
     }
 }
 
@@ -108,8 +126,8 @@ internal object Proofreading {
      */
     data class Plan(val entries: List<ProofreadEntry>, val left: Int, val approved: Set<String> = emptySet())
 
-    /** A [remark] and the [engine] that made it. */
-    data class Found(val remark: ProofreadRemark, val engine: TranslatedBy)
+    /** A [remark] on a translation of [locale], and the [engine] that made it. */
+    data class Found(val remark: ProofreadRemark, val engine: TranslatedBy, val locale: String)
 
     /**
      * What a pass gave: [found], the number of translations [read], those that were not, by reason ([failures]),
@@ -125,72 +143,97 @@ internal object Proofreading {
         ) == Messages.OK
     }
 
-    /** Shows the remarks and returns those to keep, null when cancelled; a test swaps it. */
-    internal var preview: (Project, String, Result, Set<String>) -> List<Found>? = { project, target, result, approved ->
-        val dialog = ProofreadPreviewDialog(project, target, result, approved)
-        if (dialog.showAndGet()) dialog.kept() else null
-    }
+    /**
+     * Shows the remarks, `approved` being the keys a person approved by locale, and hands those to keep to `save`,
+     * which says whether they were recorded; a test swaps it.
+     */
+    internal var preview: (Project, String, Result, Map<String, Set<String>>, (List<Found>) -> Boolean) -> Unit =
+        { project, label, result, approved, save -> ProofreadPreviewDialog(project, label, result, approved, save).show() }
 
     /**
-     * The translations of [target] in [module] proofread against [reference]: planned, sent once the user agreed,
-     * previewed, then the remarks kept added to the reviews under [root]. Its job, cancelled with the progress.
+     * The translations of [wanted] (`locale -> keys`, null for all of them) in [module] proofread against
+     * [reference]: planned, sent once the user agreed, previewed, then the remarks kept added to the reviews under
+     * [root]. Nothing is sent when these cannot be written, checked before asking and again before the first
+     * request. Its job, cancelled with the progress.
      */
-    fun run(project: Project, module: ModuleConfig?, root: VirtualFile, reference: String, target: String, proofreader: Proofreader): Job =
-        PluginCoroutineScope.of(project).launch {
-            val title = PluginBundle.message("action.proofread.title")
-            val plan = withBackgroundProgress(project, title, cancellable = true) {
-                coroutineToIndicator {
-                    planOf(
-                        TranslationDataLoader.loadAllTranslations(project, module), ReviewStore.getInstance(project).reviews(root, target),
-                        KeyNotes.spelled(project, module), reference, target, Settings.getInstance(project).config()
-                    )
-                }
-            }
-            if (plan.entries.isEmpty()) {
-                PluginNotifications.notify(
-                    project, listOfNotNull(PluginBundle.message("action.proofread.nothing", target), leftOut(plan)).joinToString(" "), title = title
-                )
-                return@launch
-            }
-            if (!withContext(Dispatchers.EDT) { confirm(project, confirmMessage(plan, target, proofreader.engines)) }) return@launch
-            // Null when the user cancelled: nothing is then shown, nor recorded.
-            val result = withBackgroundProgress(project, title, cancellable = true) {
-                coroutineToIndicator { indicator -> proofread(plan.entries, proofreader, reference, target, indicator) }
-            } ?: return@launch
-            if (result.found.isEmpty()) {
-                val complete = result.failures.isEmpty() && result.ignored == 0
-                val lines = listOf(PluginBundle.message("action.proofread.clean", result.read, target)) + notesOf(result)
-                PluginNotifications.notify(
-                    project, lines.joinToString("<br>") { StringUtil.escapeXmlEntities(it) },
-                    if (complete) NotificationType.INFORMATION else NotificationType.WARNING, title
-                )
-                return@launch
-            }
-            withContext(Dispatchers.EDT) {
-                val kept = preview(project, target, result, plan.approved) ?: return@withContext
-                val written = write(project, module, root, reference, target, kept)
-                if (written == null) {
-                    Messages.showErrorDialog(
-                        project, PluginBundle.message("review.write.failed", target), PluginBundle.message("review.write.failed.title")
-                    )
-                } else if (written < kept.size) {
-                    PluginNotifications.notify(project, PluginBundle.message("action.proofread.changed", kept.size - written), title = title)
+    fun run(
+        project: Project, module: ModuleConfig?, root: VirtualFile, reference: String, wanted: Map<String, Collection<String>?>, proofreader: Proofreader,
+    ): Job = PluginCoroutineScope.of(project).launch {
+        val title = PluginBundle.message("action.proofread.title")
+        val label = wanted.keys.joinToString(", ")
+        if (!canRecord(project, root, wanted.keys)) return@launch
+        val plans = withBackgroundProgress(project, title, cancellable = true) {
+            coroutineToIndicator {
+                val translations = TranslationDataLoader.loadAllTranslations(project, module)
+                val notes = KeyNotes.spelled(project, module)
+                val config = Settings.getInstance(project).config()
+                wanted.mapValues { (target, keys) ->
+                    planOf(translations, ReviewStore.getInstance(project).reviews(root, target), notes, reference, target, config, keys)
                 }
             }
         }
+        if (plans.values.all { it.entries.isEmpty() }) {
+            PluginNotifications.notify(
+                project, listOfNotNull(PluginBundle.message("action.proofread.nothing", label), leftOut(plans)).joinToString(" "), title = title
+            )
+            return@launch
+        }
+        if (!withContext(Dispatchers.EDT) { confirm(project, confirmMessage(plans, proofreader.engines)) }) return@launch
+        // The question may have stayed open for long.
+        if (!canRecord(project, root, wanted.keys)) return@launch
+        // Null when the user cancelled: nothing is then shown, nor recorded.
+        val result = withBackgroundProgress(project, title, cancellable = true) {
+            coroutineToIndicator { indicator -> proofread(plans, proofreader, reference, indicator) }
+        } ?: return@launch
+        if (result.found.isEmpty()) {
+            val complete = result.failures.isEmpty() && result.ignored == 0
+            val lines = listOf(PluginBundle.message("action.proofread.clean", result.read, label)) + notesOf(result)
+            PluginNotifications.notify(
+                project, lines.joinToString("<br>") { StringUtil.escapeXmlEntities(it) },
+                if (complete) NotificationType.INFORMATION else NotificationType.WARNING, title
+            )
+            return@launch
+        }
+        withContext(Dispatchers.EDT) {
+            preview(project, label, result, plans.mapValues { it.value.approved }) { kept ->
+                val written = write(project, module, root, reference, kept)
+                if (written != null && written < kept.size) {
+                    PluginNotifications.notify(project, PluginBundle.message("action.proofread.changed", kept.size - written), title = title)
+                }
+                written != null
+            }
+        }
+    }
+
+    /** Whether the reviews of every locale of [targets] can be written; the user is told which cannot. */
+    private suspend fun canRecord(project: Project, root: VirtualFile, targets: Collection<String>): Boolean {
+        val closed = unwritable(project, root, targets)
+        if (closed.isEmpty()) return true
+        withContext(Dispatchers.EDT) {
+            Messages.showErrorDialog(
+                project, PluginBundle.message("review.write.failed", closed.joinToString(", ")), PluginBundle.message("review.write.failed.title")
+            )
+        }
+        return false
+    }
+
+    private fun unwritable(project: Project, root: VirtualFile, targets: Collection<String>): List<String> =
+        targets.filterNot { ReviewStore.getInstance(project).canUpdate(root, it) }
 
     /**
      * The translations of [target] in [translations] (`key -> locale -> value`) that have a source text, sorted by
-     * key — but those an engine already remarked on, source and value unchanged since: [ReviewEdits.isRemarked].
+     * key, only those of [keys] when given — but those an engine already remarked on, source and
+     * value unchanged since: [ReviewEdits.isRemarked].
      */
     fun planOf(
         translations: Map<String, Map<String, String>>, reviews: Map<ReviewKey, Review>, notes: Map<String, KeyNote>,
-        reference: String, target: String, config: Config,
+        reference: String, target: String, config: Config, keys: Collection<String>? = null,
     ): Plan {
         val defaultNamespace = config.defaultNamespaces().first()
         var left = 0
         val approved = mutableSetOf<String>()
-        val entries = translations.entries.sortedBy { it.key }.mapNotNull { (key, values) ->
+        val chosen = keys?.toSet()
+        val entries = translations.entries.filter { chosen == null || it.key in chosen }.sortedBy { it.key }.mapNotNull { (key, values) ->
             val value = values[target]?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             val source = ReviewSources.sourceTextOf(key, config.pluralSeparator) { translations[it]?.get(reference) }
                 ?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
@@ -205,32 +248,57 @@ internal object Proofreading {
         return Plan(entries, left, approved)
     }
 
-    /** What is about to be sent, to which [engines], and what is not counted. */
-    fun confirmMessage(plan: Plan, target: String, engines: List<TranslatedBy>): String = listOfNotNull(
-        PluginBundle.message("action.proofread.confirm", plan.entries.size, target, plan.entries.sumOf { it.characters }),
-        engines.joinToString("\n") { "• " + MachineTranslationPreviewDialog.engineLabel(it) },
-        PluginBundle.message("action.proofread.confirm.order").takeIf { engines.size > 1 },
-        PluginBundle.message("action.proofread.confirm.note"),
-        leftOut(plan),
-    ).joinToString("\n")
+    /** What is about to be sent for [plans], by locale, to which [engines], and what is not counted. */
+    fun confirmMessage(plans: Map<String, Plan>, engines: List<TranslatedBy>): String {
+        val sent = plans.filterValues { it.entries.isNotEmpty() }.mapValues { (_, plan) -> plan.entries.size to plan.entries.sumOf { it.characters } }
+        val byLocale = sent.map { (locale, volume) -> PluginBundle.message("action.fill.estimate.locale", locale, volume.first, volume.second) }
+        return (
+            listOf(
+                PluginBundle.message(
+                    "action.proofread.confirm", sent.values.sumOf { it.first }, sent.keys.joinToString(", "), sent.values.sumOf { it.second }
+                )
+            ) +
+                engines.map { "• " + MachineTranslationPreviewDialog.engineLabel(it) } +
+                listOfNotNull(PluginBundle.message("action.proofread.confirm.order").takeIf { engines.size > 1 }) +
+                (if (sent.size > 1) listOf("") + byLocale + "" else emptyList()) +
+                PluginBundle.message("action.proofread.confirm.note") +
+                listOfNotNull(leftOut(plans))
+            ).joinToString("\n")
+    }
 
-    private fun leftOut(plan: Plan): String? =
-        PluginBundle.message("action.proofread.confirm.left", plan.left).takeIf { plan.left > 0 }
+    private fun leftOut(plans: Map<String, Plan>): String? {
+        val left = plans.values.sumOf { it.left }
+        return PluginBundle.message("action.proofread.confirm.left", left).takeIf { left > 0 }
+    }
 
     /** What a [result] leaves unsaid by its remarks: the translations not proofread, by reason, and the remarks left out. */
     fun notesOf(result: Result): List<String> =
         result.failures.map { (reason, count) -> PluginBundle.message("action.proofread.failed", count, reason) } +
             listOfNotNull(PluginBundle.message("action.proofread.ignored", result.ignored).takeIf { result.ignored > 0 })
 
+    /** Every locale of [plans] proofread, one after the other; null when [indicator] was cancelled. See the other [proofread]. */
+    private fun proofread(plans: Map<String, Plan>, proofreader: Proofreader, reference: String, indicator: ProgressIndicator?): Result? {
+        val failures = FailuresInARow()
+        val results = plans.filterValues { it.entries.isNotEmpty() }.map { (target, plan) ->
+            indicator?.text = PluginBundle.message("action.proofread.progress", target)
+            proofread(plan.entries, proofreader, reference, target, indicator, failures) ?: return null
+        }
+        val failed = linkedMapOf<String, Int>()
+        results.forEach { result -> result.failures.forEach { (reason, count) -> failed.merge(reason, count, Int::plus) } }
+        return Result(results.flatMap { it.found }, results.sumOf { it.read }, failed, results.sumOf { it.ignored })
+    }
+
     /**
      * [entries] proofread in requests of [Proofreader.batches], [MachineFill.PARALLEL_REQUESTS] at a time. After
      * [MachineFill.FAILED_CALLS_BEFORE_STOP] failures in a row the requests left are not sent, and count as failed.
      * Null when [indicator] was cancelled.
      */
-    fun proofread(entries: List<ProofreadEntry>, proofreader: Proofreader, reference: String, target: String, indicator: ProgressIndicator?): Result? {
+    fun proofread(
+        entries: List<ProofreadEntry>, proofreader: Proofreader, reference: String, target: String, indicator: ProgressIndicator?,
+        failures: FailuresInARow = FailuresInARow(),
+    ): Result? {
         val batches = Proofreader.batches(entries)
         val executor = AppExecutorUtil.createBoundedApplicationPoolExecutor("I18n proofreading", MachineFill.PARALLEL_REQUESTS)
-        val failures = FailuresInARow()
         try {
             val futures: List<Future<ProofreadOutcome>> = batches.map { batch ->
                 executor.submit<ProofreadOutcome> {
@@ -259,7 +327,7 @@ internal object Proofreading {
                     is ProofreadOutcome.Read -> {
                         read += batches[index].size
                         ignored += outcome.ignored
-                        found += outcome.remarks.map { Found(it, outcome.engine) }
+                        found += outcome.remarks.map { Found(it, outcome.engine, target) }
                     }
                 }
             }
@@ -270,7 +338,7 @@ internal object Proofreading {
     }
 
     /** Counts the requests that failed in a row, as they end. */
-    private class FailuresInARow {
+    internal class FailuresInARow {
         private var count = 0
         private var lastReason = ""
 
@@ -289,21 +357,32 @@ internal object Proofreading {
     }
 
     /**
-     * [kept] added to the review threads of [target] under [root], in one command: how many were, a translation
-     * changed since it was sent being left out; null when the review file cannot be written. A proposal is only
+     * [kept] added to the review threads under [root], in one command: how many were, a translation changed since
+     * it was sent being left out; null, nothing recorded, when a review file cannot be written. A proposal is only
      * recorded when it can be applied: [ProofreadRemark.isApplicable].
      */
-    fun write(project: Project, module: ModuleConfig?, root: VirtualFile, reference: String, target: String, kept: List<Found>): Int? {
+    fun write(project: Project, module: ModuleConfig?, root: VirtualFile, reference: String, kept: List<Found>): Int? {
         val now = TranslationDataLoader.loadAllTranslations(project, module)
-        val current = kept.filter { now[it.remark.entry.key]?.get(target) == it.remark.entry.translation }
+        val current = kept.filter { now[it.remark.entry.key]?.get(it.locale) == it.remark.entry.translation }
         if (current.isEmpty()) return 0
+        if (unwritable(project, root, current.map { it.locale }.distinct()).isNotEmpty()) return null
         val defaultNamespace = ReviewActions.defaultNamespace(project)
-        val remarks = current.associate { (remark, engine) ->
-            val entry = remark.entry
-            ReviewKey.fromSpelling(entry.key, defaultNamespace) to EngineRemark(
-                entry.translation, entry.source, reference, engine.name, remark.problem, remark.proposal?.takeIf { remark.isApplicable(target) }
-            )
+        val remarks = current.groupBy { it.locale }.mapValues { (locale, inLocale) ->
+            inLocale.associate { (remark, engine) ->
+                val entry = remark.entry
+                ReviewKey.fromSpelling(entry.key, defaultNamespace) to EngineRemark(
+                    entry.translation, entry.source, reference, engine.name, remark.problem, remark.proposal?.takeIf { remark.isApplicable(locale) }
+                )
+            }
         }
-        return if (ReviewActions.remark(project, root, target, remarks)) current.size else null
+        return if (ReviewActions.remark(project, root, remarks)) current.size else null
+    }
+
+    /** [found] as text to paste elsewhere, one paragraph per remark. */
+    fun textOf(found: List<Found>): String = found.joinToString("\n\n") { (remark, engine, locale) ->
+        listOfNotNull(
+            "${remark.entry.key} ($locale), ${engine.name}", "${remark.entry.source} → ${remark.entry.translation}", remark.problem,
+            remark.proposal?.let { "→ $it" }
+        ).joinToString("\n")
     }
 }

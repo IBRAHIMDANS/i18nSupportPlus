@@ -33,7 +33,7 @@ A new key is written where the reference locale has it, next to the same neighbo
 
 1. Before anything is sent, a dialog says how many translations and characters go, and to which engines.
 2. The doubtful translations are listed with the problem and a proposal. A proposal that changes a variable, a tag or the plural forms is left out. A translation a person approved comes unchecked.
-3. Each remark you keep joins the review thread of its key, signed `machine:<engine>`, and the key is marked *to review*. No translation file is written: use *Apply suggestion* in the thread.
+3. Each remark you keep joins the review thread of its key, signed `machine:<engine>`, and the key is marked *to review*. No translation file is written: use *Apply suggestion* in the thread. If the review file cannot be written, nothing is sent; should that happen only at the end, the list stays open and *Copy Remarks* takes the remarks out.
 
 A translation with a remark is not sent again while its text and its source stay the same. What an engine could not read, or answered only in part, is reported as not proofread.
 

@@ -81,6 +81,15 @@ class ReviewStore(private val project: Project) : Disposable {
     fun reviews(root: VirtualFile, locale: String): Map<ReviewKey, Review> = decoded(root, locale).reviews
 
     /**
+     * Whether [locale]'s reviews under [root] can be read and written: reviews are on, and the file, when there
+     * is one, is readable — no merge conflict left in it — and not read-only. To ask before a long work [update] records.
+     */
+    fun canUpdate(root: VirtualFile, locale: String): Boolean = ReadAction.compute<Boolean, RuntimeException> {
+        val directory = ReviewLocation.directoryOf(root) ?: return@compute false
+        (ReviewLocation.fileOf(directory, locale) ?: directory).isWritable && decoded(root, locale).readable
+    }
+
+    /**
      * Turns reviews on under [root] by creating its `.i18n-reviews` folder, and returns it. Only on a
      * person's request: the folder is versioned and switches reviews on for the whole team.
      * In a write action.
