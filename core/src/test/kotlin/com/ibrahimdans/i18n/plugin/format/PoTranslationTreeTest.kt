@@ -1,5 +1,8 @@
 package com.ibrahimdans.i18n.plugin.format
 
+import com.ibrahimdans.i18n.plugin.check.LocaleCheck
+import com.ibrahimdans.i18n.plugin.check.ValueCheck
+import com.ibrahimdans.i18n.plugin.check.ValueProblem
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Test
@@ -123,6 +126,17 @@ class PoTranslationTreeTest {
         val text = "msgid \"one\"\nmsgid_plural \"many\"\nmsgstr[0] \"un\"\nmsgstr[1] \"des\""
 
         assertEquals(text, rewritten(text, 0, "z"))
+    }
+
+    @Test
+    fun `a fuzzy reference entry costs the other locales nothing`() {
+        val reference = values("#, fuzzy\nmsgid \"hello\"\nmsgstr \"Hello {name}\"")
+        val translated = values("msgid \"hello\"\nmsgstr \"Bonjour {name}\"")
+        val translations = mapOf("hello" to mapOf("en" to reference.single().second!!, "fr" to translated.single().second!!))
+
+        val french = LocaleCheck.run(translations, "en").single { it.locale == "fr" }
+        assertEquals(0, french.count)
+        assertEquals(emptyList<ValueProblem>(), ValueCheck.run(translations, "en").getValue("fr"))
     }
 
     @Test
