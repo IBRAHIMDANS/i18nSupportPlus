@@ -8,6 +8,7 @@ import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.displayValue
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.unQuote
@@ -74,7 +75,7 @@ class ParaglideCompletionContributor : CompletionContributor() {
         node.entries().orEmpty().flatMap { (name, child) ->
             val key = if (prefix.isEmpty()) name else "$prefix.$name"
             if (child.isTree() && !PluralGroup.isPluralGroup(child)) leaves(child, key)
-            else listOf(key to PluralGroup.displayableValue(child)?.value()?.text?.unQuote())
+            else listOf(key to PluralGroup.displayableValue(child)?.value()?.let(TranslationPsi::spelled)?.unQuote())
         }
 
     private fun lookupOf(key: String, value: String?): LookupElement {

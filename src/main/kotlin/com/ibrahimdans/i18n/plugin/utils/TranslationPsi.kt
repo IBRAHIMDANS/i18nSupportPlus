@@ -188,12 +188,19 @@ object TranslationPsi {
         else -> null
     }
 
+    /** Whether [value] is a JSON or YAML `null`: a key not translated yet, shown and exported as empty. */
+    fun isNull(value: PsiElement): Boolean = value is JsonNullLiteral || isYaml(value) && YamlTranslationPsi.isNull(value)
+
+    /** [value] as the editor shows it: its spelling, and nothing for a `null`. */
+    fun spelled(value: PsiElement): String = if (isNull(value)) "" else value.text
+
     /**
      * The text of a value element — a JSON string literal, a YAML scalar or key-value — or the
      * element's raw text for anything else.
      */
     fun readValue(element: PsiElement): String? {
         if (element is JsonStringLiteral) return element.value
+        if (element is JsonNullLiteral) return ""
         if (isYaml(element)) return YamlTranslationPsi.readValue(element) ?: element.text
         // A Laravel translation file's value, through the PHP format's own reader.
         valuesOf(element)?.let { return it.readValue(element) ?: element.text }

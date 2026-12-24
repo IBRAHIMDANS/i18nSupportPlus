@@ -18,6 +18,7 @@ import com.ibrahimdans.i18n.plugin.utils.KeyElementType
 import com.ibrahimdans.i18n.plugin.utils.LocaleMatching
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.ibrahimdans.i18n.plugin.utils.nullableToList
 import com.ibrahimdans.i18n.plugin.utils.unQuote
@@ -182,7 +183,7 @@ abstract class CompositeKeyCompletionContributor(private val lang: Lang): Comple
             ?: parent::findChild
         names.forEach { name ->
             PluralGroup.displayableValue(nodeOf(name))
-                ?.value()?.text?.unQuote()
+                ?.value()?.let(TranslationPsi::spelled)?.unQuote()
                 ?.let { values.putIfAbsent(name, it) }
         }
         return names

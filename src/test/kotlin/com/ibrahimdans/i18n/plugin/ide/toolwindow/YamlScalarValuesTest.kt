@@ -76,4 +76,14 @@ class YamlScalarValuesTest : PlatformBaseTest() {
         Assertions.assertEquals(true, saved)
         Assertions.assertEquals("Home", shown("title"))
     }
+
+    @Test
+    fun aNullShowsAsEmpty() = myFixture.runWithConfig(Config()) {
+        addFileToProject(file, "plain: null\ntilde: ~\nupper: NULL\nword: 'null'\n")
+
+        Assertions.assertEquals("", shown("plain"))
+        Assertions.assertEquals("", shown("tilde"))
+        Assertions.assertEquals("", shown("upper"))
+        Assertions.assertEquals("null", shown("word"), "a quoted null is a text")
+    }
 }

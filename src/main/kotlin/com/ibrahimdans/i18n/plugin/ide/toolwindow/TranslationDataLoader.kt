@@ -15,6 +15,7 @@ import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.ibrahimdans.i18n.plugin.utils.hasRecognizedLocale
 import com.ibrahimdans.i18n.plugin.utils.isLocaleNamedFile
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
+import com.intellij.json.psi.JsonNullLiteral
 import com.intellij.json.psi.JsonProperty
 import com.intellij.json.psi.JsonStringLiteral
 import com.intellij.openapi.application.ReadAction
@@ -275,8 +276,11 @@ object TranslationDataLoader {
         // `é`, JSON5's single quotes included. The table writes an edit back through the JSON
         // writer, which escapes it, so a spelling shown here would be escaped once more by every edit.
         if (psi is JsonStringLiteral) return psi.value
+        // A `null` is no text: the key is not translated, not the word "null".
+        if (TranslationPsi.isNull(psi)) return ""
         if (psi is JsonProperty) {
             val value = psi.value
+            if (value is JsonNullLiteral) return ""
             return (value as? JsonStringLiteral)?.value ?: value?.text?.removeSurrounding("\"") ?: ""
         }
         // A PHP string's escapes read back, so that an edit does not escape them a second time.
