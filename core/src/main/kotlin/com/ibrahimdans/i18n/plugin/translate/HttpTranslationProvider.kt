@@ -226,7 +226,7 @@ class HttpTranslationProvider(
         } catch (e: SocketTimeoutException) {
             return Posted.Failed(failed(CoreMessages.message("translate.error.timeout", engine.name)), timedOut = true)
         } catch (e: IOException) {
-            return Posted.Failed(failed(CoreMessages.message("translate.error.network", engine.name, e.message.orEmpty())))
+            return Posted.Failed(failed(CoreMessages.message("translate.error.network", engine.name, withoutKey(e.message.orEmpty()))))
         }
         val retryAfter = retryAfterMillis(response.retryAfter)
         return when (response.status) {
@@ -234,7 +234,7 @@ class HttpTranslationProvider(
             401, 403 -> Posted.Failed(failed(CoreMessages.message("translate.error.key", engine.name)), response.status)
             429 -> Posted.Failed(failed(CoreMessages.message("translate.error.rate", engine.name)), response.status, retryAfterMillis = retryAfter)
             else -> Posted.Failed(
-                failed(CoreMessages.message("translate.error.status", engine.name, response.status, response.body.take(200))),
+                failed(CoreMessages.message("translate.error.status", engine.name, response.status, withoutKey(response.body).take(200))),
                 response.status,
                 retryAfterMillis = retryAfter
             )
@@ -287,10 +287,21 @@ class HttpTranslationProvider(
     private fun restore(raw: String, masked: PlaceholderMask.Masked, source: String): Translation {
         val translated = if (engine.unescapeHtml) unescapeHtml(raw.trim()) else raw.trim()
         return when (val restored = PlaceholderMask.unmask(translated, masked)) {
-            is PlaceholderMask.Unmasked.Restored -> Translation.Done(restored.text.withEdgesOf(source), TranslatedBy(engine.name, engine.local))
+            is PlaceholderMask.Unmasked.Restored -> if (leaksKey(restored.text, source)) failed(CoreMessages.message("translate.error.keyEchoed", engine.name))
+            else Translation.Done(restored.text.withEdgesOf(source), TranslatedBy(engine.name, engine.local))
             is PlaceholderMask.Unmasked.Rejected -> failed(CoreMessages.message("translate.error.placeholders", engine.name))
         }
     }
+
+    /**
+     * Whether [translation] holds the API key, which would end up in a translation file: the project's file can put
+     * `{apiKey}` next to the text. Not when the [source] holds it already — `lm-studio`, a key that is no secret.
+     */
+    private fun leaksKey(translation: String, source: String): Boolean =
+        apiKey.length >= MIN_KEY_LENGTH && apiKey in translation && apiKey !in source
+
+    /** [text], from the engine or the network, fit to be shown. */
+    private fun withoutKey(text: String): String = if (apiKey.length >= MIN_KEY_LENGTH) text.replace(apiKey, "***") else text
 
     private fun translateOne(
         text: String, request: TranslationRequest, glossary: PairGlossary?, outage: Outage, cancellation: Cancellation?
@@ -315,6 +326,9 @@ class HttpTranslationProvider(
         private val FENCE = Regex("""^\s*```\w*\s*|\s*```\s*$""")
         /** A field (`content`), an index (`[0]`), or the first object of an array whose field holds a value (`[type=text]`). */
         private val PATH_PART = Regex("""([^.\[\]]+)|\[(\d+)]|\[([^=\]]+)=([^\]]*)]""")
+
+        /** Shorter, a key is a stand-in (`x`, `none`) a translation may hold by chance. */
+        private const val MIN_KEY_LENGTH = 6
 
         /** Attempts at one request, the first included. */
         private const val ATTEMPTS = 3

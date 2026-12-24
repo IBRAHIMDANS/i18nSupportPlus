@@ -218,6 +218,44 @@ class HttpTranslationProviderTest {
     }
 
     @Test
+    fun `a translation holding the API key is refused, alone, and the reason does not show it`() {
+        val refused = Translation.Failed(CoreMessages.message("translate.error.keyEchoed", "DeepL"))
+        assertFalse("secret-key" in refused.reason || "{0}" in refused.reason, refused.reason)
+        val asking = preset("deepl").copy(body = """{"text": ["{text} {apiKey}"]}""", batch = null)
+
+        val single = FakeTransport { ok("""{"translations":[{"text":"Bonjour secret-key"}]}""") }
+        assertEquals(listOf(refused), provider(asking, "secret-key", single).translate(request.copy(texts = listOf("Hello"))))
+
+        val batch = FakeTransport { ok("""{"translations":[{"text":"Bonjour"},{"text":"(secret-key)"}]}""") }
+        assertEquals(
+            listOf(Translation.Done("Bonjour"), refused),
+            provider(preset("deepl"), "secret-key", batch).translate(request.copy(texts = listOf("Hello", "Bye")))
+        )
+    }
+
+    @Test
+    fun `a key in the body still authenticates, and a stand-in for a key refuses nothing`() {
+        val libre = FakeTransport { ok("""{"translatedText":"Bonjour"}""") }
+        assertEquals(listOf(Translation.Done("Bonjour")), provider(preset("libretranslate"), "secret-key", libre).translate(request.copy(texts = listOf("Hello"))))
+        assertEquals("secret-key", JsonParser.parseString(libre.calls.single().third).asJsonObject["api_key"].asString)
+
+        val short = FakeTransport { ok("""{"translatedText":"Texte"}""") }
+        assertEquals(listOf(Translation.Done("Texte")), provider(preset("libretranslate"), "x", short).translate(request.copy(texts = listOf("Copy"))))
+        val named = FakeTransport { ok("""{"translatedText":"Ouvrir lm-studio"}""") }
+        assertEquals(
+            listOf(Translation.Done("Ouvrir lm-studio")),
+            provider(preset("libretranslate"), "lm-studio", named).translate(request.copy(texts = listOf("Open lm-studio")))
+        )
+    }
+
+    @Test
+    fun `an error repeating the API key is shown without it`() {
+        val answer = translate(preset("deepl"), { _, _, _ -> HttpTransport.Response(400, "bad key secret-key") }, key = "secret-key").single()
+
+        assertEquals(Translation.Failed(CoreMessages.message("translate.error.status", "DeepL", 400, "bad key ***")), answer)
+    }
+
+    @Test
     fun `a blank text is not sent`() {
         val transport = FakeTransport { error("no call expected") }
 
