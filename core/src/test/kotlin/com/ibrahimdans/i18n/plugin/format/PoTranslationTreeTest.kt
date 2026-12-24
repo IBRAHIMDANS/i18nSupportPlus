@@ -16,7 +16,7 @@ class PoTranslationTreeTest {
             msgstr "Language: fr\n"
 
             #: src/App.tsx:12
-            #, fuzzy
+            #, php-format
             msgid "Hello"
             msgstr "Bonjour"
             msgid "Bye"
@@ -61,6 +61,35 @@ class PoTranslationTreeTest {
             msgstr[1] ""
         """.trimIndent()
         assertEquals(listOf("one item" to "un élément\ndes éléments", "one file" to ""), values(text))
+    }
+
+    @Test
+    fun `a fuzzy entry keeps its key and has no translation`() {
+        val text = """
+            #, fuzzy
+            msgid ""
+            msgstr "Language: fr\n"
+
+            #, fuzzy, c-format
+            #| msgid "Hallo"
+            msgid "Hello"
+            msgstr "Bonjour"
+            msgid "Bye"
+            msgstr "Salut"
+
+            #, fuzzy
+            msgctxt "menu"
+            msgid "Open"
+            msgstr "Ouvrir"
+
+            #, fuzzy
+            #~ msgid "Old"
+            #~ msgstr "Vieux"
+
+            msgid "Save"
+            msgstr "Enregistrer"
+        """.trimIndent()
+        assertEquals(listOf("Hello" to "", "Bye" to "Salut", "Open (msgctxt: menu)" to "", "Save" to "Enregistrer"), values(text))
     }
 
     @Test

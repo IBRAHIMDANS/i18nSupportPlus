@@ -6,7 +6,9 @@ import com.ibrahimdans.i18n.plugin.utils.TextSpan
  * A gettext catalogue (`.po`, `.pot`) read without the PSI: a flat tree, one leaf per entry, its
  * `msgid` the key and its `msgstr` the value — the plugin's `PlainObjectTextTree` reads the same keys.
  *
- * - The header (`msgid ""`) is no key; comments, flags and obsolete entries (`#~`) are skipped.
+ * - The header (`msgid ""`) is no key; comments and obsolete entries (`#~`) are skipped.
+ * - A `#, fuzzy` entry is a translation to review, which gettext does not use: it keeps its key,
+ *   with an empty value.
  * - An entry with a `msgctxt` is another key than the same `msgid` without one, as gettext reads it:
  *   it is spelled `msgid (msgctxt: context)`.
  * - A plural entry (`msgid_plural`, `msgstr[0]`, `msgstr[1]`…) is one key; its value is empty when
@@ -22,12 +24,17 @@ class PoTranslationTree private constructor(node: ParsedNode, children: List<PoT
             var entry = Entry()
             var field: Field? = null
             var offset = 0
+            // Read on a comment line, ahead of the entry it flags.
+            var fuzzy = false
             for (rawLine in text.split('\n')) {
                 val lineStart = offset
                 offset += rawLine.length + 1
                 val line = rawLine.trimEnd('\r').trim()
                 val indent = rawLine.length - rawLine.trimStart().length
                 when {
+                    line.startsWith("#,") -> fuzzy = fuzzy || line.drop(2).split(',').any { it.trim() == "fuzzy" }
+                    // The flags read so far were an obsolete entry's.
+                    line.startsWith("#~") -> fuzzy = false
                     line.isEmpty() || line.startsWith("#") -> continue
                     line.startsWith("\"") -> {
                         val string = readString(line) ?: return null
@@ -40,6 +47,10 @@ class PoTranslationTree private constructor(node: ParsedNode, children: List<PoT
                         if ((keyword == "msgctxt" || keyword == "msgid") && entry.hasValue()) {
                             entry.toLeaf()?.let(entries::add)
                             entry = Entry()
+                        }
+                        if (keyword == "msgctxt" || keyword == "msgid") {
+                            entry.fuzzy = entry.fuzzy || fuzzy
+                            fuzzy = false
                         }
                         val start = lineStart + indent + keyword.length + 1
                         field = Field(string, TextSpan(start, lineStart + rawLine.trimEnd('\r').length))
@@ -98,6 +109,7 @@ class PoTranslationTree private constructor(node: ParsedNode, children: List<PoT
         var id: Field? = null
         var plural: Field? = null
         val values = mutableListOf<Field>()
+        var fuzzy = false
 
         fun hasValue(): Boolean = values.isNotEmpty()
 
@@ -106,7 +118,7 @@ class PoTranslationTree private constructor(node: ParsedNode, children: List<PoT
             val id = id ?: return null
             if (id.text.isEmpty() && context == null) return null
             val key = context?.let { "${id.text} (msgctxt: ${it.text})" } ?: id.text
-            val value = if (values.any { it.text.isEmpty() }) "" else values.joinToString("\n") { it.text }
+            val value = if (fuzzy || values.any { it.text.isEmpty() }) "" else values.joinToString("\n") { it.text }
             return PoTranslationTree(ParsedNode(key, value, id.span, values.firstOrNull()?.span ?: id.span), null)
         }
     }
