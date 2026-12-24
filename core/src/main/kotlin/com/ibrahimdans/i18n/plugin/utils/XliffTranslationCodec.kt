@@ -43,12 +43,14 @@ object XliffTranslationCodec {
             append("""<?xml version="1.0" encoding="UTF-8"?>""").append('\n')
             append("""<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">""").append('\n')
             append("""  <file original="translations" datatype="plaintext" """)
-            append("""source-language="${escape(sourceLocale)}" target-language="${escape(targetLocale)}">""").append('\n')
+            append("""source-language="${attribute(sourceLocale)}" target-language="${attribute(targetLocale)}" """)
+            // Without it a CAT tool may collapse the runs of spaces and the line breaks of a value.
+            append("""xml:space="preserve">""").append('\n')
             append("    <body>\n")
             for (key in translations.keys.sorted()) {
                 val source = translations[key]?.get(sourceLocale)?.takeIf { it.isNotEmpty() } ?: continue
                 val target = translations[key]?.get(targetLocale).orEmpty()
-                append("""      <trans-unit id="${escape(key)}">""").append('\n')
+                append("""      <trans-unit id="${attribute(key)}">""").append('\n')
                 append("        <source>").append(escape(source)).append("</source>\n")
                 if (target.isEmpty()) append("""        <target state="$NEEDS_TRANSLATION"></target>""").append('\n')
                 else append("        <target>").append(escape(target)).append("</target>\n")
@@ -58,6 +60,9 @@ object XliffTranslationCodec {
             append("  </file>\n")
             append("</xliff>\n")
         }
+
+    /** [text] as an attribute value: written as is, XML parsing would read a line break or a tab back as a space. */
+    private fun attribute(text: String): String = escape(text).replace("\n", "&#10;").replace("\t", "&#9;")
 
     /**
      * Escapes [text] for XML content and attributes. `\r` becomes a character reference: written as

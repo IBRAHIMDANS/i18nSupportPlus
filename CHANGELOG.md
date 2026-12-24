@@ -28,6 +28,7 @@
 
 ### Fixes
 
+- [Export] **An XLIFF export keeps the spacing of your texts**: translation tools are told to preserve it, and a key written on several lines is imported back under the same name.
 - [Checks] **A `#, fuzzy` PO entry no longer counts as translated** in `i18n-check`: it is reported as an empty value, as gettext leaves it out of the application.
 - [Export] **A CSV saved by a spreadsheet with `;` or tabs is imported**, and a file that is not UTF-8 is refused instead of importing broken accented letters.
 - [Export] **A translation starting with `=`, `+`, `-` or `@` is no longer run as a formula** by the spreadsheet that opens the export; importing the file gives the text back as it was.

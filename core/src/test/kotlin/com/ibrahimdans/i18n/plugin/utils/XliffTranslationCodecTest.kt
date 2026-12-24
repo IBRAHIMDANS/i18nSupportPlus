@@ -62,6 +62,15 @@ class XliffTranslationCodecTest {
     }
 
     @Test
+    fun aMultilineKeyAndSpacedValuesSurviveTheRoundTrip() {
+        val spaced = mapOf("Two\nlines\tof a key" to mapOf("en" to " a  b\n c ", "fr" to " x  y\n\tz "))
+        val xliff = encode("en", "fr", spaced)
+
+        assertTrue("""xml:space="preserve"""" in xliff, xliff)
+        assertEquals(listOf(listOf("key", "fr"), listOf("Two\nlines\tof a key", " x  y\n\tz ")), parse(xliff))
+    }
+
+    @Test
     fun anExportWithRawCarriageReturnsStillImports() {
         val older = "<xliff version=\"1.2\"><file target-language=\"fr\"><body>" +
             "<trans-unit id=\"k\"><source>a</source><target>x\r\ny</target></trans-unit></body></file></xliff>"
