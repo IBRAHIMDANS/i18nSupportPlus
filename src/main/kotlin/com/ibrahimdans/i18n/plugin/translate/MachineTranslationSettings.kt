@@ -1,8 +1,5 @@
 package com.ibrahimdans.i18n.plugin.translate
 
-import com.intellij.credentialStore.CredentialAttributes
-import com.intellij.credentialStore.generateServiceName
-import com.intellij.ide.passwordSafe.PasswordSafe
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.State
@@ -14,7 +11,7 @@ import java.util.UUID
 /**
  * One engine as the project stores it: an [EngineConfig] with mutable fields and a no-arg
  * constructor for XML serialization, its headers one `Name: value` per line. [id] is unique per
- * entry — two OpenAI-compatible engines can coexist — and names its API key in [ApiKeyStore].
+ * entry — two OpenAI-compatible engines can coexist — and, with the address of [url], names its API key: see [keyAccess].
  * The key itself is never stored here: this file lives in `.idea/`, often versioned.
  *
  * [glossaryId] and [glossaryDictionaries] are the glossary the engine keeps on its side (DeepL), written
@@ -210,7 +207,10 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
         if (!state.enabled || state.engines.isEmpty()) return null
         val glossary = GlossaryTerm.glossary(state.glossary)
         val style = state.style()
-        return TranslationEngines.provider(state.engines.map { it.toConfig(glossary, style) }, { keys.get(it.id) }, transport, IdeGlossaryWarning)
+        return FallbackTranslationProvider(state.engines.map { engine ->
+            val config = engine.toConfig(glossary, style)
+            KeyCheckedProvider(engine, keys) { key -> TranslationEngines.provider(listOf(config), { key }, transport, IdeGlossaryWarning) }
+        })
     }
 
     /**
@@ -226,21 +226,3 @@ class MachineTranslationSettings : PersistentStateComponent<MachineTranslationSe
 }
 
 private const val INSTRUCTION_SLOT = "{instruction}"
-
-/** Where engine API keys live, apart from the project files. */
-interface ApiKeyStore {
-    fun get(engineId: String): String
-    fun set(engineId: String, key: String)
-}
-
-/** The IDE's password safe: the OS keychain or KeePass, as the user configured it. */
-object PasswordSafeApiKeys : ApiKeyStore {
-
-    private fun attributes(engineId: String) =
-        CredentialAttributes(generateServiceName("i18n Support Plus", "translate.$engineId"))
-
-    override fun get(engineId: String): String = PasswordSafe.instance.getPassword(attributes(engineId)).orEmpty()
-
-    override fun set(engineId: String, key: String) =
-        PasswordSafe.instance.setPassword(attributes(engineId), key.ifEmpty { null })
-}

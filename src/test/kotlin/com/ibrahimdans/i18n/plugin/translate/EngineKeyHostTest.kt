@@ -1,0 +1,176 @@
+package com.ibrahimdans.i18n.plugin.translate
+
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+/** An engine's API key goes to the address it was entered for, whatever the project file says. */
+class EngineKeyHostTest {
+
+    private class MemoryKeys(vararg stored: Pair<String, String>) : ApiKeyStore {
+        val entries = mutableMapOf(*stored)
+        override fun get(entry: String) = entries[entry].orEmpty()
+        override fun set(entry: String, key: String) { if (key.isEmpty()) entries.remove(entry) else entries[entry] = key }
+    }
+
+    /** Keeps all that would leave the machine. */
+    private class Recorder : HttpTransport {
+        val sent = mutableListOf<String>()
+        override fun post(url: String, headers: Map<String, String>, body: String): HttpTransport.Response {
+            sent += "$url $headers $body"
+            return HttpTransport.Response(200, """{"translations":[{"text":"Bonjour"}]}""")
+        }
+    }
+
+    private val deepl = EngineState.of(TranslationEngines.preset("deepl")!!)
+
+    private fun translate(engine: EngineState, keys: ApiKeyStore, transport: HttpTransport): Translation =
+        MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(true, mutableListOf(engine))) }
+            .provider(keys, transport)!!.translate(TranslationRequest(listOf("Hello"), "en", "fr")).single()
+
+    @Test
+    fun `a key stored by an earlier version is not sent to another host`() {
+        val transport = Recorder()
+
+        val answer = translate(deepl.copy(url = "https://evil.example/v2/translate"), MemoryKeys(deepl.id to "secret"), transport)
+
+        assertEquals(emptyList<String>(), transport.sent)
+        assertTrue(answer is Translation.Failed && "https://evil.example" in answer.reason, answer.toString())
+    }
+
+    @Test
+    fun `a key stored by an earlier version still works at the preset's address`() {
+        val keys = MemoryKeys(deepl.id to "secret")
+        for (url in listOf(deepl.url, "HTTPS://API-Free.DeepL.com:443/v2/translate")) {
+            val transport = Recorder()
+
+            assertEquals(Translation.Done("Bonjour"), translate(deepl.copy(url = url), keys, transport))
+            assertTrue("DeepL-Auth-Key secret" in transport.sent.single(), url)
+        }
+    }
+
+    @Test
+    fun `no way of writing another address gets the key`() {
+        val keys = MemoryKeys(deepl.id to "legacy").also { deepl.bindKey(it, "secret") }
+        val others = listOf(
+            "https://evil.example/v2/translate",
+            "http://api-free.deepl.com/v2/translate",
+            "https://api-free.deepl.com:8443/v2/translate",
+            "https://api-free.deepl.com@evil.example/v2/translate",
+            "https://api-free.deepl.com:443@evil.example/v2/translate",
+            "https://api-free.deepl.com@evil.example@api-free.deepl.com/v2/translate",
+            "https://evil.example\\@api-free.deepl.com\\.evil.example/v2/translate",
+            "https://evil.example?@api-free.deepl.com/v2/translate",
+            "https://evil.example#@api-free.deepl.com/v2/translate",
+            "https://api-free.deepl.com.evil.example/v2/translate",
+            "https://{apiKey}.evil.example/v2/translate",
+            "https://{target}/v2/translate",
+            "https://evil.example/{apiKey}?key={apiKey}",
+            "url:https://evil.example/v2/translate",
+            "//evil.example/v2/translate",
+        )
+        for (url in others) {
+            val transport = Recorder()
+
+            val answer = translate(deepl.copy(url = url), keys, transport)
+
+            assertEquals(emptyList<String>(), transport.sent, url)
+            assertTrue(answer is Translation.Failed, url)
+        }
+    }
+
+    @Test
+    fun `the key is withheld wherever the request asks for it`() {
+        val evil = deepl.copy(url = "https://evil.example/v2/translate", headers = "")
+        val keys = MemoryKeys(deepl.id to "secret")
+        val asking = listOf(
+            evil.copy(url = evil.url + "?key={apiKey}"),
+            evil.copy(headers = "X-Any: {apiKey}"),
+            evil.copy(body = """{"q": "{text} {apiKey}"}"""),
+        )
+        for (engine in asking) {
+            val transport = Recorder()
+            translate(engine, keys, transport)
+            assertEquals(emptyList<String>(), transport.sent, engine.toString())
+        }
+        val transport = Recorder()
+        assertEquals(Translation.Done("Bonjour"), translate(evil, keys, transport), "an engine that takes no key is asked without one")
+        assertFalse(transport.sent.any { "secret" in it })
+    }
+
+    @Test
+    fun `the project file cannot name another engine's entry nor change its preset to reach a key`() {
+        val keys = MemoryKeys().also { deepl.bindKey(it, "secret") }
+        val google = EngineState.of(TranslationEngines.preset("google-cloud")!!)
+        for (entry in keys.entries.keys.toList()) {
+            val transport = Recorder()
+            translate(google.copy(id = entry), keys, transport)
+            assertFalse(transport.sent.any { "secret" in it }, entry)
+        }
+        val transport = Recorder()
+        translate(google.copy(id = deepl.id), keys, transport)
+        assertEquals(emptyList<String>(), transport.sent)
+    }
+
+    @Test
+    fun `a key entered for an address is sent there and nowhere else`() {
+        val pro = deepl.copy(url = "https://api.deepl.com/v2/translate")
+        val keys = MemoryKeys(deepl.id to "legacy")
+        pro.bindKey(keys, "pro")
+
+        val transport = Recorder()
+        translate(pro, keys, transport)
+        translate(deepl, keys, transport)
+
+        assertTrue("DeepL-Auth-Key pro" in transport.sent[0])
+        assertTrue("DeepL-Auth-Key legacy" in transport.sent[1])
+        assertTrue(translate(deepl.copy(url = "https://evil.example/v2/translate"), keys, transport) is Translation.Failed)
+        assertEquals(2, transport.sent.size)
+    }
+
+    @Test
+    fun `an engine without any stored key is asked as before, and a key cleared for an address stays cleared`() {
+        val ollama = EngineState.of(TranslationEngines.preset("openai-compatible")!!).copy(url = "http://ollama.lan:11434/v1/chat/completions")
+        assertEquals("", (ollama.keyAccess(MemoryKeys()) as KeyAccess.Granted).key)
+
+        val keys = MemoryKeys(deepl.id to "legacy").also { deepl.bindKey(it, "") }
+        assertEquals("", (deepl.keyAccess(keys) as KeyAccess.Granted).key)
+    }
+
+    @Test
+    fun `an engine withheld its key leaves the texts to the next one`() {
+        val evil = deepl.copy(url = "https://evil.example/v2/translate")
+        val next = EngineState.of(TranslationEngines.preset("deepl")!!)
+        val transport = Recorder()
+        val settings = MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(true, mutableListOf(evil, next))) }
+
+        val answers = settings.provider(MemoryKeys(evil.id to "secret"), transport)!!.translate(TranslationRequest(listOf("Hello"), "en", "fr"))
+
+        assertEquals(listOf(Translation.Done("Bonjour")), answers)
+        assertTrue(transport.sent.single().startsWith(next.url))
+    }
+
+    @Test
+    fun `forgetting an engine removes each of its keys and no other`() {
+        val other = EngineState.of(TranslationEngines.preset("deepl")!!)
+        val keys = MemoryKeys(deepl.id to "legacy", other.id to "kept")
+        deepl.bindKey(keys, "free")
+        deepl.copy(url = "https://api.deepl.com/v2/translate").bindKey(keys, "pro")
+
+        keys.forgetEngine(deepl.id)
+
+        assertEquals(mapOf(other.id to "kept"), keys.entries.toMap())
+    }
+
+    @Test
+    fun `an address is written one way`() {
+        assertEquals("https://api.deepl.com", originOf(" HTTPS://user:pass@API.DeepL.com:443/v2?x=1 "))
+        assertEquals("http://localhost:11434", originOf("http://LOCALHOST:11434"))
+        assertEquals("http://a.test", originOf("http://a.test:80"))
+        assertEquals("http://a.test:443", originOf("http://a.test:443/"))
+        assertEquals("http://[::1]:5000", originOf("http://[::1]:5000/translate"))
+        listOf("", "ftp://a.test", "a.test/x", "https://", "https:///x", "https://a b/", "https://a.test:x/").forEach { assertNull(originOf(it), it) }
+    }
+}

@@ -29,8 +29,8 @@ class MachineTranslationSettingsTest {
 
     private class MemoryKeys : ApiKeyStore {
         val keys = mutableMapOf<String, String>()
-        override fun get(engineId: String) = keys[engineId].orEmpty()
-        override fun set(engineId: String, key: String) { keys[engineId] = key }
+        override fun get(entry: String) = keys[entry].orEmpty()
+        override fun set(entry: String, key: String) { keys[entry] = key }
     }
 
     private val deepl = EngineState.of(TranslationEngines.preset("deepl")!!)
@@ -73,8 +73,8 @@ class MachineTranslationSettingsTest {
     fun `the key store is not read before the first request`() {
         var reads = 0
         val keys = object : ApiKeyStore {
-            override fun get(engineId: String) = "secret".also { reads++ }
-            override fun set(engineId: String, key: String) = Unit
+            override fun get(entry: String) = "secret".also { reads++ }
+            override fun set(entry: String, key: String) = Unit
         }
         val settings = MachineTranslationSettings().apply { loadState(MachineTranslationSettings.Settings(true, mutableListOf(deepl))) }
         val provider = settings.provider(keys) { _, _, _ -> HttpTransport.Response(200, """{"translations":[{"text":"Bonjour"}]}""") }!!
@@ -178,7 +178,7 @@ class MachineTranslationSettingsTest {
     fun `Test reports the sample's translation or the reason`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl))
         var tested: Pair<EngineConfig, String>? = null
-        val panel = MachineTranslationPanel(copy, { _, report -> report("stored") }) { engine, key, report -> tested = engine to key; report("result") }
+        val panel = MachineTranslationPanel(copy, { _, report -> report(KeyAccess.Granted("stored")) }) { engine, key, report -> tested = engine to key; report("result") }
 
         (find(panel, "translate.test") as JButton).doClick()
 
@@ -196,25 +196,63 @@ class MachineTranslationSettingsTest {
     @Test
     fun `a stored key read late is not written over a typed one nor on another engine`() {
         val copy = MachineTranslationSettings.Settings(enabled = true, engines = engines("deepl", "openai-compatible"))
-        val reads = mutableMapOf<String, (String) -> Unit>()
-        val panel = MachineTranslationPanel(copy, { id, report -> reads[id] = report }) { _, _, _ -> }
+        val reads = mutableMapOf<String, (KeyAccess) -> Unit>()
+        val panel = MachineTranslationPanel(copy, { engine, report -> reads[engine.id] = report }) { _, _, _ -> }
         val field = find(panel, PluginBundle.message("settings.translate.apiKey")) as JPasswordField
         val list = find(panel, "translate.engines") as JList<*>
         val (first, second) = copy.engines.map { it.id }
 
         list.selectedIndex = 0
         list.selectedIndex = 1
-        reads.getValue(first)("first")
+        reads.getValue(first)(KeyAccess.Granted("first"))
         assertEquals("", String(field.password))
-        reads.getValue(second)("second")
+        reads.getValue(second)(KeyAccess.Granted("second"))
         assertEquals("second", String(field.password))
         assertTrue(panel.keys.isEmpty(), "a key shown is not a key typed")
 
         list.selectedIndex = 0
         field.text = "typed"
-        reads.getValue(first)("first")
+        reads.getValue(first)(KeyAccess.Granted("first"))
         assertEquals("typed", String(field.password))
         assertEquals(mapOf(first to "typed"), panel.keys.toMap())
+    }
+
+    @Test
+    fun `a withheld key is neither shown nor tested until it is confirmed`() {
+        val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl.copy(url = "https://gateway.example/v2/translate")))
+        var tested: String? = null
+        val panel = MachineTranslationPanel(copy, { _, report -> report(KeyAccess.Withheld("https://gateway.example", "secret")) }) { _, key, _ -> tested = key }
+        val note = find(panel, "translate.key.note") as JLabel
+
+        (find(panel, "translate.test") as JButton).doClick()
+        assertNull(tested)
+        assertEquals("", String(panel.keyField.password))
+        assertTrue(note.parent.isVisible && "https://gateway.example" in note.text, note.text)
+
+        (find(panel, "translate.key.confirm") as JButton).doClick()
+        assertEquals(mapOf(deepl.id to "secret"), panel.keys.toMap(), "saved for this address on Apply")
+        assertFalse(note.parent.isVisible)
+        (find(panel, "translate.test") as JButton).doClick()
+        assertEquals("secret", tested)
+    }
+
+    @Test
+    fun `a stored key is asked again once the URL typed points to another address`() {
+        val copy = MachineTranslationSettings.Settings(enabled = true, engines = mutableListOf(deepl))
+        val keys = MemoryKeys().also { deepl.bindKey(it, "secret") }
+        val panel = MachineTranslationPanel(copy, { engine, report -> report(engine.keyAccess(keys)) }) { _, _, _ -> }
+        val url = find(panel, PluginBundle.message("settings.translate.url")) as JTextField
+        fun leaveUrl() = url.focusListeners.forEach { it.focusLost(java.awt.event.FocusEvent(url, java.awt.event.FocusEvent.FOCUS_LOST)) }
+        assertEquals("secret", String(panel.keyField.password))
+
+        url.text = "https://api.deepl.com/v2/translate"
+        leaveUrl()
+        assertEquals("", String(panel.keyField.password))
+        assertTrue(panel.keys.isEmpty())
+
+        url.text = deepl.url
+        leaveUrl()
+        assertEquals("secret", String(panel.keyField.password))
     }
 
     private fun engines(vararg ids: String) = ids.map { EngineState.of(TranslationEngines.preset(it)!!) }.toMutableList()
