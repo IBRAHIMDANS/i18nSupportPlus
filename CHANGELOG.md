@@ -29,6 +29,7 @@
 - [Tool window] **Go from a key to the code**: *Show Usages*, on a right-click in the Table or the Tree, lists the calls of the key; a single one opens at once.
 - [Tool window] **Find the texts nobody translated**: the Table's *Same as reference* filter keeps the keys where a language repeats the reference text, as the *Untranslated value* inspection reports them.
 - [Tool window] **Rename, move and delete a key from the Tree**: its context menu has the same actions as the Table, and renames a whole group of keys.
+- [MCP] **An AI agent can internationalize your application**: `i18n_hardcoded_texts` lists the hard-coded texts of a file, a folder or the project, with the key *Internationalize…* would give each.
 
 ### Fixes
 
