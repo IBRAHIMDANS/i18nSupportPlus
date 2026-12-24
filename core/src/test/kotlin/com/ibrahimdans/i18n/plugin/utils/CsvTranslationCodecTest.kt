@@ -79,6 +79,20 @@ class CsvTranslationCodecTest {
         assertEquals(listOf(listOf("key"), listOf("a", "b;c")), parse("key\na,b;c"))
     }
 
+    // ── Formula guard ─────────────────────────────────────────────────────────
+
+    @Test
+    fun aValueASpreadsheetWouldRunIsGuardedAndReadsBackAsItWas() {
+        val values = listOf("=SUM(A1)", "-5 %", "+33", "@here", "'=quoted", "''-", "'plain", "'", "a=b")
+
+        for (value in values) {
+            val csv = encode(listOf("en"), mapOf("k" to mapOf("en" to value)))
+            assertEquals(listOf("k", value), parse(csv)[1], value)
+        }
+        assertTrue(encode(listOf("en"), mapOf("k" to mapOf("en" to "=SUM(A1)"))).endsWith("k,'=SUM(A1)"))
+        assertTrue(encode(listOf("en"), mapOf("k" to mapOf("en" to "-5 %"))).endsWith("k,'-5 %"))
+    }
+
     // ── Decoding ──────────────────────────────────────────────────────────────
 
     @Test

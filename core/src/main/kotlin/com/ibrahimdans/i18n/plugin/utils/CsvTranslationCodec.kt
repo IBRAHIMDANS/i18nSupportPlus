@@ -24,6 +24,9 @@ object CsvTranslationCodec {
 
     private const val SEPARATORS = ",;\t"
 
+    /** What makes a spreadsheet run a cell as a formula. */
+    private const val FORMULA_STARTS = "=+-@\t\r"
+
     /** One value to write during import: [key] in [locale] goes from [current], null when it has none, to [value]. */
     data class ImportEntry(val key: String, val locale: String, val value: String, val current: String?) {
         val isCreation: Boolean get() = current.isNullOrEmpty()
@@ -49,7 +52,7 @@ object CsvTranslationCodec {
     fun encode(locales: List<String>, translations: Map<String, Map<String, String>>): String {
         val header = listOf(KEY_COLUMN) + locales
         val rows = translations.keys.sorted().map { key ->
-            listOf(key) + locales.map { locale -> translations[key]?.get(locale) ?: "" }
+            (listOf(key) + locales.map { locale -> translations[key]?.get(locale) ?: "" }).map(::guardFormula)
         }
         return encodeRows(listOf(header) + rows)
     }
@@ -57,6 +60,19 @@ object CsvTranslationCodec {
     /** [rows] as CSV, each field quoted when it needs to be. */
     fun encodeRows(rows: List<List<String>>): String =
         rows.joinToString("\r\n") { row -> row.joinToString(",") { escape(it) } }
+
+    /**
+     * [text] kept a text by a spreadsheet: an apostrophe is put before what it would run as a formula.
+     * A text already starting with apostrophes then such a character gets one more, so that
+     * [unguardFormula] gives every text back as it was.
+     */
+    fun guardFormula(text: String): String = if (isFormulaLike(text)) "'$text" else text
+
+    private fun unguardFormula(cell: String): String =
+        if (cell.startsWith('\'') && isFormulaLike(cell)) cell.substring(1) else cell
+
+    private fun isFormulaLike(text: String): Boolean =
+        text.firstOrNull { it != '\'' }?.let { it in FORMULA_STARTS } == true
 
     private fun escape(field: String): String =
         if (field.any { it == ',' || it == '"' || it == '\n' || it == '\r' })
@@ -81,7 +97,7 @@ object CsvTranslationCodec {
     /**
      * Parses CSV [text] into records. Handles quoted fields containing commas,
      * doubled quotes and newlines. Accepts both \r\n and \n line endings. The separator is the first of `,`, `;`
-     * and tab found in the header.
+     * and tab found in the header, and the apostrophe [guardFormula] added is removed.
      *
      * A leading byte order mark is dropped: Excel saves "CSV UTF-8" with one,
      * so a file the plugin exported and the translator edited came back with a
@@ -98,7 +114,7 @@ object CsvTranslationCodec {
         var i = if (text.startsWith(BOM)) 1 else 0
         val separator = separatorOf(text, i)
 
-        fun endField() { record.add(field.toString()); field.clear() }
+        fun endField() { record.add(unguardFormula(field.toString())); field.clear() }
         fun endRecord() { endField(); records.add(record.toList()); record.clear() }
 
         while (i < text.length) {

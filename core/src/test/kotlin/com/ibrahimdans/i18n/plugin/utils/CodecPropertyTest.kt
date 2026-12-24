@@ -28,7 +28,7 @@ class CodecPropertyTest {
 
     private val locales = listOf("en", "fr")
 
-    private val tricky = listOf(",", "\"", "\n", "\r", "&", "<", ">", "]]>", "'", "\t", " ", "é", "😀", "{", "}", "a", "b", "Z", "0")
+    private val tricky = listOf(",", "\"", "\n", "\r", "&", "<", ">", "]]>", "'", "\t", " ", "é", "😀", "{", "}", "a", "b", "Z", "0", ";", "=", "+", "-", "@")
 
     /**
      * A unit id is an attribute: XML turns its tabs and line breaks into spaces, and parse skips a
