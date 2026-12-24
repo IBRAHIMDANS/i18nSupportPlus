@@ -77,7 +77,7 @@ class TranslationHistoryLoader(
             // A commit that left the file as it was: same values, no parse.
             if (text != previousText) {
                 // A version that does not parse (a merge in progress committed by mistake) is skipped.
-                val values = if (text == null) emptyMap() else format.parse(text, extension)?.let(::flatten) ?: return@forEachIndexed
+                val values = if (text == null) emptyMap() else format.parse(text, extension)?.let { flatten(it, extension) } ?: return@forEachIndexed
                 previousValues = values
                 previousText = text
             }
@@ -86,16 +86,20 @@ class TranslationHistoryLoader(
         return FileHistory(versions, truncated)
     }
 
-    /** The texts of [tree] by key path. A blank one is no value yet: filling it is no change of the source. */
-    private fun flatten(tree: Tree<ParsedNode>): Map<List<String>, String> {
+    /** The texts of [tree] by key path. A blank one or a `null` is no value yet: filling it is no change of the source. */
+    private fun flatten(tree: Tree<ParsedNode>, extension: String): Map<List<String>, String> {
         val result = linkedMapOf<List<String>, String>()
         fun walk(node: Tree<ParsedNode>, path: List<String>) {
             if (node.isTree()) node.entries().orEmpty().forEach { (name, child) -> walk(child, path + name) }
-            else node.value().value?.let { if (path.isNotEmpty() && it.isNotBlank()) result[path] = it }
+            else node.value().takeUnless { extension in WITH_NULL && isNull(it) }?.value?.let { if (path.isNotEmpty() && it.isNotBlank()) result[path] = it }
         }
         walk(tree, emptyList())
         return result
     }
+
+    /** Whether [node] is a `null`, which the trees read as that word: a quoted "null" is longer than its text. */
+    private fun isNull(node: ParsedNode): Boolean =
+        node.value?.lowercase() in NULLS && node.valueSpan.end - node.valueSpan.start == node.value?.length
 
     companion object {
         /** How many commits of a file's history are read. */
@@ -103,6 +107,10 @@ class TranslationHistoryLoader(
 
         private val FORMATS = ParsedFormat.entries +
             listOf(ParsedFormat.PO, ParsedFormat.PHP, ParsedFormat.ARB, ParsedFormat.PROPERTIES, ParsedFormat.XLIFF)
+
+        /** The formats with a `null`; elsewhere, `null` written plainly is a text. */
+        private val WITH_NULL = setOf("json", "json5", "yml", "yaml", "php")
+        private val NULLS = setOf("null", "~")
 
         private fun extensionOf(path: String): String = path.substringAfterLast('.', "").lowercase()
 
