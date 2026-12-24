@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.awt.Container
 import javax.swing.JTable
+import javax.swing.RowSorter
+import javax.swing.SortOrder
 import javax.swing.text.JTextComponent
 
 /**
@@ -61,6 +63,41 @@ class TableViewPanelReloadTest : PlatformBaseTest() {
         Assertions.assertEquals("typed", table.getValueAt(0, 1) as String)
         Assertions.assertEquals("Un", table.getValueAt(0, 2) as String)
     }
+
+    @Test
+    fun `a reload keeps the user's sort and the selected cell, a locale added in front included`() {
+        stub(listOf("en", "fr"), "a" to mapOf("en" to "A", "fr" to "A"), "b" to mapOf("en" to "B", "fr" to "B"))
+        val panel = TableViewPanel(project)
+        val table = tableOf(panel)
+        reload(panel)
+        table.rowSorter.sortKeys = listOf(RowSorter.SortKey(1, SortOrder.DESCENDING))
+        table.changeSelection(rowOf(table, "a"), 2, false, false)
+
+        stub(listOf("de", "en", "fr"), "a" to mapOf("en" to "A"), "b" to mapOf("en" to "B"), "c" to mapOf("en" to "C"))
+        reload(panel)
+
+        val sort = table.rowSorter.sortKeys.first()
+        Assertions.assertEquals("en", table.model.getColumnName(sort.column))
+        Assertions.assertEquals(SortOrder.DESCENDING, sort.sortOrder)
+        Assertions.assertEquals("c", table.getValueAt(0, 0) as String)
+        Assertions.assertEquals(listOf(rowOf(table, "a")), table.selectedRows.toList())
+        Assertions.assertEquals("fr", table.getColumnName(table.selectedColumn))
+    }
+
+    @Test
+    fun `an untouched sort follows the namespace column a reload brings`() {
+        stub(listOf("en"), "a" to mapOf("en" to "A"))
+        val panel = TableViewPanel(project)
+        val table = tableOf(panel)
+        reload(panel)
+
+        stub(listOf("en"), "a" to mapOf("en" to "A"), "auth:login" to mapOf("en" to "Log in"))
+        reload(panel)
+
+        Assertions.assertEquals(listOf(0, 1), table.rowSorter.sortKeys.map { it.column })
+    }
+
+    private fun rowOf(table: JTable, key: String): Int = (0 until table.rowCount).first { table.getValueAt(it, 0) == key }
 
     private fun type(table: JTable, row: Int, column: Int, text: String) {
         Assertions.assertTrue(table.editCellAt(row, column))

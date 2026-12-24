@@ -45,6 +45,7 @@
 - [Checks] **Merging two keys no longer deletes a group** named as the merged key in another language, and is refused where the key cannot be deleted.
 - [Delete] **Deleting a key where it is not supported says so**: in `.properties`, PHP and other formats than JSON and YAML, the dialog closed as if the key was gone.
 - [Tool window] **The Table no longer drops what you are typing** when a translation file changes: it updates once you finish or cancel the edit.
+- [Tool window] **The Table keeps your sort and your selection** when it reloads.
 - [Git] **Comparing with a branch no longer lists what that branch changed since yours started**: those keys were shown as changes of your own.
 - [Git] **Retranslate Lagging… reuses your existing translations** and says how much text is sent before a large request, as *Fill Missing Translations* does.
 - [Move] **Moving a key to another namespace updates every call**, wherever the key is used, and tells the calls it cannot rewrite.
