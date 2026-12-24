@@ -82,6 +82,15 @@ class TableContextMenuTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a fuzzy draft is among the values the selected keys lack`() {
+        val host = host()
+        host.rows = listOf(TranslationRow("b", mapOf("en" to "B", "fr" to "Bf"), fuzzy = setOf("fr")))
+        host.table.changeSelection(1, 0, false, false)
+
+        Assertions.assertEquals(mapOf("fr" to listOf("b")), menu(host).selectedToTranslate("en"))
+    }
+
+    @Test
     fun `without reviews the menu offers no review decision`() {
         Assertions.assertTrue(menu(host()).reviewMenuItems().isEmpty())
     }

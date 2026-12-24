@@ -211,7 +211,7 @@ internal class TableContextMenu(
         if (columns.isNotEmpty()) return columns.associateWith { keys }
         val rows = host.rows.filter { it.key in keys }
         return host.shownLocales.filter { it != source }
-            .associateWith { locale -> rows.filter { it.values[locale].isNullOrBlank() }.map { it.key } }
+            .associateWith { locale -> rows.filter { it.values[locale].isNullOrBlank() || locale in it.fuzzy }.map { it.key } }
             .filterValues { it.isNotEmpty() }
     }
 
