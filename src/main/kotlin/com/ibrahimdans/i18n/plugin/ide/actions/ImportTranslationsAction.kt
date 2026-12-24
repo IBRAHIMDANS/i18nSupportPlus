@@ -1,7 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
-import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
@@ -18,7 +18,6 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.readAction
-import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.diagnostic.Logger
 import com.intellij.openapi.fileChooser.FileChooser
 import com.intellij.openapi.fileChooser.FileChooserDescriptorFactory
@@ -46,7 +45,7 @@ import javax.swing.table.DefaultTableModel
  * same records, so both go through one import plan. Shows a mandatory preview of what
  * will be created and updated before writing anything; unknown keys and
  * unknown locale columns are reported and never written. All writes run in
- * a single WriteCommandAction (one undo step).
+ * a single command, one undo step ([TranslationBatch]).
  */
 class ImportTranslationsAction : AnAction() {
 
@@ -127,12 +126,12 @@ class ImportTranslationsAction : AnAction() {
         }
 
         /**
-         * Applies all planned entries in one WriteCommandAction (single undo step). The summary counts
-         * the values written and names the entries no file took ([routePlan]); [done] tells what was done
+         * Applies all planned entries in one command ([TranslationBatch]). The summary counts the values
+         * written and names those no file took ([routePlan]) or that were refused, with why; [done] tells what was done
          * before, the keys renamed or the files created by an export's import.
          */
         internal suspend fun applyPlan(project: Project, plan: ImportPlan, scope: ModuleScope, done: List<String> = emptyList()) {
-            val routed = withBackgroundProgress(project, PluginBundle.message("action.import.progress.title"), cancellable = false) {
+            val (routed, refused) = withBackgroundProgress(project, PluginBundle.message("action.import.progress.title"), cancellable = false) {
                 val config = Settings.getInstance(project).config()
                 // Scoped to the chosen module: writing against the project-wide source
                 // list would route a value into another module's file sharing the same
@@ -145,23 +144,19 @@ class ImportTranslationsAction : AnAction() {
                     }
                 }
 
-                withContext(Dispatchers.EDT) {
-                    val viewModel = DialogViewModel(project)
-                    WriteCommandAction.runWriteCommandAction(
-                        project, PluginBundle.message("action.import.command"), null,
-                    {
-                        for ((source, fullKey, entry) in routed.writes) {
-                            viewModel.saveTranslation(source, fullKey, entry.value)
-                        }
-                    })
+                val results = withContext(Dispatchers.EDT) {
+                    TranslationBatch.write(
+                        project, routed.writes.map { TranslationBatch.Entry(it.source, it.fullKey, it.entry.value) },
+                        PluginBundle.message("action.import.command"),
+                    )
                 }
-                routed
+                routed to routed.writes.map { it.entry }.zip(results).filter { (_, result) -> result.refused }
             }
-            LOG.info("Import Translations: ${routed.writes.size} values written, ${routed.unrouted.size} without a file")
+            LOG.info("Import Translations: ${routed.writes.size - refused.size} values written, ${refused.size} refused, ${routed.unrouted.size} without a file")
             withContext(Dispatchers.EDT) {
                 Messages.showInfoMessage(
                     project,
-                    (done + summaryOf(plan, routed)).joinToString("\n"),
+                    (done + summaryOf(plan, routed, refused)).joinToString("\n"),
                     PluginBundle.message("action.import.title")
                 )
             }
@@ -185,16 +180,20 @@ class ImportTranslationsAction : AnAction() {
         }
 
         /**
-         * What the import did — the values of [routed] written, the entries no file took — or, with
+         * What the import did — the values of [routed] written but the [refused] ones, the entries no file took — or, with
          * no [routed] plan, that there was nothing to apply; then the keys and locale columns the
          * file holds that the project does not know.
          */
-        internal fun summaryOf(plan: ImportPlan, routed: RoutedPlan?): String = buildString {
+        internal fun summaryOf(plan: ImportPlan, routed: RoutedPlan?, refused: List<Pair<ImportEntry, WriteResult>> = emptyList()): String = buildString {
             if (routed == null) append(PluginBundle.message("action.import.summary.nothing"))
             else {
-                val written = routed.writes.map { it.entry }
+                val written = routed.writes.map { it.entry } - refused.map { it.first }.toSet()
                 val creations = written.count { it.isCreation }
                 append(PluginBundle.message("action.import.summary.applied", written.size, creations, written.size - creations))
+                WriteResult.describe(refused.map { (entry, result) -> "${entry.key} (${entry.locale})" to result }).forEach {
+                    append("\n")
+                    append(PluginBundle.message("write.refused.message", it))
+                }
                 if (routed.unrouted.isNotEmpty()) {
                     append("\n")
                     append(

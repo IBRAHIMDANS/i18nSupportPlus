@@ -35,6 +35,7 @@
 
 ### Fixes
 
+- [Import] **The import summary counts only what was written**, and names the values refused with the reason. Files under a VCS that locks them are checked out first, and one Ctrl+Z undoes the import in every file.
 - [Sync Keys] **A read-only file no longer stops Sync Keys halfway**: files under a VCS that locks them are checked out first, one Ctrl+Z undoes every file, and the keys that could not be added are named.
 - [Extraction] **A text stays in the code when no translation file takes its key**, and a message says why: it was replaced by a key that did not exist, for example with a TypeScript catalogue built from other objects.
 - [Translations] **A translation that could not be written tells why**, with the file or the key it concerns, when you save it from the dialog or fill several at once.
