@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.json.JsonElementTree
 import com.ibrahimdans.i18n.extensions.localization.yaml.PseudoYaml
+import com.ibrahimdans.i18n.plugin.format.PropertiesBundle
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
@@ -193,15 +194,17 @@ class GeneratePseudoLocaleAction : AnAction() {
         }
 
         /**
-         * Where [source], a file of [reference], is mirrored for [locale], and what it holds; null
-         * for a format other than JSON or YAML, or a path in which no part names the locale.
+         * Where [source], a file of [reference], is mirrored for [locale], and what it holds; null for a path
+         * in which no part names the locale, and for a format whose files are not read here (other than JSON or
+         * YAML) or, [empty], not created ([com.ibrahimdans.i18n.FormatWrites.emptyFile]).
          */
         private fun pseudoFileOf(source: LocalizationSource, reference: String, locale: String, empty: Boolean = false): PseudoFile? {
-            val psiFile = ModuleSources.readableFile(source) ?: return null
+            val readable = ModuleSources.readableFile(source)
+            val psiFile = readable ?: source.tree?.value()?.containingFile?.takeIf { empty } ?: return null
             val file = psiFile.virtualFile ?: return null
             val yaml = file.extension?.lowercase() in YAML_EXTENSIONS
             // An empty mapping, `{}`, is read the same in JSON and in YAML.
-            val text = if (empty) "{}\n" else {
+            val text = if (empty) { if (readable != null) "{}\n" else source.localization.writes().emptyFile ?: return null } else {
                 val style = PseudoLocalizer.styleOf(locale)
                 val localize = { value: String -> PseudoLocalizer.localize(value, style) }
                 val root = when (val element = TranslationPsi.rootOf(psiFile)) {
@@ -210,6 +213,11 @@ class GeneratePseudoLocaleAction : AnAction() {
                     else -> PseudoYaml.node(element, localize)
                 } as? Map<String, Any> ?: emptyMap()
                 if (yaml) toYaml(root) else toJson(root)
+            }
+            // A resource bundle's language ends its name, spelled as Java does: `messages_pt_BR.properties`.
+            if (file.extension == PropertiesBundle.EXTENSION) {
+                val name = "${PropertiesBundle.nameOf(file.nameWithoutExtension).base}_${locale.replace('-', '_')}.${file.extension}"
+                return PseudoFile(emptyList(), file.parent ?: return null, name, text)
             }
             if (source.isLocaleNamedFile()) {
                 val parent = file.parent ?: return null
