@@ -10,6 +10,7 @@ import com.ibrahimdans.i18n.plugin.utils.isLocaleNamedFile
  * Represents a single row in the translation table.
  *
  * @param usageCount Number of usages found in source code.
+ *   -4 = shares its text through a YAML anchor ([KeyUsageCounts.SHARED_USAGE]),
  *   -3 = kept by a rule of the project's keep list ([KeyUsageCounts.KEPT_USAGE]),
  *   -2 = reached only through a runtime-built key ([KeyUsageCounts.DYNAMIC_USAGE]),
  *   -1 = not yet scanned, 0 = orphan (unused), ≥1 = used.

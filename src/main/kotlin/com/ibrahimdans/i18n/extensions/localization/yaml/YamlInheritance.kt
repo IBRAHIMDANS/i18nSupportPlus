@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.extensions.localization.yaml
 
+import com.ibrahimdans.i18n.plugin.utils.ancestors
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.util.CachedValueProvider
@@ -33,6 +34,32 @@ internal object YamlInheritance {
         val shared: Set<YAMLValue> = if ('&' !in file.viewProvider.contents) emptySet()
             else PsiTreeUtil.findChildrenOfType(file, YAMLAlias::class.java).mapNotNullTo(HashSet()) { it.reference?.resolve()?.markedValue }
         CachedValueProvider.Result.create(shared, file)
+    }
+
+    /**
+     * Those of [properties] that cannot be deleted, all of them together: an alias or a merge that stays refers to
+     * an anchor on or under them, and the file could no longer be read. A key whose last entries go goes with them.
+     */
+    fun anchoring(properties: Collection<YAMLKeyValue>): Set<YAMLKeyValue> =
+        properties.groupBy { it.containingFile }.flatMapTo(HashSet()) { (file, inFile) ->
+            if (sharedValues(file).isEmpty()) emptyList<YAMLKeyValue>() else anchoringIn(file, inFile)
+        }
+
+    private fun anchoringIn(file: PsiFile, properties: List<YAMLKeyValue>): List<YAMLKeyValue> {
+        val deleted: MutableSet<PsiElement> = properties.toHashSet()
+        for (property in properties) {
+            var mapping = property.parent as? YAMLMapping
+            while (mapping != null && mapping.keyValues.all { it in deleted }) {
+                val owner = mapping.parent as? YAMLKeyValue ?: break
+                deleted += owner
+                mapping = owner.parent as? YAMLMapping
+            }
+        }
+        fun deletedWith(element: PsiElement): PsiElement? = element.ancestors(true).lastOrNull { it in deleted }
+        val anchors = PsiTreeUtil.findChildrenOfType(file, YAMLAlias::class.java)
+            .filter { deletedWith(it) == null }
+            .mapNotNull { alias -> alias.reference?.resolve()?.markedValue?.let(::deletedWith) }
+        return properties.filter { deletedWith(it) in anchors }
     }
 
     /** The keys of [mapping] in order, merged ones in place of their `<<`: its own win, then the first merge naming a key. */

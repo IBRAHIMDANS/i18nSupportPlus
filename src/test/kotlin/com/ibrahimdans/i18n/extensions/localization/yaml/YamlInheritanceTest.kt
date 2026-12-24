@@ -4,11 +4,14 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.format.YamlTranslationTree
 import com.ibrahimdans.i18n.plugin.ide.actions.DeleteI18nKeyAction
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyMerge
+import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
 import com.ibrahimdans.i18n.plugin.ide.actions.MoveI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.actions.RenameI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.actions.TranslationKeyDeletion
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.UnusedTranslationKeyInspection
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.OrphanKeyDeleter
+import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableKeyActions
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
@@ -17,10 +20,13 @@ import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialog
 import com.intellij.openapi.ui.TestDialogManager
+import com.intellij.openapi.ui.TestInputDialog
 import com.intellij.psi.PsiManager
+import com.intellij.testFramework.PlatformTestUtil
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -154,7 +160,7 @@ class YamlInheritanceTest : PlatformBaseTest() {
 
         Assertions.assertEquals(setOf("common:heading", "common:lone", "common:plain"), counts.filterValues { it == 0 }.keys, "$counts")
         Assertions.assertEquals(1, counts["common:menu.save"])
-        Assertions.assertEquals(KeyUsageCounts.NOT_SCANNED, counts["common:defaults.save"])
+        Assertions.assertEquals(KeyUsageCounts.SHARED_USAGE, counts["common:defaults.save"])
         Assertions.assertEquals(
             PluginBundle.message("action.merge.shared", "common:defaults.save"),
             KeyMerge.plan(project, null, "common:defaults.save", "common:menu.save").refusal,
@@ -172,5 +178,85 @@ class YamlInheritanceTest : PlatformBaseTest() {
             .map { it.text }
 
         Assertions.assertEquals(listOf("open", "lone", "plain"), reported)
+    }
+
+    /** What [action] tells in its dialogs, each answered by OK. */
+    private fun told(action: () -> Unit): List<String> {
+        val messages = mutableListOf<String>()
+        TestDialogManager.setTestDialog { message -> messages += message; Messages.OK }
+        try {
+            action()
+        } finally {
+            TestDialogManager.setTestDialog(TestDialog.DEFAULT)
+        }
+        return messages
+    }
+
+    @Test
+    fun aKeyWhoseAnchorIsReferredToStaysUnlessItsAliasesGoToo() {
+        addFileToProject(path, anchors)
+        fun refusal(key: String) = ReadAction.compute<String?, RuntimeException> { DeleteI18nKeyAction.planOf(project, key, null).refusal }
+
+        Assertions.assertEquals(PluginBundle.message("action.key.anchored", "common:title", "en/common.yml"), refusal("common:title"))
+        // The last key of `defaults` takes it along, and its anchor with it.
+        Assertions.assertNotNull(refusal("common:defaults.save"))
+        Assertions.assertNull(refusal("common:lone"))
+        Assertions.assertNull(refusal("common:heading"))
+
+        val deletion = TranslationKeyDeletion.delete(project, listOf("common:title", "common:defaults.save"))
+        Assertions.assertEquals(0, deletion.entries)
+        Assertions.assertEquals(setOf("common:title", "common:defaults.save"), deletion.anchored.keys)
+        val messages = told {
+            PlatformTestUtil.waitForPromise(OrphanKeyDeleter(project).delete(KeysSynchronizer().buildFullKey("common:title")))
+        }
+        Assertions.assertEquals(listOf(PluginBundle.message("action.key.anchored", "common:title", "en/common.yml")), messages)
+        Assertions.assertEquals(anchors, fileText())
+
+        Assertions.assertEquals(2, TranslationKeyDeletion.deleteKeys(project, listOf("common:title", "common:heading")))
+        Assertions.assertFalse("title" in fileText(), fileText())
+    }
+
+    @Test
+    fun aKeyOfAnAnchoredGroupIsDeletedWhileTheGroupKeepsAnother() {
+        addFileToProject(path, "defaults: &defaults\n  save: Save\n  ok: OK\nmenu:\n  <<: *defaults\n")
+
+        Assertions.assertEquals(1, TranslationKeyDeletion.deleteKeys(project, listOf("common:defaults.save")))
+        Assertions.assertEquals(0, TranslationKeyDeletion.deleteKeys(project, listOf("common:defaults.ok")))
+
+        Assertions.assertTrue("ok: OK" in fileText() && "save" !in fileText(), fileText())
+    }
+
+    @Test
+    fun aMoveTellsWhyAnAnchoredOrInheritedKeyStays() {
+        addFileToProject(path, anchors)
+        addFileToProject("locales/en/other.yml", "x: X\n")
+        val handler = MoveI18nKeyHandler()
+        val title = ReadAction.compute<MoveI18nKeyHandler.ResolvedKey?, RuntimeException> { handler.resolveKey(project, "common:title", null) }!!
+
+        val anchored = told { handler.move(project, title) { _, _, _ -> Assertions.fail("no target to ask for") } }
+        val inherited = told { TableKeyActions(project, null) {}.move("common:menu.save") }
+
+        Assertions.assertEquals(listOf(PluginBundle.message("action.key.anchored", "title", "en/common.yml")), anchored)
+        Assertions.assertEquals(listOf(PluginBundle.message("action.key.inherited", "common:menu.save", "en/common.yml")), inherited)
+        Assertions.assertEquals(anchors, fileText())
+    }
+
+    @Test
+    fun aLevelIsNotRenamedFromTheHeir() {
+        addFileToProject(path, text)
+        myFixture.configureByText("App.js", "export const a = (t) => t('common:menu.s<caret>ub.ok');")
+        TestDialogManager.setTestInputDialog(object : TestInputDialog {
+            override fun show(message: String): String = "renamed"
+            override fun show(message: String, validator: InputValidator?): String = "renamed"
+        })
+        val messages = try {
+            told { RenameI18nKeyHandler().invoke(project, myFixture.editor, myFixture.file, DataContext.EMPTY_CONTEXT) }
+        } finally {
+            TestDialogManager.setTestInputDialog(TestInputDialog.DEFAULT)
+        }
+
+        Assertions.assertEquals(listOf(PluginBundle.message("action.key.inherited", "menu.sub", "en/common.yml")), messages)
+        Assertions.assertEquals(text, fileText())
+        Assertions.assertTrue("common:menu.sub.ok" in myFixture.editor.document.text)
     }
 }

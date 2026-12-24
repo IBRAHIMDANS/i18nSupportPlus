@@ -172,7 +172,7 @@ class DeleteI18nKeyAction : AnAction() {
         private fun refusedInherited(shownKey: String, files: List<String>) =
             refused(shownKey, PluginBundle.message("action.key.inherited", shownKey, files.joinToString()))
 
-        /** The deletion of [keys] in [module], refused when one of their files has a format without deletion, or only inherits them. */
+        /** The deletion of [keys] in [module], refused when one of their files has a format without deletion, only inherits them or refers to their anchor. */
         private fun planOf(project: Project, shownKey: String, keys: List<String>, module: ModuleConfig?, config: Config): Plan {
             val deleter = OrphanKeyDeleter(project, module)
             val fullKeys = keys.map { KeysSynchronizer().buildFullKey(it, config) }
@@ -180,6 +180,8 @@ class DeleteI18nKeyAction : AnAction() {
             if (undeletable.isNotEmpty()) return refused(shownKey, OrphanKeyDeleter.unsupportedMessage(undeletable))
             val inheriting = deleter.inheritingFiles(fullKeys)
             if (inheriting.isNotEmpty()) return refusedInherited(shownKey, inheriting)
+            val anchoring = deleter.anchoringFiles(fullKeys)
+            if (anchoring.isNotEmpty()) return refused(shownKey, TranslationKeyDeletion.anchoredMessage(listOf(shownKey), anchoring))
             return Plan(shownKey, keys, usagesOf(project, keys.toSet(), config), module)
         }
 

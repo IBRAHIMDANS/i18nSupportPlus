@@ -14,7 +14,6 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.OrphanKeyDeleter
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
-import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
 import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
@@ -231,14 +230,17 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
 
     /**
      * Why the key of [leaves] cannot leave its files, or null when it can: no key can be deleted from the format
-     * of one of them, or one holds a group of keys or a list there, which would be written as a text.
+     * of one of them, one holds a group of keys or a list there, which would be written as a text, or another key
+     * refers to its YAML anchor.
      */
     private fun sourceRefusal(leaves: List<PsiElement>, keyPath: String): String? = ReadAction.compute<String?, RuntimeException> {
         val undeletable = OrphanKeyDeleter.undeletableFilesOf(leaves)
         val groups = TranslationPsi.fileNames(leaves.filterNot(TranslationPsi::isSingleValue))
+        val anchoring = TranslationPsi.fileNames(TranslationPsi.anchoring(leaves.mapNotNull { TranslationPsi.propertyOf(it) }))
         when {
             undeletable.isNotEmpty() -> OrphanKeyDeleter.unsupportedMessage(undeletable)
             groups.isNotEmpty() -> PluginBundle.message("action.key.group", keyPath, groups.joinToString())
+            anchoring.isNotEmpty() -> TranslationKeyDeletion.anchoredMessage(listOf(keyPath), anchoring)
             else -> null
         }
     }
@@ -376,19 +378,28 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val config = Settings.getInstance(project).config()
         val sources = ModuleSources.sourcesOf(project, module)
         val group = PluralKey.stripSuffix(key, config.pluralSeparator)
-        val keys = if (group == key) listOf(key)
-            else TranslationDataLoader.loadAllTranslations(project, module).keys.filter { it != group && PluralKey.stripSuffix(it, config.pluralSeparator) == group }
+        val keys = formsOf(project, key, module, config)
         // Moved in all its locales or in none: one inheriting the key has nothing of its own to move.
-        val inherited = keys.any {
-            TranslationKeyDeletion.inheritingFilesOf(KeysSynchronizer().buildFullKey(it, config), TranslationFileRouting.filesOf(it, sources, config)).isNotEmpty()
-        }
-        if (inherited) return null
+        if (TranslationKeyDeletion.inheritingFilesOf(sources, keys, config).isNotEmpty()) return null
         val leaves = keys.flatMap { TranslationKeyDeletion.leafProperties(sources, it, config) }
             // A group of keys in one locale is kept, for [move] to refuse it.
             .mapNotNull { TranslationPsi.entryOf(it)?.literal ?: TranslationPsi.valueOf(it) }
         val source = leaves.firstOrNull()?.containingFile?.let(TranslationFileScope::sourceOf) ?: return null
         val namespace = TranslationDataLoader.extractNamespace(source, config.defaultNamespaces().first())
         return ResolvedKey(leaves.first(), KeySpelling.segmentsOf(group, config).map { Literal(it) }, mapOf(namespace to leaves))
+    }
+
+    /** The files only inheriting [key], a row of the table, or a form of its plural: why [resolveKey] finds nothing to move. Needs a read action. */
+    internal fun inheritingFiles(project: Project, key: String, module: ModuleConfig?): List<String> {
+        val config = Settings.getInstance(project).config()
+        return TranslationKeyDeletion.inheritingFilesOf(ModuleSources.sourcesOf(project, module), formsOf(project, key, module, config), config)
+    }
+
+    /** [key], or every form of the group it is a plural form of. */
+    private fun formsOf(project: Project, key: String, module: ModuleConfig?, config: Config): List<String> {
+        val group = PluralKey.stripSuffix(key, config.pluralSeparator)
+        return if (group == key) listOf(key)
+            else TranslationDataLoader.loadAllTranslations(project, module).keys.filter { it != group && PluralKey.stripSuffix(it, config.pluralSeparator) == group }
     }
 
     /**

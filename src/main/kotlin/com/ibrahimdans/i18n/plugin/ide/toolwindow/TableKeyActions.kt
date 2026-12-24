@@ -68,8 +68,13 @@ internal class TableKeyActions(private val project: Project, private val module:
         DeleteI18nKeyAction.confirmAndDelete(project, plan, title, refresh)
     }
 
-    private fun notFound(key: String, title: String) =
-        Messages.showInfoMessage(project, PluginBundle.message("toolwindow.table.key.unavailable", key), title)
+    /** Says why [key] cannot be renamed or moved: a file has it written under another key, or none holds it. */
+    private fun notFound(key: String, title: String) {
+        val inheriting = reading(title) { MoveI18nKeyHandler().inheritingFiles(project, key, module) }
+        val reason = if (inheriting.isEmpty()) PluginBundle.message("toolwindow.table.key.unavailable", key)
+            else PluginBundle.message("action.key.inherited", key, inheriting.joinToString())
+        Messages.showInfoMessage(project, reason, title)
+    }
 
     /** [read] off the EDT, in a read action: finding a key reads every translation file. */
     private fun <T> reading(title: String, read: () -> T): T =

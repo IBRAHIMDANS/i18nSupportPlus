@@ -426,6 +426,7 @@ class KeyMaintenanceTools(private val project: Project) {
         KeyUsageCounts.KEPT_USAGE -> KEPT
         KeyUsageCounts.DYNAMIC_USAGE -> DYNAMIC
         KeyUsageCounts.NOT_SCANNED -> NOT_SEARCHABLE
+        KeyUsageCounts.SHARED_USAGE -> SHARED
         else -> null
     }
 
@@ -438,7 +439,8 @@ class KeyMaintenanceTools(private val project: Project) {
         if (plan.keys.isEmpty()) return DeleteResult(emptyList(), 0, plan.rejected)
         if (plan.stamps.changed()) throw Refused(DELETE_CHANGED)
         val deletion = TranslationKeyDeletion.delete(project, plan.keys, plan.module)
-        val left = deletion.left.mapValues { (_, files) -> "Not deleted: keys cannot be deleted from ${files.joinToString()} yet, remove it there by hand" }
+        val left = deletion.left.mapValues { (_, files) -> "Not deleted: keys cannot be deleted from ${files.joinToString()} yet, remove it there by hand" } +
+            deletion.anchored.mapValues { (_, files) -> "Not deleted: other keys refer to its YAML anchor in ${files.joinToString()}, give them their own text first" }
         return DeleteResult((plan.keys - left.keys).sorted(), deletion.entries, (plan.rejected + left).toSortedMap())
     }
 
@@ -482,7 +484,8 @@ class KeyMaintenanceTools(private val project: Project) {
         const val UNKNOWN_KEY = "No translation holds this key in this module"
         const val KEPT = "Kept by the project's keep list (Keys used outside the code)"
         const val DYNAMIC = "May be built at runtime by a dynamic key, such as t(`status.\${kind}`)"
-        const val NOT_SEARCHABLE = "Its usages cannot be searched (a Flutter ARB key read from Dart, or a text several keys share through a YAML anchor): never deleted"
+        const val NOT_SEARCHABLE = "Its usages cannot be searched (Flutter ARB key read from Dart): never deleted"
+        const val SHARED = "Shares its text with other keys through a YAML anchor: never deleted"
         const val DUPLICATE = "Not created: the reference value is already held by another key; use it, or call again with allowDuplicate=true:"
         const val BY_KEY = "key"
         const val BY_VALUE = "value"

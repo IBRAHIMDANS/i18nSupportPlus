@@ -111,6 +111,9 @@ internal object YamlTranslationPsi {
             generateSequence(property.parent) { it.parent }.takeWhile { it !is PsiFile }.any { it in shared }
     }
 
+    /** See [com.ibrahimdans.i18n.plugin.utils.TranslationPsi.anchoring]. */
+    fun anchoring(properties: Collection<PsiElement>): Set<PsiElement> = YamlInheritance.anchoring(properties.filterIsInstance<YAMLKeyValue>())
+
     /** Every string leaf of [file]'s first document into [result], keyed by its path of key names, those merged or aliased included. */
     fun collectLeaves(file: PsiFile, result: MutableMap<List<String>, String>) {
         (rootMapping(file) as? YAMLMapping)?.let { collect(it, emptyList(), result) }

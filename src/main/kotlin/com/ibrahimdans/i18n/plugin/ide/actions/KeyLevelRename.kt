@@ -91,9 +91,13 @@ internal class KeyLevelRename(
      * inherits it: the name is then written under another key, and every key inheriting it would change.
      */
     private val levelNodes: List<PsiElement> by lazy {
-        val nodes = sources.flatMap { source -> treesAt(source, path) }
-        if (nodes.any { it.isInherited() }) emptyList() else nodes.map { it.value() }
+        if (levelTrees.any { it.isInherited() }) emptyList() else levelTrees.map { it.value() }
     }
+
+    private val levelTrees: List<Tree<PsiElement>> by lazy { sources.flatMap { source -> treesAt(source, path) } }
+
+    /** The files inheriting the level: why a [plan] renames nothing. Needs a read action. */
+    fun inheritingFiles(): List<String> = TranslationPsi.fileNames(levelTrees.filter { it.isInherited() }.map { it.value() })
 
     /** The separator a written key is cut at, or null when keys are flat and a key is one segment. */
     private val separator: String? = config.keySeparator.takeUnless { config.usesFlatKeys() || it.isEmpty() }

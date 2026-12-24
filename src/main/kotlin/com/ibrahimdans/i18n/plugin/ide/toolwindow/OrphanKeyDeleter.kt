@@ -66,7 +66,7 @@ internal class OrphanKeyDeleter(
                 val left = if (sourcesByKey.any { it.second.isNotEmpty() }) deleteFromSources(sourcesByKey) else emptyList()
                 onFinished()
                 if (left.isNotEmpty()) {
-                    Messages.showInfoMessage(project, unsupportedMessage(left), PluginBundle.message("action.delete.key.title"))
+                    Messages.showInfoMessage(project, left.joinToString("\n\n"), PluginBundle.message("action.delete.key.title"))
                 }
             }
             .submit(AppExecutorUtil.getAppExecutorService())
@@ -79,6 +79,10 @@ internal class OrphanKeyDeleter(
     fun inheritingFiles(fullKeys: List<FullKey>): List<String> =
         fullKeys.flatMap { TranslationKeyDeletion.inheritingFilesOf(it, findSources(it)) }.distinct()
 
+    /** The files that deleting [fullKeys] together would break ([TranslationKeyDeletion.anchoredAmong]). Needs a read action. */
+    fun anchoringFiles(fullKeys: List<FullKey>): List<String> =
+        TranslationKeyDeletion.anchoredAmong(fullKeys.associateWith { TranslationKeyDeletion.valuesOf(it, findSources(it)) }).values.flatten().distinct()
+
     /** The files [fullKey] may be in: its namespace's, or the default namespaces' for a key naming none ([TranslationFileRouting]). */
     private fun findSources(fullKey: FullKey): List<LocalizationSource> {
         val sourceService = project.service<LocalizationSourceService>()
@@ -88,7 +92,7 @@ internal class OrphanKeyDeleter(
         return scopeToModule(found)
     }
 
-    /** Deletes the keys and returns the files they could not be deleted from. */
+    /** Deletes the keys and returns why some were left: their files' format, or a YAML anchor another key refers to. */
     private fun deleteFromSources(sourcesByKey: List<KeySources>): List<String> {
         // Collect first, then delete — both in one WriteCommandAction: a single undo restores
         // every key in every locale. Collecting inside it is what grants the PSI walk its read
@@ -107,8 +111,15 @@ internal class OrphanKeyDeleter(
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> {
-                val values = sourcesByKey.flatMap { (fullKey, sources) -> TranslationKeyDeletion.valuesOf(fullKey, sources) }
-                left = undeletableFilesOf(values)
+                val valuesByKey = sourcesByKey.associate { (fullKey, sources) -> fullKey to TranslationKeyDeletion.valuesOf(fullKey, sources) }
+                val anchored = TranslationKeyDeletion.anchoredAmong(valuesByKey)
+                val values = (valuesByKey - anchored.keys).values.flatten()
+                val undeletable = undeletableFilesOf(values)
+                left = listOfNotNull(
+                    undeletable.takeIf { it.isNotEmpty() }?.let { unsupportedMessage(it) },
+                    anchored.takeIf { it.isNotEmpty() }
+                        ?.let { TranslationKeyDeletion.anchoredMessage(it.keys.map(FullKey::source), it.values.flatten()) },
+                )
                 val properties = values.mapNotNull { TranslationPsi.propertyOf(it) }
                 val reviews = ReviewMigration.spotsOf(properties)
                 properties.forEach { if (it.isValid) deletePropertyAndSeparator(it) }

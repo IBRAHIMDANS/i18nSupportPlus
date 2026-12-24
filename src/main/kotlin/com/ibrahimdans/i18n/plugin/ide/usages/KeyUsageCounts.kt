@@ -57,7 +57,7 @@ object KeyUsageCounts {
         return withKept.map { row ->
             when (row.key) {
                 in reached -> row.copy(usageCount = DYNAMIC_USAGE)
-                in shared -> row.copy(usageCount = NOT_SCANNED)
+                in shared -> row.copy(usageCount = SHARED_USAGE)
                 else -> row
             }
         }
@@ -83,4 +83,6 @@ object KeyUsageCounts {
     /** [TranslationRow.usageCount] for a key whose usages cannot be searched, as before any scan. */
     internal const val NOT_SCANNED = -1
     internal const val KEPT_USAGE = -3
+    /** [TranslationRow.usageCount] for a key sharing its text through a YAML anchor: shown as not scanned, for its own reason. */
+    internal const val SHARED_USAGE = -4
 }

@@ -171,6 +171,15 @@ object TranslationPsi {
      */
     fun isShared(property: PsiElement): Boolean = isYaml(property) && YamlTranslationPsi.isShared(property)
 
+    /**
+     * Those of the key-values [properties] that cannot be deleted, all of them together: another key of their file
+     * refers to a YAML anchor they hold, and the file could no longer be read.
+     */
+    fun anchoring(properties: Collection<PsiElement>): Set<PsiElement> {
+        val yaml = properties.filter(::isYaml)
+        return if (yaml.isEmpty()) emptySet() else YamlTranslationPsi.anchoring(yaml)
+    }
+
     /** The value element of [property]: what [childOf] descends into. */
     fun valueOf(property: PsiElement): PsiElement? = when {
         property is JsonProperty -> property.value

@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.ide.dialog.contentWidth
+import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
 import com.ibrahimdans.i18n.plugin.review.Review
 import com.ibrahimdans.i18n.plugin.review.ReviewEvent
 import com.ibrahimdans.i18n.plugin.review.ReviewEventKind
@@ -128,6 +129,7 @@ internal object ReviewBadge {
 
 // Not `const`: these come from the bundle now.
 private val NOT_SCANNED_TOOLTIP = PluginBundle.message("toolwindow.table.usage.not.scanned")
+private val SHARED_TOOLTIP = PluginBundle.message("toolwindow.table.usage.shared.tooltip")
 private val NOT_SCANNED_LABEL = PluginBundle.message("toolwindow.table.usage.pending")
 private val ORPHAN_LABEL = PluginBundle.message("toolwindow.table.usage.orphan")
 private val ORPHAN_TOOLTIP = PluginBundle.message("toolwindow.table.usage.orphan.tooltip")
@@ -292,7 +294,7 @@ internal class UsageCellRenderer(private val viewModel: TableViewModel) : Defaul
             UsageStatus.NOT_SCANNED -> {
                 text = NOT_SCANNED_LABEL
                 icon = AllIcons.General.Information
-                toolTipText = NOT_SCANNED_TOOLTIP
+                toolTipText = if (count == KeyUsageCounts.SHARED_USAGE) SHARED_TOOLTIP else NOT_SCANNED_TOOLTIP
                 if (!isSelected) foreground = NOT_SCANNED_FOREGROUND
             }
 

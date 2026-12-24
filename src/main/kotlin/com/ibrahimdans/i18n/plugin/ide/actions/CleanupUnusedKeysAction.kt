@@ -137,25 +137,35 @@ class CleanupUnusedKeysAction : AnAction() {
 
     /**
      * Deletes [selected] in one command around each module's own: a single undo restores them all. The keys
-     * of a format without deletion are left, and told apart.
+     * of a format without deletion are left, and told apart, as are those another key refers to the anchor of.
      */
     internal fun delete(project: Project, selected: List<Orphan>) {
         var entries = 0
         val left = mutableListOf<List<String>>()
+        val anchored = mutableListOf<Pair<String, List<String>>>()
         CommandProcessor.getInstance().executeCommand(project, {
             selected.groupBy({ it.first }, { it.second.key }).forEach { (module, keys) ->
                 val deletion = TranslationKeyDeletion.delete(project, keys, module)
                 entries += deletion.entries
                 left += deletion.left.values
+                anchored += deletion.anchored.toList()
             }
         }, PluginBundle.message("action.cleanup.command"), null)
-        val deleted = selected.size - left.size
-        LOG.info("Clean Up Keys with No Reference: $deleted keys deleted, $entries locale entries, ${left.size} keys left")
+        val deleted = selected.size - left.size - anchored.size
+        LOG.info("Clean Up Keys with No Reference: $deleted keys deleted, $entries locale entries, ${left.size + anchored.size} keys left")
         if (deleted > 0) {
             PluginNotifications.notify(
                 project,
                 PluginBundle.message("action.cleanup.done", deleted, entries),
                 title = PluginBundle.message("action.cleanup.title")
+            )
+        }
+        if (anchored.isNotEmpty()) {
+            PluginNotifications.notify(
+                project,
+                TranslationKeyDeletion.anchoredMessage(anchored.map { it.first }, anchored.flatMap { it.second }),
+                NotificationType.WARNING,
+                PluginBundle.message("action.cleanup.title")
             )
         }
         if (left.isNotEmpty()) {

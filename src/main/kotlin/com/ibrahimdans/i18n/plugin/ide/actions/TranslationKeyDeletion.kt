@@ -59,6 +59,10 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun valuesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<PsiElement> =
         nodesOf(fullKey, sources).filterNot { it.isTree() || it.isInherited() }.map { it.value() }
 
+    /** The files of [sources] that only inherit one of [keys], as the table spells them. */
+    internal fun inheritingFilesOf(sources: List<LocalizationSource>, keys: Collection<String>, config: Config): List<String> =
+        keys.flatMap { inheritingFilesOf(KeysSynchronizer().buildFullKey(it, config), TranslationFileRouting.filesOf(it, sources, config)) }.distinct()
+
     /** The files of [sources] that only inherit [fullKey] (a YAML merge, or below an alias). */
     internal fun inheritingFilesOf(fullKey: FullKey, sources: List<LocalizationSource>): List<String> =
         TranslationPsi.fileNames(nodesOf(fullKey, sources).filter { it.isInherited() }.map { it.value() })
@@ -86,8 +90,32 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
     internal fun valuesOf(sources: List<LocalizationSource>, key: String, config: Config): List<PsiElement> =
         valuesOf(KeysSynchronizer().buildFullKey(key, config), TranslationFileRouting.filesOf(key, sources, config))
 
-    /** What a deletion did: the locale [entries] deleted, and the keys [left] whole, each with its files no key can be deleted from. */
-    internal class Deletion(val entries: Int, val left: Map<String, List<String>>)
+    /**
+     * Those of the keys of [values], each with its values, that deleting them all would break a file for: another
+     * key refers to a YAML anchor they hold ([TranslationPsi.anchoring]). Each comes with those files. A key is
+     * left whole, so the aliases it holds stay too, and may keep one more.
+     */
+    internal fun <K> anchoredAmong(values: Map<K, List<PsiElement>>): Map<K, List<String>> {
+        val anchored = linkedMapOf<K, List<String>>()
+        while (true) {
+            val properties = (values - anchored.keys).mapValues { (_, found) -> found.mapNotNull { TranslationPsi.propertyOf(it) } }
+            val anchoring = TranslationPsi.anchoring(properties.values.flatten())
+            if (anchoring.isEmpty()) return anchored
+            properties.forEach { (key, held) ->
+                held.filter { it in anchoring }.takeIf { it.isNotEmpty() }?.let { anchored[key] = TranslationPsi.fileNames(it) }
+            }
+        }
+    }
+
+    /** Says that [keys] cannot leave [files], where other keys refer to their anchor. */
+    internal fun anchoredMessage(keys: Collection<String>, files: Collection<String>): String =
+        PluginBundle.message("action.key.anchored", keys.joinToString(), files.distinct().sorted().joinToString())
+
+    /**
+     * What a deletion did: the locale [entries] deleted, and the keys left whole, each with the files that prevent it:
+     * [left], no key can be deleted from them; [anchored], other keys refer to its anchor ([anchoredAmong]).
+     */
+    internal class Deletion(val entries: Int, val left: Map<String, List<String>>, val anchored: Map<String, List<String>>)
 
     /** [delete], for a caller that needs the number of deleted locale entries only. */
     internal fun deleteKeys(project: Project, keys: List<String>, module: ModuleConfig? = null): Int = delete(project, keys, module).entries
@@ -96,19 +124,23 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
      * Deletes every locale's property for each of [keys], in one
      * WriteCommandAction — a single undo restores the whole cleanup, the
      * reviews of the deleted keys included ([ReviewMigration]).
-     * Pure of any UI (testable). A key one of whose files has a format without deletion is left in all of them.
+     * Pure of any UI (testable). A key one of whose files has a format without deletion, or would be broken
+     * by it, is left in all of them.
      *
      * Runs on the EDT, where its callers are: the preview's confirmation, the AI agents' tool, tests.
      */
     internal fun delete(project: Project, keys: List<String>, module: ModuleConfig? = null): Deletion {
-        val (properties, reviews, left) = ReadAction.compute<Triple<List<PsiElement>, List<ReviewSpot>, Map<String, List<String>>>, RuntimeException> {
+        var left = emptyMap<String, List<String>>()
+        var anchored = emptyMap<String, List<String>>()
+        val (properties, reviews) = ReadAction.compute<Pair<List<PsiElement>, List<ReviewSpot>>, RuntimeException> {
             // One source load for the whole batch, not one per key; [module]'s files only.
             val sources = ModuleSources.sourcesOf(project, module)
             val config = Settings.getInstance(project).config()
             val values = keys.associateWith { valuesOf(sources, it, config) }
-            val undeletable = values.mapValues { OrphanKeyDeleter.undeletableFilesOf(it.value) }.filterValues { it.isNotEmpty() }
-            val found = (values - undeletable.keys).values.flatten().mapNotNull { TranslationPsi.propertyOf(it) }
-            Triple(found, ReviewMigration.spotsOf(found), undeletable)
+            left = values.mapValues { OrphanKeyDeleter.undeletableFilesOf(it.value) }.filterValues { it.isNotEmpty() }
+            anchored = anchoredAmong(values - left.keys)
+            val found = (values - left.keys - anchored.keys).values.flatten().mapNotNull { TranslationPsi.propertyOf(it) }
+            found to ReviewMigration.spotsOf(found)
         }
         WriteCommandAction.writeCommandAction(project)
             .withName(PluginBundle.message("action.cleanup.command"))
@@ -118,6 +150,6 @@ object TranslationKeyDeletion : CompositeKeyResolver<PsiElement> {
                 deletePropertiesAndSeparators(properties)
                 ReviewMigration.remove(project, reviews)
             }
-        return Deletion(properties.size, left)
+        return Deletion(properties.size, left, anchored)
     }
 }

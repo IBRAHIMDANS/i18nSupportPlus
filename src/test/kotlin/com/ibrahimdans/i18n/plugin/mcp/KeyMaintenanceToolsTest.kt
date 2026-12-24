@@ -347,4 +347,18 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
         Assertions.assertTrue("messages.properties" in result.rejected.getValue("home"), result.rejected.toString())
         Assertions.assertEquals("home=Home\n", text(file))
     }
+
+    @Test
+    fun `a key other keys share through a YAML anchor is neither unused nor deleted`() = myFixture.runWithConfig(config) {
+        val yaml = "defaults: &defaults\n  save: Save\nmenu:\n  <<: *defaults\nplain: Plain\n"
+        val file = myFixture.addFileToProject("locales/en/common.yml", yaml)
+
+        val check = ReadAction.compute<List<KeyMaintenanceTools.ModuleCheck>, RuntimeException> { tools().check(null) }.single()
+        val result = tools().applyDelete(offEdt { tools().planDelete(null, listOf("common:defaults.save", "common:menu.save")) })
+
+        Assertions.assertEquals(listOf("common:plain"), tools().withUnused(check).unused)
+        Assertions.assertEquals(emptyList<String>(), result.deleted)
+        Assertions.assertEquals(KeyMaintenanceTools.SHARED, result.rejected["common:defaults.save"])
+        Assertions.assertEquals(yaml, text(file))
+    }
 }
