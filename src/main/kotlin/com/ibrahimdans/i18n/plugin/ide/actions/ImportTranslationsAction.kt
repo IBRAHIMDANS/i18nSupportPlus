@@ -34,7 +34,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.BorderLayout
-import java.nio.charset.StandardCharsets
 import javax.swing.JComponent
 import javax.swing.JPanel
 import javax.swing.JScrollPane
@@ -76,7 +75,7 @@ class ImportTranslationsAction : AnAction() {
                 coroutineToIndicator {
                     try {
                         val records =
-                            if (isXliff) XliffTranslationCodec.parse(String(bytes, StandardCharsets.UTF_8))
+                            if (isXliff) XliffTranslationCodec.parse(bytes)
                             else CsvTranslationCodec.parse(CsvTranslationCodec.decode(bytes))
                         val existing = TranslationDataLoader.loadAllTranslations(project, scope.config)
                         val knownLocales = existing.values.flatMap { it.keys }.distinct()

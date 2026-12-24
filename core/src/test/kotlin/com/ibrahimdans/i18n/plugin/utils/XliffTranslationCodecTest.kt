@@ -187,6 +187,14 @@ class XliffTranslationCodecTest {
     }
 
     @Test
+    fun aFileIsReadInTheEncodingItDeclares() {
+        val xliff = """<?xml version="1.0" encoding="ISO-8859-1"?><xliff version="1.2"><file target-language="fr"><body>""" +
+            """<trans-unit id="k"><source>summer</source><target>été</target></trans-unit></body></file></xliff>"""
+
+        assertEquals(listOf("k", "été"), parse(xliff.toByteArray(Charsets.ISO_8859_1))[1])
+    }
+
+    @Test
     fun externalEntitiesAreRefused() {
         val xxe = """
             <?xml version="1.0"?>

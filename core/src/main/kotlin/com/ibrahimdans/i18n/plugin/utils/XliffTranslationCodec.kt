@@ -6,6 +6,8 @@ import org.xml.sax.ErrorHandler
 import org.xml.sax.InputSource
 import org.xml.sax.SAXException
 import org.xml.sax.SAXParseException
+import java.io.ByteArrayInputStream
+import java.io.IOException
 import java.io.StringReader
 import javax.xml.XMLConstants
 import javax.xml.parsers.DocumentBuilderFactory
@@ -124,12 +126,20 @@ object XliffTranslationCodec {
      *
      * @throws IllegalArgumentException when the text is not well-formed XML, or holds no unit.
      */
-    fun parse(text: String): List<List<String>> {
+    fun parse(text: String): List<List<String>> = parse(InputSource(StringReader(text)))
+
+    /** [parse] of a file, read in the encoding its XML declaration names. */
+    fun parse(bytes: ByteArray): List<List<String>> = parse(InputSource(ByteArrayInputStream(bytes)))
+
+    private fun parse(input: InputSource): List<List<String>> {
         val document = try {
             builderFactory().newDocumentBuilder()
                 .apply { setErrorHandler(SilentErrorHandler) }
-                .parse(InputSource(StringReader(text)))
+                .parse(input)
         } catch (e: SAXException) {
+            throw IllegalArgumentException(CoreMessages.message("xliff.error.malformed", e.message ?: ""), e)
+        } catch (e: IOException) {
+            // Bytes that are not in the declared encoding.
             throw IllegalArgumentException(CoreMessages.message("xliff.error.malformed", e.message ?: ""), e)
         }
         val values = linkedMapOf<String, MutableMap<String, String>>()
