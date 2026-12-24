@@ -76,6 +76,7 @@
 - [Delete] **Deleting a key always shows where it is still used**, also right after its translation file changed.
 - [Diff] **Show Translation Changes no longer holds back typing** while git reads the previous versions.
 - [Usages] **Keys in use are no longer shown as unused with a single module**: when its root directory only held the translations (`public/locales`), the code next to it was not searched.
+- [Usages] **A key named like a plural form counts its own calls**: `t('step_one')` did not count for `step_one`, shown as unused and deleted without a warning.
 - [Usages] **Usage counts no longer slow the editor down when the IDE starts indexing while they are read**: they go on in the background once it is done.
 - [Settings] **The page opens without an error in the settings for new projects**, and no longer asks there for a translation directory.
 - [Usages] **Keys built at runtime are no longer offered for deletion**: `t('errors.' + code)` now counts for every key starting with `errors.`, as a template does, and so does a head cut inside a name (`status_`). The pieces of such a key are no longer reported as unresolved.
