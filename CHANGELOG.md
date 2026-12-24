@@ -75,6 +75,7 @@
 - [Reviews] **A comment being typed is no longer lost by pressing Escape**: the dialog asks first. The thread and the translation bundle report also follow dark themes.
 - [Accessibility] **Screen readers name the fields** of the key, extraction, review and setup dialogs.
 - [Settings] **Changes made on the Machine Translation page after *Apply* are kept**: what you typed next, with the page still open, was lost, and glossary terms took effect before being applied.
+- [Translate] **A translation engine's API key no longer follows a redirect** to another address.
 
 ## 1.24.0 - 2026-12-21
 
