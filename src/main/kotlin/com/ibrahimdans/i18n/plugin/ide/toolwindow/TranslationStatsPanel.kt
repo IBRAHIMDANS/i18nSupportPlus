@@ -298,6 +298,9 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
     }
 
     private fun rebuildTable(newReport: CoverageReport) {
+        // Kept by namespace and column name: a reload adds or removes rows and locales.
+        val selectedRow = report?.rows?.getOrNull(table.selectedRow)
+        val selectedColumn = if (table.selectedColumn < 0) null else table.getColumnName(table.selectedColumn)
         report = newReport
         val reference = referenceLocale()
         // Locales are spelled as the project spells them, here as in the tree and the table.
@@ -314,6 +317,12 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         }.toTypedArray()
         tableModel.setDataVector(rows, columns)
         sizeColumns()
+        val row = newReport.rows.indexOfFirst { selectedRow != null && it.group == selectedRow.group }
+        val column = columns.indexOf(selectedColumn)
+        if (row >= 0 && column >= 0) {
+            table.setRowSelectionInterval(row, row)
+            table.setColumnSelectionInterval(column, column)
+        }
         showSummary(newReport, reference)
     }
 
