@@ -2,6 +2,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.WriteResult
+import com.ibrahimdans.i18n.plugin.ide.dialog.CheckedRows
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
@@ -25,18 +26,14 @@ import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.platform.ide.progress.withBackgroundProgress
-import com.intellij.ui.components.JBLabel
-import com.intellij.ui.table.JBTable
-import com.intellij.util.ui.JBUI
+import com.intellij.ui.dsl.builder.Align
+import com.intellij.ui.dsl.builder.panel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.awt.BorderLayout
 import javax.swing.JComponent
-import javax.swing.JPanel
-import javax.swing.JScrollPane
-import javax.swing.table.DefaultTableModel
 
 /**
  * Imports translations from a CSV file produced by [ExportTranslationsAction]
@@ -118,11 +115,14 @@ class ImportTranslationsAction : AnAction() {
         /** CSV, and the extensions an XLIFF file goes by. */
         private val IMPORTABLE_EXTENSIONS = setOf("csv") + XliffTranslationCodec.EXTENSIONS
 
-        /** Shows the preview of [plan], which holds entries, then writes it into [scope]'s files; false when cancelled. */
+        /** Shows the preview of [plan], which holds entries, then writes those left checked into [scope]'s files; false when cancelled. */
         internal suspend fun previewAndApply(project: Project, plan: ImportPlan, scope: ModuleScope): Boolean {
-            val confirmed = withContext(Dispatchers.EDT) { ImportPreviewDialog(project, plan).showAndGet() }
-            if (confirmed) applyPlan(project, plan, scope)
-            return confirmed
+            val chosen = withContext(Dispatchers.EDT) {
+                val dialog = ImportPreviewDialog(project, plan)
+                if (dialog.showAndGet()) dialog.chosen() else null
+            } ?: return false
+            applyPlan(project, chosen, scope)
+            return true
         }
 
         /**
@@ -227,10 +227,21 @@ class ImportTranslationsAction : AnAction() {
  * Mandatory preview shown before any write: Key | Locale | Action | Current value | New value.
  * Ignored keys/columns are summarized under the table.
  */
-private class ImportPreviewDialog(
-    project: Project,
-    private val plan: ImportPlan,
-) : DialogWrapper(project) {
+internal class ImportPreviewDialog(project: Project, private val plan: ImportPlan) : DialogWrapper(project) {
+
+    internal val rows = CheckedRows(
+        listOf(
+            PluginBundle.message("action.import.preview.column.key"),
+            PluginBundle.message("action.import.preview.column.locale"),
+            PluginBundle.message("action.import.preview.column.action"),
+            PluginBundle.message("action.import.preview.column.current"),
+            PluginBundle.message("action.import.preview.column.value"),
+        ),
+        plan.entries.map { listOf(it.key, it.locale, actionOf(it), it.current.orEmpty(), it.value) },
+        accessibleName = PluginBundle.message("action.import.title"),
+        headline = { checked, total -> PluginBundle.message("action.replace.selected", checked, total) },
+        onChange = ::refresh,
+    )
 
     init {
         title = PluginBundle.message("action.import.preview.title", plan.entries.size)
@@ -238,39 +249,34 @@ private class ImportPreviewDialog(
         init()
     }
 
-    override fun createCenterPanel(): JComponent {
-        val columns = arrayOf(
-            PluginBundle.message("action.import.preview.column.key"),
-            PluginBundle.message("action.import.preview.column.locale"),
-            PluginBundle.message("action.import.preview.column.action"),
-            PluginBundle.message("action.import.preview.column.current"),
-            PluginBundle.message("action.import.preview.column.value")
-        )
-        val model = object : DefaultTableModel(columns, 0) {
-            override fun isCellEditable(row: Int, column: Int) = false
-        }
-        plan.entries.forEach { entry ->
-            val action =
-                if (entry.isCreation) PluginBundle.message("action.import.preview.action.create")
-                else PluginBundle.message("action.import.preview.action.update")
-            model.addRow(arrayOf(entry.key, entry.locale, action, entry.current.orEmpty(), entry.value))
-        }
-        val table = JBTable(model)
-        table.setShowGrid(false)
+    /** The plan with the entries still checked. */
+    fun chosen(): ImportPlan = plan.copy(entries = rows.checked().map(plan.entries::get))
 
-        val panel = JPanel(BorderLayout(0, 6))
-        panel.add(JScrollPane(table).apply { preferredSize = JBUI.size(900, 320) }, BorderLayout.CENTER)
+    private fun actionOf(entry: ImportEntry): String =
+        if (entry.isCreation) PluginBundle.message("action.import.preview.action.create")
+        else PluginBundle.message("action.import.preview.action.update")
 
-        val notes = buildList {
-            if (plan.ignoredKeys.isNotEmpty())
-                add(PluginBundle.message("action.import.preview.note.keys", plan.ignoredKeys.size))
-            if (plan.ignoredColumns.isNotEmpty())
-                add(PluginBundle.message("action.import.preview.note.columns", plan.ignoredColumns.joinToString(", ")))
-        }
-        if (notes.isNotEmpty()) {
-            panel.add(JBLabel("<html>${notes.joinToString("<br>")}</html>"), BorderLayout.SOUTH)
-        }
-        return panel
+    private fun refresh() {
+        isOKActionEnabled = rows.checked().isNotEmpty()
+    }
+
+    override fun getPreferredFocusedComponent(): JComponent = rows.table
+
+    override fun createCenterPanel(): JComponent = panel {
+        row { cell(rows.selectAll) }
+        row { cell(rows.withDetail(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
+        listOfNotNull(
+            PluginBundle.message("action.import.preview.note.keys", plan.ignoredKeys.size).takeIf { plan.ignoredKeys.isNotEmpty() },
+            PluginBundle.message("action.import.preview.note.columns", plan.ignoredColumns.joinToString(", ")).takeIf { plan.ignoredColumns.isNotEmpty() },
+        ).forEach { note -> row { text(StringUtil.escapeXmlEntities(note), NOTE_WIDTH) } }
+    }
+
+    private companion object {
+        const val WIDTH = 900
+        const val HEIGHT = 440
+
+        /** In characters: a file with many unknown columns must not set the width of the dialog. */
+        const val NOTE_WIDTH = 110
     }
 }
 

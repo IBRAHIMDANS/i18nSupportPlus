@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.browser.RuntimeMissingKey
 import com.ibrahimdans.i18n.plugin.ide.browser.RuntimeMissingKeys
 import com.ibrahimdans.i18n.plugin.ide.dialog.Mode
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
+import com.ibrahimdans.i18n.plugin.ide.dialog.fitColumns
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.openapi.Disposable
@@ -136,7 +137,10 @@ internal class RuntimeMissingKeysPanel(
         // Left alone when nothing changed: the selection and the scroll position stay.
         if (keys == model.items) return
         val selected = selected()
+        val opening = model.items.isEmpty()
         model.items = keys
+        // Once: a width the user gave is kept when the application reports another key.
+        if (opening) fitColumns(table)
         val row = keys.indexOf(selected)
         if (row >= 0) table.setRowSelectionInterval(row, row)
     }

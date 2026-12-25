@@ -3,6 +3,8 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.plugin.check.BundleImportPlan
 import com.ibrahimdans.i18n.plugin.check.BundleNewLocale
 import com.ibrahimdans.i18n.plugin.check.BundleRename
+import com.ibrahimdans.i18n.plugin.ide.dialog.fitColumns
+import com.ibrahimdans.i18n.plugin.ide.dialog.tableWithDetail
 import com.ibrahimdans.i18n.plugin.mcp.KeyMaintenanceTools
 import com.ibrahimdans.i18n.plugin.mcp.TranslationAgentTools
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportEntry
@@ -14,7 +16,6 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Dispatchers
@@ -170,7 +171,8 @@ private class BundleImportDialog(
         groupBoxes.forEach { (group, box) ->
             box.addActionListener {
                 rows.filter { it.group == group }.forEach { it.chosen = box.isSelected }
-                model.fireTableDataChanged()
+                // Not the whole table: the selection, and the row told below, would go.
+                model.fireTableRowsUpdated(0, rows.lastIndex)
                 updateOk()
             }
         }
@@ -190,12 +192,14 @@ private class BundleImportDialog(
     override fun createCenterPanel(): JComponent {
         val table = JBTable(model).apply {
             setShowGrid(false)
+            accessibleContext.accessibleName = title
             columnModel.getColumn(0).apply { maxWidth = JBUI.scale(32) }
         }
+        fitColumns(table, first = 1)
         val boxes = JPanel(GridLayout(0, 2, JBUI.scale(12), 0)).apply { groupBoxes.values.forEach(::add) }
         return JPanel(BorderLayout(0, JBUI.scale(8))).apply {
             add(boxes, BorderLayout.NORTH)
-            add(JBScrollPane(table).apply { preferredSize = JBUI.size(1000, 380) }, BorderLayout.CENTER)
+            add(tableWithDetail(table, WIDTH, HEIGHT, first = 1), BorderLayout.CENTER)
             val notes = buildList {
                 if (rows.any { it.conflict != null }) add(PluginBundle.message("action.bundle.import.note.conflicts"))
                 if (plan.renames.isNotEmpty()) add(PluginBundle.message("action.bundle.import.note.renames"))
@@ -203,5 +207,10 @@ private class BundleImportDialog(
             }
             if (notes.isNotEmpty()) add(JBLabel("<html>${notes.joinToString("<br>")}</html>"), BorderLayout.SOUTH)
         }
+    }
+
+    private companion object {
+        const val WIDTH = 1000
+        const val HEIGHT = 500
     }
 }
