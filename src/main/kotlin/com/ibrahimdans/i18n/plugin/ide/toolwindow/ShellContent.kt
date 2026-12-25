@@ -185,11 +185,25 @@ internal class ShellContent(
      */
     var selectedView: ToolWindowTab = viewState?.activeTab(null) ?: ToolWindowTab.TREE
         set(value) {
+            shareSelection(field)
             field = value
             views?.let { cards.show(it, value.name) }
             viewState?.setActiveTab(null, value)
             placeFilters()
         }
+
+    /**
+     * Selects in the other view of keys what [left], the view on screen until now, has selected. On the way
+     * out rather than on the way in, so that a look at the Stats in between loses nothing.
+     */
+    private fun shareSelection(left: ToolWindowTab) {
+        val set = moduleSets.getOrNull(visibleModule) ?: return
+        when (left) {
+            ToolWindowTab.TREE -> set.tree.selectedKey?.let { set.table.selectedKey = it }
+            ToolWindowTab.TABLE -> set.table.selectedKey?.let { set.tree.selectedKey = it }
+            ToolWindowTab.STATS -> Unit
+        }
+    }
 
     private var visibleModule = 0
 

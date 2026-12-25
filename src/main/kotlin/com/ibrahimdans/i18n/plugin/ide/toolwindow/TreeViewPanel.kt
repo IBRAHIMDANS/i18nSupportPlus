@@ -305,6 +305,19 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
         }
     }
 
+    /**
+     * The key selected; null when nothing is, or a group. Setting it brings the key in sight, its groups
+     * opened; a key the search hides changes nothing.
+     */
+    internal var selectedKey: String?
+        get() = selectedNodeData()?.takeIf { it.namespace == null && it.isLeaf }?.fullPath
+        set(key) {
+            val node = nodes().firstOrNull { (it.userObject as TranslationNodeData).fullPath == key } ?: return
+            val path = TreePath(node.path)
+            tree.selectionPath = path
+            tree.scrollPathToVisible(path)
+        }
+
     private fun selectedNodeData(): TranslationNodeData? =
         (tree.lastSelectedPathComponent as? DefaultMutableTreeNode)?.userObject as? TranslationNodeData
 
