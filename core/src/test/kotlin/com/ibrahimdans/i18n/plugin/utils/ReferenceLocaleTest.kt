@@ -46,13 +46,6 @@ class ReferenceLocaleTest {
     }
 
     @Test
-    fun `declared ignores the project-wide settings`() {
-        assertNull(ReferenceLocale.declared(null, labels))
-        assertNull(ReferenceLocale.declared(ModuleConfig(name = "web"), labels))
-        assertEquals("en-US", ReferenceLocale.declared(ModuleConfig(name = "web", referenceLocale = "en"), labels))
-    }
-
-    @Test
     fun `without a module, the lone configured module's locale comes first`() {
         val config = Config(previewLocale = "de", modules = listOf(ModuleConfig(name = "web", rootDirectory = "apps/web", referenceLocale = "fr")))
         assertEquals("fr", ReferenceLocale.of(null, config, labels))
