@@ -54,7 +54,7 @@ Keys grouped by **namespace**, then by segment. Every key shows its text in the 
 
 Flat table: a **Namespace** column while the rows span several namespaces, the **Key**, one column per locale, and **Usage**. Every cell says what it is — a *Missing* or *Empty* word with an icon, the value otherwise — before being tinted.
 
-- Locale cells are **editable in place**; the value is written straight to the file, and the entry created when the locale lacks it
+- Locale cells are **editable in place**; the value is written straight to the file, and the entry created when the locale lacks it. A line break shows as `↵`: delete the mark to join the lines
 - Namespace filter in the dropdown; right-click the header to hide locale columns
 - Status filter: keys missing or empty in a shown locale, with no reference found, or holding a value another key of the same namespace holds too
 - **Count Key Usages** (toolbar) fills the Usage column, whose header says *(not counted)* until then; keys reached only through a dynamic key (`` t(`status.${kind}`) ``) are told from unused ones

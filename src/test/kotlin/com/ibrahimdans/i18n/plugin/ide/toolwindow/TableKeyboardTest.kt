@@ -12,6 +12,7 @@ import javax.swing.JComponent
 import javax.swing.JTable
 import javax.swing.KeyStroke
 import javax.swing.table.DefaultTableModel
+import javax.swing.text.JTextComponent
 
 /** [TableKeyboard] on a table of its own: the keys reach the row actions and move across the locale cells. */
 class TableKeyboardTest : PlatformBaseTest() {
@@ -77,5 +78,29 @@ class TableKeyboardTest : PlatformBaseTest() {
         Assertions.assertEquals(true, table.getClientProperty("JTable.autoStartsEdit"))
         val editor = table.getDefaultEditor(Any::class.java) as DefaultCellEditor
         Assertions.assertEquals(2, editor.clickCountToStart)
+    }
+
+    /** What the editor of a cell holding [value] shows, then what it gives once [type] changed that text. */
+    private fun edited(value: String, type: (String) -> String = { it }): Pair<String, Any?> {
+        val table = table()
+        val editor = table.getDefaultEditor(Any::class.java)
+        val field = editor.getTableCellEditorComponent(table, value, true, 0, 1) as JTextComponent
+        val shown = field.text
+        field.text = type(shown)
+        return shown to editor.cellEditorValue
+    }
+
+    @Test
+    fun `a value on several lines keeps them, edited or not`() {
+        Assertions.assertEquals("line 1↵line 2" to "line 1\nline 2", edited("line 1\nline 2"))
+        Assertions.assertEquals("line 1\nline 2!", edited("line 1\nline 2") { "$it!" }.second)
+        Assertions.assertEquals("line 1 line 2", edited("line 1\nline 2") { it.replace('↵', ' ') }.second)
+    }
+
+    @Test
+    fun `a mark the value holds itself stays text`() {
+        Assertions.assertEquals("press ↵" to "press ↵", edited("press ↵"))
+        Assertions.assertEquals("press ↵⏎then" to "press ↵\nthen", edited("press ↵\nthen"))
+        Assertions.assertEquals("typed ↵", edited("") { "typed ↵" }.second)
     }
 }
