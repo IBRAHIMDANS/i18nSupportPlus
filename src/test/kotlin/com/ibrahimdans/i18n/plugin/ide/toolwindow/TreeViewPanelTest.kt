@@ -134,6 +134,76 @@ class TreeViewPanelTest : PlatformBaseTest() {
         Assertions.assertEquals("""{"button":{"save":"Save","ok":"OK"}}""", textOf(en).filterNot { it.isWhitespace() })
     }
 
+    /** The rows on screen, opening nothing, unlike [keysOf]. */
+    private fun shownKeys(tree: JTree) = (0 until tree.rowCount).map { tree.getPathForRow(it).lastPathComponent.toString() }
+
+    /** The panel over [translations] as first shown: only the namespaces are open. */
+    private fun panelOf(vararg translations: String): Pair<TreeViewPanel, JTree> {
+        val panel = TreeViewPanel(project)
+        val tree = UIUtil.findComponentOfType(panel, JTree::class.java)!!
+        reload(panel, tree, *translations)
+        return panel to tree
+    }
+
+    /** Reloads [panel] over [translations], the last of which is in sight once loaded. */
+    private fun reload(panel: TreeViewPanel, tree: JTree, vararg translations: String) {
+        mockkObject(TranslationDataLoader)
+        every { TranslationDataLoader.loadAllTranslations(project, null) } returns
+            translations.associateWith { mapOf("en" to "Value") }
+        every { TranslationDataLoader.discoverLocales(project, null) } returns listOf("en")
+        panel.refresh()
+        PlatformTestUtil.waitWithEventsDispatching("the tree is not loaded", { translations.last().substringAfter(':') in shownKeys(tree) }, 15)
+    }
+
+    private fun open(tree: JTree, key: String) = tree.expandRow(shownKeys(tree).indexOf(key))
+
+    @Test
+    fun `a reload keeps the open groups and the selection`() {
+        val (panel, tree) = panelOf("button.form.send", "button.save", "menu.home", "title")
+        open(tree, "button")
+        tree.setSelectionRow(shownKeys(tree).indexOf("save"))
+
+        reload(panel, tree, "button.form.send", "button.save", "menu.home", "title", "zoom")
+
+        Assertions.assertEquals(listOf("Translations", "button", "form", "save", "menu", "title", "zoom"), shownKeys(tree))
+        Assertions.assertEquals("save", tree.selectionPath?.lastPathComponent.toString())
+    }
+
+    @Test
+    fun `a namespace closed stays closed, a new one is open`() {
+        val (panel, tree) = panelOf("auth:login", "common:title")
+        tree.collapseRow(shownKeys(tree).indexOf("auth"))
+
+        reload(panel, tree, "auth:login", "common:title", "shop:cart")
+
+        Assertions.assertEquals(listOf("Translations", "auth", "common", "title", "shop", "cart"), shownKeys(tree))
+    }
+
+    @Test
+    fun `a search shows the keys it finds, clearing it gives the groups back`() {
+        val (panel, tree) = panelOf("button.form.send", "button.save", "menu.home", "title")
+        open(tree, "menu")
+
+        panel.applyFilter("sen")
+        panel.applyFilter("send")
+        Assertions.assertEquals(listOf("Translations", "button", "form", "send"), shownKeys(tree))
+
+        panel.applyFilter("")
+        Assertions.assertEquals(listOf("Translations", "button", "menu", "home", "title"), shownKeys(tree))
+    }
+
+    @Test
+    fun `a key selected in the results stays in sight once the search is cleared`() {
+        val (panel, tree) = panelOf("button.form.send", "button.save", "title")
+        panel.applyFilter("send")
+        tree.setSelectionRow(shownKeys(tree).indexOf("send"))
+
+        panel.applyFilter("")
+
+        Assertions.assertEquals("send", tree.selectionPath?.lastPathComponent.toString())
+        Assertions.assertEquals(listOf("Translations", "button", "form", "send", "save", "title"), shownKeys(tree))
+    }
+
     /** The tree of [translations] in [locales], loaded: row 0 is the root. */
     private fun treeOf(locales: List<String>, translations: Map<String, Map<String, String>>, rows: Int): JTree {
         mockkObject(TranslationDataLoader)

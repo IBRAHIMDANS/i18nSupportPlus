@@ -50,6 +50,7 @@ import javax.swing.KeyStroke
 import javax.swing.SwingConstants
 import javax.swing.tree.DefaultMutableTreeNode
 import javax.swing.tree.DefaultTreeModel
+import javax.swing.tree.TreePath
 
 // ── Status marks ──────────────────────────────────────────────────────────────
 // The status of a key must survive a screenshot printed in black and white, and a
@@ -78,6 +79,9 @@ internal val ICON_MISSING: Icon = IconLoader.getIcon("/icons/gutter_missing.svg"
 
 private val LINE_BREAKS = Regex("\\s*\\R\\s*")
 
+/** Groups a search opens at most: past it the query says too little, and opening them all would hold back typing. */
+private const val MAX_GROUPS_OPENED = 300
+
 private const val ACTION_EDIT = "i18n.tree.edit"
 private const val ACTION_OPEN_FILE = "i18n.tree.openFile"
 
@@ -105,6 +109,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     private val rootTreeNode = DefaultMutableTreeNode(PluginBundle.message("toolwindow.tree.root"))
     private val treeModel = DefaultTreeModel(rootTreeNode)
     private val tree = Tree(treeModel)
+    private val scrollPane = JScrollPane(tree)
     private var allLocales: List<String> = emptyList()
 
     /** Shown only once a locale inherits a key: most projects have no regional locale and never need it. */
@@ -125,6 +130,9 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     private var nodeStatuses: Map<String, NodeStatus> = emptyMap()
     private var lastTranslationRoot: TranslationNode = TranslationNode(key = "root", fullPath = "", values = emptyMap())
     private var currentFilter: String = ""
+
+    /** What was open before the search in progress, given back when it is cleared; null without a search. */
+    private var openBeforeSearch: Map<String, Boolean>? = null
     private val keyActions = TableKeyActions(project, moduleConfig, ::refresh)
 
     /** Loads started by [refresh] and not finished yet; the tree paints busy while any is. */
@@ -158,7 +166,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
             (node?.userObject as? TranslationNodeData)?.fullPath ?: node?.userObject?.toString() ?: ""
         }
 
-        add(JScrollPane(tree), BorderLayout.CENTER)
+        add(scrollPane, BorderLayout.CENTER)
         add(buildLegend(), BorderLayout.SOUTH)
     }
 
@@ -189,7 +197,9 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
                     referenceLocale = reference
                     referenceCaption.text = reference?.let { PluginBundle.message("toolwindow.tree.legend.reference", it) }.orEmpty()
                     referenceCaption.isVisible = reference != null
-                    rebuildTree(viewModel.filter(currentFilter, translationRoot))
+                    val position = scrollPane.viewport.viewPosition
+                    rebuildTree(viewModel.filter(currentFilter, translationRoot), openGroups())
+                    scrollPane.viewport.viewPosition = position
                 }
             } finally {
                 ApplicationManager.getApplication().invokeLater { setLoading(-1) }
@@ -204,26 +214,55 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
     }
 
     /**
-     * Applies a text filter to the tree without reloading translation data.
-     * Pass an empty string to clear the filter.
+     * Applies a text filter to the tree without reloading translation data, opening the groups that
+     * hold a result. Pass an empty string to clear the filter: the groups are as they were before the
+     * search, and the key selected in its results stays selected and in sight.
      */
     fun applyFilter(query: String) {
+        if (query == currentFilter) return
+        if (query.isNotBlank() && openBeforeSearch == null) openBeforeSearch = openGroups()
+        val open = if (query.isBlank()) openBeforeSearch.orEmpty() else emptyMap()
+        if (query.isBlank()) openBeforeSearch = null
         currentFilter = query
-        rebuildTree(viewModel.filter(query, lastTranslationRoot))
+        rebuildTree(viewModel.filter(query, lastTranslationRoot), open)
+        tree.selectionPath?.let(tree::scrollPathToVisible)
     }
 
-    private fun rebuildTree(root: TranslationNode) {
+    /**
+     * Lays [root] out anew, the same nodes selected as before. Each group is open as [open] says by
+     * path; one it does not know is open when it is a namespace, a heading over the first level the
+     * tree used to show flat rather than one more click, or when it holds the results of a search.
+     */
+    private fun rebuildTree(root: TranslationNode, open: Map<String, Boolean>) {
+        val selected = tree.selectionPaths.orEmpty().mapNotNull { dataOf(it)?.fullPath }.toSet()
         rootTreeNode.removeAllChildren()
         buildTreeNodes(root, rootTreeNode)
         treeModel.reload()
         tree.expandRow(0)
-        // Namespace groups open by default: they are headings over the first level the tree
-        // used to show flat, not one more click between the user and the keys.
-        for (index in rootTreeNode.childCount - 1 downTo 0) {
-            val child = rootTreeNode.getChildAt(index) as DefaultMutableTreeNode
-            if ((child.userObject as? TranslationNodeData)?.namespace != null) tree.expandRow(index + 1)
+
+        val groups = nodes().filterNot { it.isLeaf }
+        val showResults = currentFilter.isNotBlank() && groups.size <= MAX_GROUPS_OPENED
+        for (group in groups) {
+            val data = group.userObject as TranslationNodeData
+            val path = TreePath(group.path)
+            // Opening a group opens the ones around it: one inside a closed group stays closed.
+            if (tree.isExpanded(path.parentPath) && open[data.fullPath] ?: (data.namespace != null || showResults)) tree.expandPath(path)
         }
+        if (selected.isEmpty()) return
+        tree.selectionPaths = nodes().filter { (it.userObject as TranslationNodeData).fullPath in selected }
+            .map { TreePath(it.path) }.toTypedArray()
     }
+
+    /** Every node under the root, a group before what it holds. */
+    private fun nodes(): List<DefaultMutableTreeNode> =
+        rootTreeNode.preorderEnumeration().asSequence().filterIsInstance<DefaultMutableTreeNode>().drop(1).toList()
+
+    /** Every group of the tree by path, and whether it is open. */
+    private fun openGroups(): Map<String, Boolean> = nodes().filterNot { it.isLeaf }
+        .associate { (it.userObject as TranslationNodeData).fullPath to tree.isExpanded(TreePath(it.path)) }
+
+    private fun dataOf(path: TreePath): TranslationNodeData? =
+        (path.lastPathComponent as? DefaultMutableTreeNode)?.userObject as? TranslationNodeData
 
     private fun buildTreeNodes(node: TranslationNode, parent: DefaultMutableTreeNode) {
         for (child in viewModel.orderedChildren(node)) {

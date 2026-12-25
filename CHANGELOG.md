@@ -56,6 +56,7 @@
 - [Extraction] A text stays in the code when its key cannot be written, and new keys go to the namespace of the component's `useTranslation()`. *Batch Extract* can be cancelled, and undone at once.
 - [Import, Sync Keys] One Ctrl+Z undoes every file, read-only files are checked out first, and what could not be written is named.
 - [Tool window] The Table keeps your sort, your selection, your column widths and the text you are typing when it reloads.
+- [Tool window] The Tree keeps its open groups and your selection when it reloads, and a search opens the groups that hold a result.
 - [Pseudo-locale] *Generate Pseudo-Locale* no longer overwrites a language of your project, and keeps the whole file.
 - [Reviews] A review the plugin cannot read is no longer erased, and Escape asks before dropping a comment.
 
