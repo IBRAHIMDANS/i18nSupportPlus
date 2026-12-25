@@ -32,7 +32,7 @@ import javax.swing.JPopupMenu
 
 /**
  * Ids of the registered actions the toolbar hosts, in display order. Unknown ids are skipped —
- * see [ToolWindowToolbar.addHostedActions]. `ScanOrphanKeys` is the one TASK-UX-TABLE-STATUS
+ * see [ToolWindowToolbar.addRegistered]. `ScanOrphanKeys` is the one TASK-UX-TABLE-STATUS
  * publishes; it appears the day that declaration reaches plugin.xml.
  */
 private val HOSTED_ACTION_IDS = listOf(
@@ -41,12 +41,24 @@ private val HOSTED_ACTION_IDS = listOf(
     "com.ibrahimdans.i18n.CheckTranslationBundle"
 )
 
+/** What the *Translate* menu holds: the languages first, then the files exchanged with translators. */
+private val TRANSLATE_ACTION_IDS = listOf(
+    "com.ibrahimdans.i18n.FillMissingTranslations",
+    "com.ibrahimdans.i18n.ProofreadTranslations",
+    "com.ibrahimdans.i18n.AddLanguage"
+)
+private val EXCHANGE_ACTION_IDS = listOf(
+    "com.ibrahimdans.i18n.ImportTranslations",
+    "com.ibrahimdans.i18n.ExportTranslations"
+)
+
 private val ICON_ADD_TRANSLATION: Icon = IconLoader.getIcon("/icons/toolbar/add_translation.svg", ToolWindowToolbar::class.java)
 private val ICON_ADD_NAMESPACE: Icon = IconLoader.getIcon("/icons/toolbar/add_namespace.svg", ToolWindowToolbar::class.java)
+private val ICON_TRANSLATE: Icon = IconLoader.getIcon("/icons/toolbar/translate.svg", ToolWindowToolbar::class.java)
 
 /**
  * The actions of the tool window's top bar: the three view toggles, *Add Translation*, *Add
- * Namespace*, *Refresh*, the registered actions it hosts and *Settings*.
+ * Namespace*, *Refresh*, the registered actions it hosts, the *Translate* menu and *Settings*.
  *
  * [shell] is the content on screen, null until the diagnostics came back; [onRefresh] reloads the
  * tool window after an action changed the translations.
@@ -69,7 +81,8 @@ internal class ToolWindowToolbar(
         group.add(addTranslationAction())
         group.add(addNamespaceAction())
         group.add(refreshAction())
-        addHostedActions(group)
+        addRegistered(group, HOSTED_ACTION_IDS)
+        group.add(translateMenu())
         group.add(settingsAction())
 
         val actionToolbar = ActionManager.getInstance().createActionToolbar("I18nToolWindow", group, true)
@@ -78,7 +91,7 @@ internal class ToolWindowToolbar(
     }
 
     /**
-     * Adds the registered actions the toolbar hosts, skipping the ids the platform does not
+     * Adds the registered actions of [ids] to [group], skipping the ids the platform does not
      * know.
      *
      * Tolerant by design: the panels are handing their own buttons over to this toolbar
@@ -88,11 +101,20 @@ internal class ToolWindowToolbar(
      * the toolbar must still build — an id nobody registered is a button that does not appear,
      * never an exception at start-up.
      */
-    private fun addHostedActions(group: DefaultActionGroup) {
+    private fun addRegistered(group: DefaultActionGroup, ids: List<String>) {
         val manager = ActionManager.getInstance()
-        for (id in HOSTED_ACTION_IDS) {
+        for (id in ids) {
             manager.getAction(id)?.let { group.add(it) }
         }
+    }
+
+    /** One button for the translation work, which only *Tools | i18n Support Plus* offered. */
+    private fun translateMenu() = DefaultActionGroup(PluginBundle.message("toolwindow.action.translate"), true).apply {
+        templatePresentation.description = PluginBundle.message("toolwindow.action.translate.description")
+        templatePresentation.icon = ICON_TRANSLATE
+        addRegistered(this, TRANSLATE_ACTION_IDS)
+        addSeparator()
+        addRegistered(this, EXCHANGE_ACTION_IDS)
     }
 
     private fun addTranslationAction() = object : AnAction(

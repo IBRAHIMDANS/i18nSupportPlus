@@ -17,6 +17,7 @@
 - [Translate] **Have your translations proofread**: *Proofread Translations…* asks your LLM engine for doubtful translations, each with a reason and a proposal. Nothing is changed for you.
 - [Translate] **Say what a key is for**: a description and a maximum length, sent to the translation engines and AI agents. A translation that is too long is reported in every language.
 - [Translate] **Translate one value again with Alt+Enter** when it is out of date, too long or off the glossary.
+- [Tool window] **A *Translate* menu in the toolbar** fills missing translations, proofreads, adds a language, imports and exports.
 - [Translations] **Replace a text in your translations** with *Replace in Translation Values…*, in one language or all of them, with a preview.
 - [Checks] **Merge two keys that say the same thing**: a quick fix keeps one key, rewrites the calls of the other and deletes it.
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**, in a terminal, a pre-commit hook or CI.
