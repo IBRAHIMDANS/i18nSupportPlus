@@ -26,6 +26,7 @@
 - [AI agents] **Three new tools**: list the hard-coded texts of your code, move a key to another namespace, describe a key.
 - [Resource bundles, Laravel] **Delete, move or merge a key, add a language and generate a pseudo-locale** in `.properties` and PHP files too, comments and layout kept.
 - [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`.
+- [Tool window] **The reference language comes first** in the Table and the Stats, and the Table names it too.
 - [Previews] **You choose what is written**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* have a check box per line.
 - [Settings] **Simpler settings and dialogs**: what a project sets first comes first, and extracting and creating a key look the same.
 - [Interface] **The plugin speaks your IDE's language**: Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese join English and French. These translations are machine-made: [report a mistake](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).

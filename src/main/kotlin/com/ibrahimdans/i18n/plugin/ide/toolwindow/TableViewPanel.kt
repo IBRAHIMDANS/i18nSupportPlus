@@ -41,7 +41,7 @@ import javax.swing.table.TableRowSorter
 
 /**
  * Panel displaying translations in a flat table format.
- * Columns: "Key" + one column per visible locale + "Usage", with a "Namespace" column in
+ * Columns: "Key" + one column per visible locale, the reference first, + "Usage", with a "Namespace" column in
  * front of the key while the rows span several namespaces (see
  * [TableViewModel.showsNamespaceColumn]). The key cell always holds the full key, prefix
  * included — every action reads it from there — and only *displays* it without the prefix
@@ -97,7 +97,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     )
     private val table = JBTable(tableModel)
 
-    /** Every locale the module owns, whether shown or not. */
+    /** Every locale the module owns, whether shown or not, the reference first. */
     private var locales: List<String> = emptyList()
 
     /**
@@ -129,7 +129,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     /** The configuration the rows were loaded under; what the default group is called depends on it. */
     private var config: Config = Config()
 
-    /** The locale the *Same as reference* filter compares with, resolved at each load. */
+    /** The locale laid out first, which the *Same as reference* filter compares with; resolved at each load. */
     private var referenceLocale: String? = null
 
     /** The sources the rows were read from; whether the default group has a namespace to name depends on them. */
@@ -370,10 +370,11 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     private fun load(number: Int, load: TranslationLoad) {
         val rows = viewModel.loadRows(project, moduleConfig, load)
         config = Settings.getInstance(project).config()
-        val discovered = load.locales
+        val reference = ReferenceLocale.of(moduleConfig, config, load.locales)
+        // The text the others are read against leads, next to the key; the others keep their order.
+        val discovered = load.locales.sortedBy { it != reference }
         locales = discovered
         val namespaces = viewModel.namespaceFilters(rows)
-        val reference = ReferenceLocale.of(moduleConfig, config, discovered)
         val root = resolveReviewRoot()
         val loadedSources = TranslationDataLoader.findSources(project, moduleConfig)
         val gitStale = GitStaleKeys.cachedStaleByLocale(project, loadedSources)
@@ -474,6 +475,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
 
         layOutColumns(table, leadingColumns, locales.size, withNamespace, usageScanned, viewModel, ::cellReview, ::cellInherited,
             namespaceNamed = filters.namespace is NamespaceFilter.Named, fuzzy = ::cellFuzzy)
+        // Marked on the header alone: the model's column names are the locales the cells are written to.
+        referenceLocale?.takeIf { it in locales }?.let {
+            table.columnModel.getColumn(leadingColumns + locales.indexOf(it)).headerValue = PluginBundle.message("toolwindow.stats.column.reference", it)
+        }
         table.columnModel.columns.toList().forEach { column ->
             draggedWidths[tableModel.getColumnName(column.modelIndex)]?.let { column.preferredWidth = it }
         }

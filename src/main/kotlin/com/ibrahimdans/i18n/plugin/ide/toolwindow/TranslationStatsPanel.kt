@@ -162,7 +162,7 @@ private const val LEADING_COLUMNS = 2
 /**
  * Panel displaying translation coverage: a sentence saying what is missing, then one row per
  * namespace under a row for all of them — see [CoverageReport].
- * Columns: Namespace | Keys | one per locale | To do
+ * Columns: Namespace | Keys | one per locale, the reference first | To do
  * A locale cell is a bar and its percentage, green when complete and orange otherwise; the last
  * column says in words what is left, so nothing depends on telling the hues apart.
  *
@@ -200,6 +200,9 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         addActionListener { fillMissing() }
     }
     private var report: CoverageReport? = null
+
+    /** The locales laid out as columns: the reference first, then the others in the report's order. */
+    private var columnLocales: List<String> = emptyList()
 
     /** What [reviewCounts] read for [report]; empty where the module has no reviews. */
     private var reviewCounts: Map<NamespaceFilter?, Map<String, ReviewCount>> = emptyMap()
@@ -305,14 +308,15 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         val selectedColumn = if (table.selectedColumn < 0) null else table.getColumnName(table.selectedColumn)
         report = newReport
         val reference = referenceLocale()
+        columnLocales = newReport.locales.sortedBy { it != reference }
         // Locales are spelled as the project spells them, here as in the tree and the table.
         val columns: Array<Any?> = (listOf(
             PluginBundle.message("toolwindow.stats.column.namespace"),
             PluginBundle.message("toolwindow.stats.column.keys"),
-        ) + newReport.locales.map { if (it == reference) PluginBundle.message("toolwindow.stats.column.reference", it) else it }
+        ) + columnLocales.map { if (it == reference) PluginBundle.message("toolwindow.stats.column.reference", it) else it }
             + PluginBundle.message("toolwindow.stats.column.todo")).toTypedArray()
         val rows: Array<Array<Any?>> = newReport.rows.map { row ->
-            val cells: List<Any?> = listOf(rowLabel(row), row.total) + newReport.locales.map { locale ->
+            val cells: List<Any?> = listOf(rowLabel(row), row.total) + columnLocales.map { locale ->
                 row.of(locale)?.let { PluginBundle.message("toolwindow.stats.percent", wholePercent(it)) }
             } + toDoText(row.byLocale.sumOf { it.missing }, row.byLocale.sumOf { it.empty })
             cells.toTypedArray()
@@ -373,12 +377,11 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
 
     /** The stats behind the cell at ([row], [column]), or null off a locale cell. */
     private fun cellAt(row: Int, column: Int): LocaleStats? {
-        val report = report ?: return null
-        val locale = report.locales.getOrNull(column - LEADING_COLUMNS) ?: return null
-        return report.rows.getOrNull(row)?.of(locale)
+        val locale = columnLocales.getOrNull(column - LEADING_COLUMNS) ?: return null
+        return report?.rows?.getOrNull(row)?.of(locale)
     }
 
-    private fun isToDo(column: Int): Boolean = column == LEADING_COLUMNS + report?.locales.orEmpty().size
+    private fun isToDo(column: Int): Boolean = column == LEADING_COLUMNS + columnLocales.size
 
     /** The locales a list can be opened for from ([row], [column]): the cell's own, or every incomplete one of the row. */
     private fun incompleteAt(row: Int, column: Int): List<LocaleStats> =

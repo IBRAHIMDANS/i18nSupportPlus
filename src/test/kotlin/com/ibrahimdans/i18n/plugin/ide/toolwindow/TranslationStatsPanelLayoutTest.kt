@@ -64,12 +64,13 @@ class TranslationStatsPanelLayoutTest : PlatformBaseTest() {
 
     /** The most translated locale used to take the mark, while the tree named the one of the settings. */
     @Test
-    fun `the reference is the one of the settings, not the most translated locale`() {
+    fun `the reference is the one of the settings, not the most translated locale, and comes first`() {
         stub("title" to mapOf("de" to "Titel", "en" to "Title", "fr" to "Titre"), "old" to mapOf("fr" to "Ancien"))
         every { TranslationDataLoader.discoverLocales(project, null) } returns listOf("de", "en", "fr")
         val table = loadedTable(TranslationStatsPanel(project))
 
-        assertEquals(listOf("de", "en (reference)", "fr"), (2..4).map { table.getColumnName(it) })
+        assertEquals(listOf("en (reference)", "de", "fr"), (2..4).map { table.getColumnName(it) })
+        assertEquals(listOf("50%", "50%", "100%"), (2..4).map { table.getValueAt(0, it) })
     }
 
     @Test

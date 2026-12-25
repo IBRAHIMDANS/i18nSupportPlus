@@ -14,6 +14,7 @@ import com.intellij.util.ui.UIUtil
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import javax.swing.JTable
+import javax.swing.text.JTextComponent
 
 /**
  * The Table View edited as a spreadsheet: where Tab, Shift+Tab and Enter lead ([nextEditableCell]),
@@ -102,5 +103,23 @@ class TableViewPanelKeyboardTest : PlatformBaseTest() {
         PsiDocumentManager.getInstance(project).commitAllDocuments()
 
         Assertions.assertEquals("""{"text":"line 1\nline 2"}""", file.text)
+    }
+
+    /** The header says `en (reference)`; the cell under it is still written to the file of `en`. */
+    @Test
+    fun aValueTypedUnderTheReferenceGoesToItsOwnFile() {
+        for (locale in listOf("de", "en", "fr")) addFileToProject("locales/$locale/common.json", """{"text":"$locale"}""")
+        val panel = TableViewPanel(project)
+        val table = UIUtil.findComponentOfType(panel, JTable::class.java)!!
+        panel.refresh()
+        PlatformTestUtil.waitWithEventsDispatching("the table is not loaded", { !panel.isLoading && table.rowCount == 1 }, 15)
+
+        Assertions.assertTrue(table.editCellAt(0, 1))
+        (table.editorComponent as JTextComponent).text = "typed"
+        Assertions.assertTrue(table.cellEditor.stopCellEditing())
+
+        Assertions.assertEquals(
+            listOf("typed", "de", "fr"), listOf("en", "de", "fr").map { valueAt("locales/$it/common.json", "text") }
+        )
     }
 }
