@@ -10,30 +10,27 @@
 
 ### Features
 
-- [Tool window] **A clearer tool window**: the Tree shows the text of each key and says what is wrong (*missing in de*), the Table uses the whole width, and Stats says how much is left to translate.
-- [Tool window] **More on a right-click**: rename, move or delete a key from the Table and the Tree, list its calls with *Show Usages*, translate the selected cells, accept a fuzzy PO draft. The *Same as reference* filter finds the texts nobody translated.
+- [Tool window] **A clearer tool window, with its own icon**: the Tree shows the text of each key and says what is wrong (*missing in de*), the Table uses the whole width, and Stats says how much is left to translate.
+- [Tool window] **Easier to compare**: the reference language comes first in the Table and the Stats, and the key you select stays selected when you switch between the Tree and the Table. The *Same as reference* filter finds the texts nobody translated.
+- [Tool window] **More on a right-click**: rename, move or delete a key from the Table and the Tree, list its calls with *Show Usages*, translate the selected cells, accept a fuzzy PO draft. The menus show the Enter and F4 shortcuts.
+- [Tool window] **A *Translate* menu in the toolbar** fills missing translations, proofreads, adds a language, imports and exports.
 - [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* translates only the keys your branch adds or changes.
 - [Translate] **Add a language in one step**: *Add Language…* creates its files, then offers to translate them.
 - [Translate] **Have your translations proofread**: *Proofread Translations…* asks your LLM engine for doubtful translations, each with a reason and a proposal. Nothing is changed for you.
 - [Translate] **Say what a key is for**: a description and a maximum length, sent to the translation engines and AI agents. A translation that is too long is reported in every language.
 - [Translate] **Translate one value again with Alt+Enter** when it is out of date, too long or off the glossary.
-- [Tool window] **A *Translate* menu in the toolbar** fills missing translations, proofreads, adds a language, imports and exports.
 - [Translations] **Replace a text in your translations** with *Replace in Translation Values…*, in one language or all of them, with a preview.
 - [Checks] **Merge two keys that say the same thing**: a quick fix keeps one key, rewrites the calls of the other and deletes it.
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**, in a terminal, a pre-commit hook or CI.
 - [CI] **A comment on each pull request says which translations are left behind**: set `comment: true` in the GitHub action.
 - [Git] **Know which keys a commit leaves unused**, with a new box in the commit options, and copy translation changes as Markdown for a pull request.
-- [Tool window] The menus of the Tree and the Table show the Enter and F4 shortcuts.
 - [Browser] **Go from your running application to the IDE**: Alt+click a text to open or correct its translation, and see the keys the application misses. For i18next, with [`@ibrahimdans/i18n-support-plus-browser`](https://www.npmjs.com/package/@ibrahimdans/i18n-support-plus-browser); off by default ([setup](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application)).
 - [AI agents] **Three new tools**: list the hard-coded texts of your code, move a key to another namespace, describe a key.
 - [Resource bundles, Laravel] **Delete, move or merge a key, add a language and generate a pseudo-locale** in `.properties` and PHP files too, comments and layout kept.
 - [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`.
-- [Tool window] **The reference language comes first** in the Table and the Stats, and the Table names it too.
-- [Previews] **You choose what is written**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* have a check box per line.
-- [Tool window] The key you select stays selected when you switch between the Tree and the Table.
+- [Previews] **You choose what is written**: *Sync Keys*, *Internationalize*, *Batch Extract*, *Import Translations* and *Clean Up Reviews* have a check box per line. Where texts are compared, the selected line reads in full below the table.
 - [Settings] **Simpler settings and dialogs**: what a project sets first comes first, and extracting and creating a key look the same.
 - [Interface] **The plugin speaks your IDE's language**: Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese join English and French. These translations are machine-made: [report a mistake](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
-- [Tool window] The I18n tool window has its own icon.
 
 ### Faster
 
@@ -57,11 +54,10 @@
 - [Tool window] Editing a text on several lines in the Table no longer joins its lines: a line break shows as `↵`.
 - [Move, Rename, Delete] Every call follows, every plural form too, and other namespaces are left alone. When a file cannot take the change, nothing is changed and a message names the file.
 - [Rename] Keys of resource bundles, PHP, PO and XLIFF files can be renamed from the Table, and Shift+F6 renames a group of Laravel keys.
-- [Namespaces] A new namespace can hold an underscore (`user_profile`), and *Add Namespace* says what is wrong with a name while you type it.
+- [Namespaces] A new namespace can hold an underscore (`user_profile`).
 - [Extraction] A text stays in the code when its key cannot be written, and new keys go to the namespace of the component's `useTranslation()`. *Batch Extract* can be cancelled, and undone at once.
 - [Import, Sync Keys] One Ctrl+Z undoes every file, read-only files are checked out first, and what could not be written is named.
-- [Tool window] The Table keeps your sort, your selection, your column widths and the text you are typing when it reloads.
-- [Tool window] The Tree keeps its open groups and your selection when it reloads, and a search opens the groups that hold a result.
+- [Tool window] The Table and the Tree keep your place when they reload: selection, sort, column widths, open groups and the text you are typing. A search in the Tree opens the groups that hold a result.
 - [Pseudo-locale] *Generate Pseudo-Locale* no longer overwrites a language of your project, and keeps the whole file.
 - [Reviews] A review the plugin cannot read is no longer erased, and Escape asks before dropping a comment.
 
@@ -81,14 +77,12 @@
 
 ### Fixed: checks and editor
 
-- [Rename] *Rename* says why a name is refused while you type it, instead of closing and losing it.
 - [Plurals] Each language is asked for its own plural forms: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English.
 - [Inspections] A translation that lost `:name`, `%name%` or `%.2f` is reported, and a quoted brace in an ICU message no longer is.
-- [Previews] A preview shows short columns whole and the selected line in full below the table, and *Import Translations* has a check box per line.
 - [i18next] `fallbackNS` also applies to flat keys, and without a namespace in `useTranslation()`.
 - [Stats] The reference language is the one of your settings, as in the Tree and the Table, not the most translated one.
 - [Folding] A `<Trans i18nKey>` folds on its own, not with the code around it.
-- [Dialogs] A module, a language or a branch is chosen from one list you can search: a name typed by hand no longer closes the dialog without a word. When machine translation is off, the message opens its settings.
+- [Dialogs] *Rename*, *Add Namespace* and *Generate Pseudo-Locale* say why a name is refused while you type it, instead of closing and losing it. A module, a language or a branch is chosen from a list you can search.
 - [Git] Comparing with a branch no longer lists what that branch changed since yours started.
 
 ## 1.24.0 - 2026-12-21
