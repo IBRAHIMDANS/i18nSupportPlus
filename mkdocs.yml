@@ -57,6 +57,7 @@ nav:
       - Checks, CI and command line: checks.md
       - Setup and configuration: configuration.md
   - Compare with other tools: COMPARISON.md
+  - Changelog: https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/CHANGELOG.md
 
 markdown_extensions:
   - admonition

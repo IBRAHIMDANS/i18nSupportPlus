@@ -45,7 +45,7 @@ Keys grouped by **namespace**, then by segment. Every key shows its text in the 
 - **Enter** or double-click edits the key — the dialog can also delete it from every locale —, **F4** opens the translation file at the key, typing jumps to a key
 - The key you select stays selected when you switch to the Table, and the other way round
 - The search field opens the groups that hold a result; once cleared, the groups are as before, and the key you selected stays in sight
-- Right-click: edit, open file, copy key
+- Right-click: edit, open file, copy key, *Show Usages*, rename, move or delete the key; a group can be renamed
 - A permanent legend sits at the bottom, with the locale the texts are shown in
 - The keys of the default namespace sit in a group named after it — `common (default)` — when the configuration names a single one
 
@@ -58,8 +58,8 @@ Flat table: a **Namespace** column while the rows span several namespaces, the *
 
 - Locale cells are **editable in place**; the value is written straight to the file, and the entry created when the locale lacks it. A line break shows as `↵`: delete the mark to join the lines
 - Namespace filter in the dropdown; right-click the header to hide locale columns
-- Status filter: keys missing or empty in a shown locale, with no reference found, or holding a value another key of the same namespace holds too
-- **Count Key Usages** (toolbar) fills the Usage column, whose header says *(not counted)* until then; keys reached only through a dynamic key (`` t(`status.${kind}`) ``) are told from unused ones
+- Status filter: keys missing or empty in a shown locale, with no reference found, or holding a value another key of the same namespace holds too. *Same as reference in a shown locale* finds the texts nobody translated: the value is still the reference locale's
+- **Count Key Usages** (toolbar) fills the Usage column, whose header says *(not counted)* until then; keys reached only through a dynamic key (`` t(`status.${kind}`) ``) are told from unused ones. In a JSON translation file, the editor also shows the count above each key, up to 1,000 keys per file; beyond that, use this column
 - Keys used outside the code (received from an API, stored elsewhere) can be listed in the settings, *Keys used outside the code* (`errors.*`, `*.label`, `common:status.ok`): they show as *Kept* and are never offered for deletion
 - Right-click: edit, open file, copy the key as the code writes it, rename it or move it to another namespace (every locale and call follows), delete it — a key still used is deleted only once you have seen where
 - Right-click, with an engine configured: *Translate … Selected Values* translates the selected cells alone, after a preview; with the key column selected, the values these keys lack
