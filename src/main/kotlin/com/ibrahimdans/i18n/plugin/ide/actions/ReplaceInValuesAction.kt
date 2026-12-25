@@ -149,11 +149,11 @@ internal class ReplaceInValuesPreview(project: Project, private val changes: Lis
 
     override fun createCenterPanel(): JComponent = panel {
         row { cell(rows.selectAll) }
-        row { cell(rows.scrollPane(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
+        row { cell(rows.withDetail(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
     }
 
     private companion object {
         const val WIDTH = 860
-        const val HEIGHT = 340
+        const val HEIGHT = 440
     }
 }

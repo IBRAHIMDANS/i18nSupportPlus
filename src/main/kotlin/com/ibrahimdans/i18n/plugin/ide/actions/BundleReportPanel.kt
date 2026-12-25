@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.plugin.check.BundleProblemKind
 import com.ibrahimdans.i18n.plugin.check.BundleReport
 import com.ibrahimdans.i18n.plugin.check.TranslationBundleCheck
 import com.ibrahimdans.i18n.plugin.check.ValueCheck
+import com.ibrahimdans.i18n.plugin.ide.dialog.detailPane
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.utils.CoreMessages
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -23,7 +24,6 @@ import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.ColorUtil
 import com.intellij.ui.DoubleClickListener
-import com.intellij.ui.JBColor
 import com.intellij.ui.JBSplitter
 import com.intellij.ui.TableSpeedSearch
 import com.intellij.ui.components.JBLabel
@@ -31,7 +31,6 @@ import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.components.JBTabbedPane
 import com.intellij.ui.dsl.listCellRenderer.textListCellRenderer
 import com.intellij.ui.table.JBTable
-import com.intellij.util.ui.HTMLEditorKitBuilder
 import com.intellij.util.ui.JBUI
 import com.intellij.util.ui.NamedColorUtil
 import kotlinx.coroutines.Dispatchers
@@ -49,7 +48,6 @@ import javax.swing.AbstractAction
 import javax.swing.Icon
 import javax.swing.JButton
 import javax.swing.JComponent
-import javax.swing.JEditorPane
 import javax.swing.JMenuItem
 import javax.swing.JPanel
 import javax.swing.JPopupMenu
@@ -91,14 +89,7 @@ internal class BundleReportPanel(
     }
     private val table = JBTable(model)
     private val sorter = TableRowSorter(model)
-    private val detail = JEditorPane().apply {
-        editorKit = HTMLEditorKitBuilder.simple()
-        isEditable = false
-        border = JBUI.Borders.empty(8)
-        // Its own default is white, in a dark theme too.
-        background = JBColor.PanelBackground
-        accessibleContext.accessibleName = PluginBundle.message("action.bundle.detail.name")
-    }
+    private val detail = detailPane(PluginBundle.message("action.bundle.detail.name"))
     private val openKey = JBLabel(PluginBundle.message("action.bundle.detail.open")).apply { icon = AllIcons.Actions.EditSource }
 
     private val title = PluginBundle.message("action.bundle.title")

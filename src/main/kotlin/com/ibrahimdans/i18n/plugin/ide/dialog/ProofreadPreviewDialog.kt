@@ -95,7 +95,7 @@ internal class ProofreadPreviewDialog(
 
     override fun createCenterPanel(): JComponent = panel {
         row { cell(rows.selectAll) }
-        row { cell(rows.scrollPane(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
+        row { cell(rows.withDetail(WIDTH, HEIGHT)).align(Align.FILL) }.resizableRow()
         (Proofreading.notesOf(result) + PluginBundle.message("action.proofread.preview.note")).forEach { note ->
             row { text(StringUtil.escapeXmlEntities(note), NOTE_WIDTH) }
         }
@@ -103,7 +103,7 @@ internal class ProofreadPreviewDialog(
 
     internal companion object {
         private const val WIDTH = 900
-        private const val HEIGHT = 320
+        private const val HEIGHT = 460
 
         /** In characters. */
         private const val NOTE_WIDTH = 110

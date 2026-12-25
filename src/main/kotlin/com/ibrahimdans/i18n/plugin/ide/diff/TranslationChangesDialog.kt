@@ -6,6 +6,8 @@ import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
 import com.ibrahimdans.i18n.plugin.ide.actions.sayTranslationIsOff
 import com.ibrahimdans.i18n.plugin.ide.dialog.MachineTranslationPreviewDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
+import com.ibrahimdans.i18n.plugin.ide.dialog.fitColumns
+import com.ibrahimdans.i18n.plugin.ide.dialog.tableWithDetail
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -40,7 +42,6 @@ import com.intellij.openapi.ui.Messages
 import com.intellij.platform.ide.progress.withModalProgress
 import com.intellij.ui.components.JBCheckBox
 import com.intellij.ui.components.JBLabel
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
 import com.intellij.util.ui.JBUI
 import kotlinx.coroutines.Dispatchers
@@ -79,6 +80,11 @@ class TranslationChangesDialog(
 
     private val model = object : DefaultTableModel() {
         override fun isCellEditable(row: Int, column: Int) = false
+    }
+
+    internal val table = JBTable(model).apply {
+        setShowGrid(false)
+        accessibleContext.accessibleName = dialogTitle
     }
 
     /** The comparison shown: [found], or the same changes against the locale [reference] picks. */
@@ -133,7 +139,7 @@ class TranslationChangesDialog(
                 add(retranslate)
             }, BorderLayout.EAST)
         }, BorderLayout.NORTH)
-        add(JBScrollPane(JBTable(model)).apply { preferredSize = JBUI.size(820, 420) }, BorderLayout.CENTER)
+        add(tableWithDetail(table, WIDTH, HEIGHT), BorderLayout.CENTER)
     }
 
     /** Switches between all the changes and the lagging locales, as the checkbox does. */
@@ -181,6 +187,9 @@ class TranslationChangesDialog(
                 model.addRow(arrayOf(keyOf(config, it.namespace, it.path), it.locale, kindOf(it.kind), it.before.orEmpty(), it.after.orEmpty()))
             }
         }
+        // Each view brings its own columns.
+        fitColumns(table)
+        if (table.rowCount > 0) table.setRowSelectionInterval(0, 0)
     }
 
     // Keys stay literal so PluginBundleTest and the IDE can check them against the bundle.
@@ -197,6 +206,9 @@ class TranslationChangesDialog(
     }
 
     companion object {
+        private const val WIDTH = 860
+        private const val HEIGHT = 500
+
         /**
          * [path] in [namespace] as the table spells it: `common:menu.home`, the levels joined with the
          * configured key separator — `.` was hard-coded, so a project nesting with `/` read `a.b` here

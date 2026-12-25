@@ -10,7 +10,6 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.components.JBCheckBox
-import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.dsl.builder.Align
 import com.intellij.ui.dsl.builder.panel
 import com.intellij.ui.table.JBTable
@@ -163,7 +162,7 @@ internal class MachineTranslationPreviewDialog(
             PluginBundle.message("action.fill.preview.memory", remembered).takeIf { remembered > 0 }
         )
         return panel {
-            row { cell(JBScrollPane(table).apply { preferredSize = JBUI.size(WIDTH, HEIGHT) }).align(Align.FILL) }.resizableRow()
+            row { cell(tableWithDetail(table, WIDTH, HEIGHT, first = 1)).align(Align.FILL) }.resizableRow()
             notes.forEach { note -> row { text(note, NOTE_WIDTH) } }
             row { cell(markForReview) }.visible(markForReview.isVisible)
         }
@@ -171,7 +170,7 @@ internal class MachineTranslationPreviewDialog(
 
     internal companion object {
         private const val WIDTH = 820
-        private const val HEIGHT = 320
+        private const val HEIGHT = 440
 
         /** In characters: a long reason wraps instead of setting the width of the dialog. */
         private const val NOTE_WIDTH = 110

@@ -14,6 +14,9 @@ import javax.swing.table.DefaultTableModel
 private const val CHECKBOX_WIDTH = 36
 private const val MAX_COLUMN_WIDTH = 420
 
+/** Up to this width a column keeps it, whatever the others ask for: a locale, a kind of change. */
+private const val SHORT_COLUMN_WIDTH = 140
+
 /** Rows measured by [fitColumns]: enough to be right, few enough to open at once on a large project. */
 private const val MEASURED_ROWS = 200
 
@@ -67,6 +70,9 @@ internal class CheckedRows(
 
     fun scrollPane(width: Int, height: Int) = JBScrollPane(table).apply { preferredSize = JBUI.size(width, height) }
 
+    /** The table above its selected row in full ([tableWithDetail]), for rows of texts to compare. */
+    fun withDetail(width: Int, height: Int) = tableWithDetail(table, width, height, first = 1)
+
     private fun toggleSelected() {
         val selected = table.selectedRows.map(table::convertRowIndexToModel)
         checkRows(selected, selected.any { model.getValueAt(it, 0) != true })
@@ -101,11 +107,16 @@ internal class CheckedRows(
 
 /**
  * Gives the columns of [table] from [first] on the width of what they hold, within reason: equal
- * shares cut a key short next to a column of two letters.
+ * shares cut a key short next to a column of two letters. A short column is never squeezed: cut to its
+ * first letters it says nothing, and hardly helps the others.
  */
 internal fun fitColumns(table: JTable, first: Int = 0) {
     for (index in first until table.columnCount) {
-        table.columnModel.getColumn(index).preferredWidth = contentWidth(table, index)
+        val width = contentWidth(table, index)
+        table.columnModel.getColumn(index).apply {
+            preferredWidth = width
+            if (width <= JBUI.scale(SHORT_COLUMN_WIDTH)) minWidth = width
+        }
     }
 }
 
