@@ -27,6 +27,7 @@
 - [Resource bundles, Laravel] **Delete, move or merge a key, add a language and generate a pseudo-locale** in `.properties` and PHP files too, comments and layout kept.
 - [Pseudo-locale] **Check a right-to-left layout without a translation**: *Generate Pseudo-Locale* offers `ar-XB`.
 - [Previews] **You choose what is written**: *Sync Keys*, *Internationalize*, *Batch Extract* and *Clean Up Reviews* have a check box per line.
+- [Tool window] The key you select stays selected when you switch between the Tree and the Table.
 - [Settings] **Simpler settings and dialogs**: what a project sets first comes first, and extracting and creating a key look the same.
 - [Interface] **The plugin speaks your IDE's language**: Simplified Chinese, Japanese, Korean, German, Spanish and Brazilian Portuguese join English and French. These translations are machine-made: [report a mistake](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
 

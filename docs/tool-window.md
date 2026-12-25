@@ -43,6 +43,7 @@ The toolbar picks the view — **Tree**, **Table** or **Stats** — and holds th
 Keys grouped by **namespace**, then by segment. Every key shows its text in the reference locale, then only what is wrong with it — `missing in fr`, `empty in de` — in words as well as with an icon and a colour, so it survives a colour-blind reader or a custom theme. A group says how many of its keys are fully translated (`7 of 9 keys complete`), or how many it has when all are. A plural group (`item_one`, `item_other`) counts as one key, as in **Stats**.
 
 - **Enter** or double-click edits the key — the dialog can also delete it from every locale —, **F4** opens the translation file at the key, typing jumps to a key
+- The key you select stays selected when you switch to the Table, and the other way round
 - The search field opens the groups that hold a result; once cleared, the groups are as before, and the key you selected stays in sight
 - Right-click: edit, open file, copy key
 - A permanent legend sits at the bottom, with the locale the texts are shown in

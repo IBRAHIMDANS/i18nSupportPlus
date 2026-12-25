@@ -503,6 +503,19 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     /** [indices] with [lead] at the end: the interval added last is the one the keyboard moves from. */
     private fun leadLast(indices: IntArray, lead: Int): List<Int> = indices.sortedBy { it == lead }
 
+    /**
+     * The key of the selected row, the first of several; null when none is. Setting it brings its row in
+     * sight, on the column already selected; a row selected among others leaves them selected, and a key
+     * the filters hide changes nothing.
+     */
+    internal var selectedKey: String?
+        get() = table.selectedRow.takeIf { it >= 0 }?.let { table.getValueAt(it, keyColumn) as? String }
+        set(key) {
+            val row = (0 until table.rowCount).firstOrNull { table.getValueAt(it, keyColumn) == key } ?: return
+            if (table.isRowSelected(row)) table.scrollRectToVisible(table.getCellRect(row, keyColumn, true))
+            else table.changeSelection(row, table.selectedColumn.takeIf { it >= 0 } ?: keyColumn, false, false)
+        }
+
     /** The locale [column] displays, or null when it is a leading or the usage column. */
     private fun localeAt(column: Int): String? = shownLocales.getOrNull(column - leadingColumns)
 
