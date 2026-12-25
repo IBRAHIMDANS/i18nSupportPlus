@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.intellij.ui.components.JBTextField
+import java.awt.Component
 import java.awt.event.ActionEvent
 import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
@@ -47,6 +48,32 @@ internal fun nextEditableCell(
     return null
 }
 
+/** What stands for a line break in the one-line editor of a cell: the first one the value does not hold itself. */
+private val LINE_BREAK_MARKS = listOf('↵', '⏎', '¶')
+
+/**
+ * The in-place editor of a locale cell, on one line. A text field turns the line breaks of a value
+ * into spaces, and the flattened value was written back even with nothing typed: they show as a mark
+ * (`line 1↵line 2`) while the cell is edited, and are line breaks again in the value it gives.
+ */
+internal class ValueCellEditor(private val field: JBTextField) : DefaultCellEditor(field) {
+
+    /** The mark of the value being edited; null when it has no line break: a mark typed then is only text. */
+    private var mark: Char? = null
+
+    init {
+        clickCountToStart = 2
+    }
+
+    override fun getTableCellEditorComponent(table: JTable, value: Any?, isSelected: Boolean, row: Int, column: Int): Component {
+        val text = value?.toString().orEmpty()
+        mark = if ('\n' in text) LINE_BREAK_MARKS.firstOrNull { it !in text } else null
+        return super.getTableCellEditorComponent(table, mark?.let { text.replace('\n', it) } ?: text, isSelected, row, column)
+    }
+
+    override fun getCellEditorValue(): Any = mark?.let { field.text.replace(it, '\n') } ?: field.text
+}
+
 /**
  * The keyboard of the Table View: Enter edits, F4 opens the file — the two gestures the panel
  * only offered through the mouse — and a locale cell is edited as in a spreadsheet.
@@ -90,7 +117,7 @@ internal object TableKeyboard {
         table.surrendersFocusOnKeystroke = true
 
         val field = JBTextField().apply { focusTraversalKeysEnabled = false }
-        table.setDefaultEditor(Any::class.java, DefaultCellEditor(field).apply { clickCountToStart = 2 })
+        table.setDefaultEditor(Any::class.java, ValueCellEditor(field))
 
         val moves = mapOf(
             ACTION_NEXT_LOCALE to { moveSelection(table, editableColumn, rowStep = 0, columnStep = 1) },

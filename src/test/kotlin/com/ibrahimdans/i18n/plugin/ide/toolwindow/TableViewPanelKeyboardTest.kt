@@ -9,8 +9,11 @@ import com.intellij.openapi.command.undo.UndoManager
 import com.intellij.openapi.fileEditor.ex.FileEditorManagerEx
 import com.intellij.psi.PsiDocumentManager
 import com.intellij.psi.PsiManager
+import com.intellij.testFramework.PlatformTestUtil
+import com.intellij.util.ui.UIUtil
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import javax.swing.JTable
 
 /**
  * The Table View edited as a spreadsheet: where Tab, Shift+Tab and Enter lead ([nextEditableCell]),
@@ -83,5 +86,21 @@ class TableViewPanelKeyboardTest : PlatformBaseTest() {
 
         Assertions.assertEquals("À propos", valueAt("locales/fr/common.json", "menu", "about"), "one undo restores the last cell")
         Assertions.assertEquals("Maison", valueAt("locales/fr/common.json", "menu", "home"), "and only that cell")
+    }
+
+    /** The one-line editor turned line breaks into spaces, and wrote that back with nothing typed. */
+    @Test
+    fun aCellOpenedAndCommittedUntouchedKeepsItsLineBreaks() {
+        val file = addFileToProject("locales/en/common.json", """{"text":"line 1\nline 2"}""")
+        val panel = TableViewPanel(project)
+        val table = UIUtil.findComponentOfType(panel, JTable::class.java)!!
+        panel.refresh()
+        PlatformTestUtil.waitWithEventsDispatching("the table is not loaded", { !panel.isLoading && table.rowCount == 1 }, 15)
+
+        Assertions.assertTrue(table.editCellAt(0, 1))
+        Assertions.assertTrue(table.cellEditor.stopCellEditing())
+        PsiDocumentManager.getInstance(project).commitAllDocuments()
+
+        Assertions.assertEquals("""{"text":"line 1\nline 2"}""", file.text)
     }
 }
