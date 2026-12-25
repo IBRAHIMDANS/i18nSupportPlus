@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.ui.InputValidator
+import com.intellij.openapi.ui.InputValidatorEx
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.TestDialog
 import com.intellij.openapi.ui.TestDialogManager
@@ -42,7 +43,9 @@ class RenameI18nKeyHandlerTest : PlatformBaseTest() {
     private fun renameAtCaret(newSegment: String) {
         TestDialogManager.setTestInputDialog(object : TestInputDialog {
             override fun show(message: String): String = newSegment
-            override fun show(message: String, validator: InputValidator?): String = newSegment
+            // As the dialog does: a refused name keeps it open, its reason shown.
+            override fun show(message: String, validator: InputValidator?): String? =
+                newSegment.takeIf { validator?.canClose(it) != false }.also { if (it == null) shown += (validator as InputValidatorEx).getErrorText(newSegment)!! }
         })
         TestDialogManager.setTestDialog { message -> shown += message; Messages.YES }
         RenameI18nKeyHandler().invoke(project, myFixture.editor, myFixture.file, DataContext.EMPTY_CONTEXT)
