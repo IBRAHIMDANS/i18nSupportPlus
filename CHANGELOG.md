@@ -51,7 +51,7 @@
 ### Fixed: translations lost or written in the wrong place
 
 - [Translations] Writing a value no longer erases a group of keys or a list, and goes to the file whose value you see.
-- [Tool window] Editing a text on several lines in the Table no longer joins its lines: a line break shows as `↵`.
+- [Tool window] Editing a text on several lines in the Table no longer joins its lines: a line break shows as `↵` while you type.
 - [Move, Rename, Delete] Every call follows, every plural form too, and other namespaces are left alone. When a file cannot take the change, nothing is changed and a message names the file.
 - [Rename] Keys of resource bundles, PHP, PO and XLIFF files can be renamed from the Table, and Shift+F6 renames a group of Laravel keys.
 - [Namespaces] A new namespace can hold an underscore (`user_profile`).
