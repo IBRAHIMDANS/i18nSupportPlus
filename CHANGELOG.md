@@ -52,6 +52,7 @@
 - [Tool window] Editing a text on several lines in the Table no longer joins its lines: a line break shows as `↵`.
 - [Move, Rename, Delete] Every call follows, every plural form too, and other namespaces are left alone. When a file cannot take the change, nothing is changed and a message names the file.
 - [Rename] Keys of resource bundles, PHP, PO and XLIFF files can be renamed from the Table, and Shift+F6 renames a group of Laravel keys.
+- [Namespaces] A new namespace can hold an underscore (`user_profile`), and *Add Namespace* says what is wrong with a name while you type it.
 - [Extraction] A text stays in the code when its key cannot be written, and new keys go to the namespace of the component's `useTranslation()`. *Batch Extract* can be cancelled, and undone at once.
 - [Import, Sync Keys] One Ctrl+Z undoes every file, read-only files are checked out first, and what could not be written is named.
 - [Tool window] The Table keeps your sort, your selection, your column widths and the text you are typing when it reloads.

@@ -514,8 +514,5 @@ class TranslationDialog(
         private const val MIN_WIDTH = 520
         private const val MIN_HEIGHT = 300
         private const val DIMENSION_KEY = "com.ibrahimdans.i18n.TranslationDialog"
-
-        /** Whether [name] can name a namespace: see [DialogKeyField.isValidNamespace]. */
-        internal fun isValidNamespace(name: String?): Boolean = DialogKeyField.isValidNamespace(name)
     }
 }

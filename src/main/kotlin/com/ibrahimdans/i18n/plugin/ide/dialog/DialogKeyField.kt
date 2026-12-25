@@ -9,7 +9,6 @@ import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.components.service
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.ui.DocumentAdapter
@@ -146,7 +145,7 @@ internal class DialogKeyField(
     fun addNamespaceButton(combo: JComponent): JButton {
         val addButton = squareAddButton(combo)
         addButton.addActionListener {
-            missingNamespace?.takeIf { isMissingSelected() && it.matches(FILE_NAME_REGEX) }?.let {
+            missingNamespace?.takeIf { isMissingSelected() && NamespaceNameValidator.isValid(it) }?.let {
                 createNamespace(it)
                 return@addActionListener
             }
@@ -160,7 +159,7 @@ internal class DialogKeyField(
                 PluginBundle.message("toolwindow.action.add.namespace"),
                 null,
                 null,
-                namespaceValidator()
+                NamespaceNameValidator
             )?.trim()
             if (input.isNullOrBlank()) return@addActionListener
             createNamespace(input)
@@ -286,32 +285,5 @@ internal class DialogKeyField(
             // is for. The warning under the field is the whole of what is owed here.
             KeyCheck.TAKEN, KeyCheck.AVAILABLE -> null
         }
-    }
-
-    /**
-     * Rejects an invalid namespace while the user types, so the input dialog cannot be
-     * confirmed with a name we would have to reject afterwards in a second dialog.
-     * The input is trimmed first, as the caller trims the accepted value too.
-     */
-    private fun namespaceValidator() = object : InputValidator {
-        override fun checkInput(inputString: String?): Boolean = isValidNamespace(inputString)
-
-        override fun canClose(inputString: String?): Boolean = isValidNamespace(inputString)
-    }
-
-    companion object {
-        private val NAMESPACE_REGEX = Regex("[a-zA-Z0-9-]+")
-
-        /** A namespace read in the code may hold an underscore too; never a path. */
-        private val FILE_NAME_REGEX = Regex("[a-zA-Z0-9_-]+")
-
-        /**
-         * A namespace names a translation file, so it is restricted to letters, digits and
-         * hyphens. The rule is named and reachable rather than inlined in the validator: the
-         * validator is a widget listener and cannot be exercised headlessly, and this rule
-         * used to live in an after-the-fact error dialog with nothing pinning it.
-         */
-        fun isValidNamespace(name: String?): Boolean =
-            name?.trim()?.matches(NAMESPACE_REGEX) == true
     }
 }

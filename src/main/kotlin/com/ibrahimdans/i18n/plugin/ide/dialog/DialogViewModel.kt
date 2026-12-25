@@ -284,8 +284,7 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
     //
     // The rules themselves sit in the companion object: they are pure functions of their
     // arguments, so they are exercised headlessly instead of through the widget listeners
-    // that call them. `TranslationDialog.isValidNamespace` was pulled out of the "+" button's
-    // validator for that same reason; this follows the same path.
+    // that call them.
     // ------------------------------------------------------------------------
 
     /**

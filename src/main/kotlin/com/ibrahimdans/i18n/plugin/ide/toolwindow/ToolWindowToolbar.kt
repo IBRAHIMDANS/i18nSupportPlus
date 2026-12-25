@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.ide.actions.ModuleFocus
 import com.ibrahimdans.i18n.plugin.ide.actions.SyncKeysAction
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.dialog.Mode
+import com.ibrahimdans.i18n.plugin.ide.dialog.NamespaceNameValidator
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -118,17 +119,11 @@ internal class ToolWindowToolbar(
                 project,
                 PluginBundle.message("toolwindow.action.add.namespace.prompt"),
                 PluginBundle.message("toolwindow.action.add.namespace"),
-                null
-            )?.trim() ?: return
-            if (input.isBlank()) return
-            if (!input.matches(Regex("[a-zA-Z0-9-]+"))) {
-                Messages.showErrorDialog(
-                    project,
-                    PluginBundle.message("toolwindow.action.add.namespace.invalid"),
-                    PluginBundle.message("toolwindow.action.add.namespace.invalid.title")
-                )
-                return
-            }
+                null,
+                null,
+                NamespaceNameValidator
+            )?.trim()
+            if (input.isNullOrBlank()) return
             DialogViewModel(project).createNamespace(input)
             onRefresh()
         }
