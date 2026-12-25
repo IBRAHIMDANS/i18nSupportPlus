@@ -23,6 +23,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.awt.Color
+import java.awt.event.KeyEvent
 import javax.swing.JMenuItem
 import javax.swing.JTree
 
@@ -87,6 +88,17 @@ class TreeViewPanelTest : PlatformBaseTest() {
         for (key in listOf("toolwindow.table.rename.key", "toolwindow.table.move.key", "toolwindow.table.delete.key")) {
             Assertions.assertTrue(menu.getValue(label(key)).isEnabled, key)
         }
+    }
+
+    @Test
+    fun `the menu shows the keys that do the same without it`() = myFixture.runWithConfig(config) {
+        addTranslations()
+        val (panel, tree) = loadedPanel("title")
+        val shown = menuOf(panel, tree, "title").mapValues { it.value.accelerator?.keyCode }.filterValues { it != null }
+
+        Assertions.assertEquals(
+            mapOf(label("toolwindow.tree.menu.edit") to KeyEvent.VK_ENTER, label("toolwindow.tree.menu.open.file") to KeyEvent.VK_F4), shown
+        )
     }
 
     @Test

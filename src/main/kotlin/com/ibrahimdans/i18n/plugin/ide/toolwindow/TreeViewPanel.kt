@@ -327,11 +327,11 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
         val data = selectedNodeData() ?: return null
 
         val menu = JPopupMenu()
-        menu.add(JMenuItem(PluginBundle.message("toolwindow.tree.menu.edit")).apply {
+        menu.add(menuItemWithKey(PluginBundle.message("toolwindow.tree.menu.edit"), KeyEvent.VK_ENTER).apply {
             isEnabled = data.isLeaf
             addActionListener { editTranslation(data) }
         })
-        menu.add(JMenuItem(PluginBundle.message("toolwindow.tree.menu.open.file")).apply {
+        menu.add(menuItemWithKey(PluginBundle.message("toolwindow.tree.menu.open.file"), KeyEvent.VK_F4).apply {
             addActionListener { openTranslationFile(data) }
         })
         menu.add(JMenuItem(PluginBundle.message("toolwindow.tree.menu.copy.key")).apply {
