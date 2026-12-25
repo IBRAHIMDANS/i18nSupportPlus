@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.toolwindow
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.Separator
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.util.IconLoader
 import com.intellij.ui.icons.CachedImageIcon
@@ -20,7 +21,7 @@ import javax.xml.parsers.DocumentBuilderFactory
  */
 class ToolWindowToolbarIconsTest : PlatformBaseTest() {
 
-    private val names = listOf("add_translation", "add_namespace", "sync_keys", "count_usages", "check_bundle")
+    private val names = listOf("add_translation", "add_namespace", "sync_keys", "count_usages", "check_bundle", "translate")
 
     @Test
     fun everyIconHasALightAndADarkVariantOf16Pixels() {
@@ -45,11 +46,24 @@ class ToolWindowToolbarIconsTest : PlatformBaseTest() {
             .mapNotNull { it.templatePresentation.icon }
             // The platform's own icons are stubs in tests, told apart by their text.
             .map { (it as? CachedImageIcon)?.originalPath?.removePrefix("/") ?: it.toString() }
-        Assertions.assertEquals(7, paths.size)
+        Assertions.assertEquals(8, paths.size)
         Assertions.assertEquals(paths.size, paths.toSet().size, "two buttons share an icon: $paths")
         Assertions.assertEquals(
             names.map { "icons/toolbar/$it.svg" }.toSet(),
             paths.filter { it.startsWith("icons/toolbar/") }.toSet()
+        )
+    }
+
+    @Test
+    fun `the Translate menu holds the translation actions of the Tools menu`() {
+        val manager = ActionManager.getInstance()
+        val toolbar = ToolWindowToolbar(project, { null }, {}).create(JPanel())
+        val menu = (toolbar.actionGroup as DefaultActionGroup).getChildren(manager).filterIsInstance<DefaultActionGroup>().single()
+
+        Assertions.assertTrue(menu.isPopup)
+        Assertions.assertEquals(
+            listOf("FillMissingTranslations", "ProofreadTranslations", "AddLanguage", "ImportTranslations", "ExportTranslations"),
+            menu.getChildren(manager).filter { it !is Separator }.map { manager.getId(it)?.removePrefix("com.ibrahimdans.i18n.") }
         )
     }
 
