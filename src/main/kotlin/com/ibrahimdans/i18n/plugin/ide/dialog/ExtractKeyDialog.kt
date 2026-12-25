@@ -11,7 +11,6 @@ import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.ComboBox
 import com.intellij.openapi.ui.DialogWrapper
-import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.psi.PsiElement
@@ -306,10 +305,7 @@ internal class ExtractKeyDialog(
             PluginBundle.message("toolwindow.action.add.namespace"),
             null,
             null,
-            object : InputValidator {
-                override fun checkInput(inputString: String?) = TranslationDialog.isValidNamespace(inputString)
-                override fun canClose(inputString: String?) = TranslationDialog.isValidNamespace(inputString)
-            }
+            NamespaceNameValidator
         )?.trim()
         if (name.isNullOrBlank()) return
         val viewModel = DialogViewModel(project)
