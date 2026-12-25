@@ -154,7 +154,6 @@ internal class MachineTranslationPreviewDialog(
         table.setShowGrid(false)
         table.accessibleContext.accessibleName = title
         table.columnModel.getColumn(0).maxWidth = JBUI.scale(32)
-        fitColumns(table, first = 1)
         val review = proposals.count { it.item.needsReview && it.result is Translation.Done }
         val remembered = proposals.count { it.memory != null }
         val notes = failureNotes() + listOfNotNull(

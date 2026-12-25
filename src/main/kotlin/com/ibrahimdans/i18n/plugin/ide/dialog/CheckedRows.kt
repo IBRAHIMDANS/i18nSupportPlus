@@ -53,7 +53,6 @@ internal class CheckedRows(
         table.setShowGrid(false)
         table.accessibleContext.accessibleName = accessibleName
         table.columnModel.getColumn(0).maxWidth = JBUI.scale(CHECKBOX_WIDTH)
-        fitColumns(table, first = 1)
         table.getInputMap(JTable.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT).put(KeyStroke.getKeyStroke(KeyEvent.VK_SPACE, 0), TOGGLE)
         table.actionMap.put(TOGGLE, object : AbstractAction() {
             override fun actionPerformed(e: ActionEvent?) = toggleSelected()
@@ -68,7 +67,10 @@ internal class CheckedRows(
     /** Checks or unchecks every row. */
     fun check(checked: Boolean) = checkRows(rows.indices, checked)
 
-    fun scrollPane(width: Int, height: Int) = JBScrollPane(table).apply { preferredSize = JBUI.size(width, height) }
+    fun scrollPane(width: Int, height: Int): JBScrollPane {
+        fitColumns(table, JBUI.scale(width), first = 1)
+        return JBScrollPane(table).apply { preferredSize = JBUI.size(width, height) }
+    }
 
     /** The table above its selected row in full ([tableWithDetail]), for rows of texts to compare. */
     fun withDetail(width: Int, height: Int) = tableWithDetail(table, width, height, first = 1)
@@ -107,17 +109,32 @@ internal class CheckedRows(
 
 /**
  * Gives the columns of [table] from [first] on the width of what they hold, within reason: equal
- * shares cut a key short next to a column of two letters. A short column is never squeezed: cut to its
- * first letters it says nothing, and hardly helps the others.
+ * shares cut a key short next to a column of two letters. They share [available], the width of the table when
+ * it is known ([shareWidth]). A short column shown whole is never squeezed: cut to its first letters it says
+ * nothing, and hardly helps the others.
  */
-internal fun fitColumns(table: JTable, first: Int = 0) {
-    for (index in first until table.columnCount) {
-        val width = contentWidth(table, index)
-        table.columnModel.getColumn(index).apply {
-            preferredWidth = width
-            if (width <= JBUI.scale(SHORT_COLUMN_WIDTH)) minWidth = width
-        }
+internal fun fitColumns(table: JTable, available: Int = Int.MAX_VALUE, first: Int = 0) {
+    val columns = (first until table.columnCount).map(table.columnModel::getColumn)
+    val needs = columns.indices.map { contentWidth(table, first + it) }
+    val shares = shareWidth(needs, available - (0 until first).sumOf { table.columnModel.getColumn(it).maxWidth })
+    columns.forEachIndexed { index, column ->
+        column.preferredWidth = shares[index]
+        if (shares[index] == needs[index] && needs[index] <= JBUI.scale(SHORT_COLUMN_WIDTH)) column.minWidth = needs[index]
     }
+}
+
+/**
+ * [available] shared between columns that need [needs]: each gets what it needs, and those that need more than an
+ * even share split what the others leave. Left to the table, a key is cut as much as a paragraph next to it.
+ */
+internal fun shareWidth(needs: List<Int>, available: Int): List<Int> {
+    val shares = needs.toMutableList()
+    var left = available
+    needs.indices.sortedBy(needs::get).forEachIndexed { rank, index ->
+        shares[index] = minOf(needs[index], left / (needs.size - rank))
+        left -= shares[index]
+    }
+    return shares
 }
 
 /** The width view column [index] of [table] needs to show its header and its first rows whole, up to a maximum. */

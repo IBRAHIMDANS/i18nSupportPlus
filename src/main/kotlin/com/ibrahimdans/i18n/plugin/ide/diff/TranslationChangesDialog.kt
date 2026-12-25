@@ -188,7 +188,7 @@ class TranslationChangesDialog(
             }
         }
         // Each view brings its own columns.
-        fitColumns(table)
+        fitColumns(table, JBUI.scale(WIDTH))
         if (table.rowCount > 0) table.setRowSelectionInterval(0, 0)
     }
 
