@@ -4,11 +4,7 @@ import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.utils.PseudoLocalizer
-import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ReadAction
-import com.intellij.openapi.ui.TestDialogManager
-import com.intellij.openapi.ui.TestInputDialog
-import com.intellij.testFramework.TestActionEvent
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -127,16 +123,8 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
         assertEquals("{\n  \"hi\": \"\\u200f\\u202eHi\\u202c\\u200f {{name}}\"\n}\n", textAt("locales/ar-XB/common.json"))
     }
 
-    /** The name typed in the dialog, through the action itself. */
-    private fun perform(typed: String) {
-        TestDialogManager.setTestInputDialog { typed }
-        try {
-            val action = GeneratePseudoLocaleAction()
-            action.actionPerformed(TestActionEvent.createTestEvent(action) { if (CommonDataKeys.PROJECT.`is`(it)) project else null })
-        } finally {
-            TestDialogManager.setTestInputDialog(TestInputDialog.DEFAULT)
-        }
-    }
+    /** What follows the name accepted by the dialog. */
+    private fun perform(typed: String) = GeneratePseudoLocaleAction().generate(project, typed)
 
     @Test
     fun aLocaleTheProjectHasIsLeftAlone() = myFixture.runWithConfig(Config()) {
@@ -174,17 +162,6 @@ class GeneratePseudoLocaleActionTest : PlatformBaseTest() {
         perform(GeneratePseudoLocaleAction.DEFAULT_LOCALE)
 
         assertEquals("{\n  \"save\": \"[Šáṽé ··]\"\n}\n", textAt("locales/en-XA/common.json"))
-    }
-
-    /** A separator would be refused by the file system, as an exception out of the write command. */
-    @Test
-    fun aNameThatIsNoFileNameWritesNothing() = myFixture.runWithConfig(Config()) {
-        myFixture.addFileToProject("locales/en/common.json", """{"save": "Save"}""")
-
-        listOf("en/XA", "..").forEach(::perform)
-
-        assertNull(myFixture.findFileInTempDir("locales/en/XA"))
-        assertNull(myFixture.findFileInTempDir("common.json"))
     }
 
     @Test

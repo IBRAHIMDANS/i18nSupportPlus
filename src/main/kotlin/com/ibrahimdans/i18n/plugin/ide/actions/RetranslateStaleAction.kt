@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.plugin.history.GitStaleTranslations
+import com.ibrahimdans.i18n.plugin.ide.dialog.ChoiceDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
@@ -40,7 +41,7 @@ class RetranslateStaleAction : AnAction() {
         val project = e.project ?: return
         val title = PluginBundle.message("action.retranslate.title")
         val provider = FillMissingTranslationsAction.machineTranslator(project) ?: run {
-            Messages.showInfoMessage(project, PluginBundle.message("action.fill.disabled"), title)
+            sayTranslationIsOff(project, title)
             return
         }
         val scope = chooseModuleScope(project, title) ?: return
@@ -52,17 +53,15 @@ class RetranslateStaleAction : AnAction() {
         val config = Settings.getInstance(project).config()
         val locales = readTranslationFiles(project) { TranslationDataLoader.discoverLocales(project, scope.config) }
         val source = ReferenceLocale.of(scope.config, config, locales) ?: return
-        val targets = locales.filter { it != source }.toTypedArray()
+        val targets = locales.filter { it != source }
         if (targets.isEmpty()) {
             PluginNotifications.notify(project, PluginBundle.message("action.fill.noTarget", source), title = title)
             return
         }
         val all = PluginBundle.message("action.fill.target.all")
-        val choices = if (targets.size > 1) arrayOf(all) + targets else targets
-        val chosen = Messages.showEditableChooseDialog(
-            PluginBundle.message("action.retranslate.target", source), title, null, choices, choices.first(), null
-        )?.takeIf { it in choices } ?: return
-        MachineFill.retranslate(project, scope.config, source, if (chosen == all) targets.toList() else listOf(chosen), provider)
+        val choices = if (targets.size > 1) listOf(all) + targets else targets
+        val chosen = ChoiceDialog(project, title, PluginBundle.message("action.retranslate.target", source), choices).choose() ?: return
+        MachineFill.retranslate(project, scope.config, source, if (chosen == all) targets else listOf(chosen), provider)
     }
 
     internal companion object {

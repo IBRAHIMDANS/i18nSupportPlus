@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
 import com.ibrahimdans.i18n.plugin.context.KeyNotes
+import com.ibrahimdans.i18n.plugin.ide.dialog.ChoiceDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.MachineTranslationPreviewDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.ProofreadPreviewDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -80,14 +81,12 @@ class ProofreadTranslationsAction : AnAction() {
         if (reviewRoot(project, module) == null) return
         val locales = readTranslationFiles(project) { TranslationDataLoader.discoverLocales(project, module) }
         val reference = ReferenceLocale.of(module, Settings.getInstance(project).config(), locales) ?: return
-        val targets = locales.filter { it != reference }.toTypedArray()
+        val targets = locales.filter { it != reference }
         if (targets.isEmpty()) {
             PluginNotifications.notify(project, PluginBundle.message("action.proofread.noTarget", reference), title = title)
             return
         }
-        val target = Messages.showEditableChooseDialog(
-            PluginBundle.message("action.proofread.target", reference), title, null, targets, targets.first(), null
-        )?.takeIf { it in targets } ?: return
+        val target = ChoiceDialog(project, title, PluginBundle.message("action.proofread.target", reference), targets).choose() ?: return
         proofread(project, module, mapOf(target to null))
     }
 

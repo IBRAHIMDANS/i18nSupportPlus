@@ -32,12 +32,18 @@ import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.Messages
+import com.intellij.openapi.ui.ComboBox
+import com.intellij.openapi.ui.DialogWrapper
+import com.intellij.openapi.ui.ValidationInfo
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.ui.dsl.builder.AlignX
+import com.intellij.ui.dsl.builder.LabelPosition
+import com.intellij.ui.dsl.builder.panel
 import com.intellij.util.PathUtil
+import javax.swing.JComponent
 
 /**
  * Writes a pseudo-locale next to the reference locale: every translation of it run through
@@ -77,23 +83,12 @@ class GeneratePseudoLocaleAction : AnAction() {
 
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
-        val locale = Messages.showEditableChooseDialog(
-            PluginBundle.message("action.generate.pseudo.locale.prompt"),
-            PluginBundle.message("action.generate.pseudo.locale.title"),
-            null,
-            arrayOf(DEFAULT_LOCALE, RIGHT_TO_LEFT_LOCALE),
-            DEFAULT_LOCALE,
-            null
-        )?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        if (!PathUtil.isValidFileName(locale)) {
-            PluginNotifications.notify(
-                project,
-                PluginBundle.message("action.generate.pseudo.locale.invalid", locale),
-                NotificationType.WARNING,
-                PluginBundle.message("action.generate.pseudo.locale.title")
-            )
-            return
-        }
+        val dialog = PseudoLocaleDialog(project)
+        if (dialog.showAndGet()) generate(project, dialog.locale)
+    }
+
+    /** Writes the files of the pseudo-locale [locale] and says which; none when the project already has that locale. */
+    internal fun generate(project: Project, locale: String) {
         // Off the EDT: the index is read and the translation files are parsed.
         val (taken, files) = ProgressManager.getInstance().runProcessWithProgressSynchronously<Pair<String?, List<PseudoFile>>, RuntimeException>(
             {
@@ -354,3 +349,41 @@ class GeneratePseudoLocaleAction : AnAction() {
 
 /** A value the pseudo-locale does not translate — number, boolean, null — as the reference file writes it. */
 internal class Verbatim(val text: String)
+
+/**
+ * Asks for the pseudo-locale to write: one of the two proposed, or another name, checked while it is typed since it
+ * names a file or a folder.
+ */
+internal class PseudoLocaleDialog(project: Project) : DialogWrapper(project, true) {
+
+    internal val combo = ComboBox(arrayOf(GeneratePseudoLocaleAction.DEFAULT_LOCALE, GeneratePseudoLocaleAction.RIGHT_TO_LEFT_LOCALE))
+        .apply { isEditable = true }
+
+    val locale: String get() = combo.editor.item.toString().trim()
+
+    init {
+        title = PluginBundle.message("action.generate.pseudo.locale.title")
+        init()
+    }
+
+    override fun getPreferredFocusedComponent(): JComponent = combo
+
+    // Checked while the name is typed: by default, a dialog made of a UI DSL panel waits for a first OK.
+    override fun postponeValidation(): Boolean = false
+
+    override fun continuousValidation(): Boolean = true
+
+    /** Says nothing of an empty name, still to be typed: only the button waits for it. */
+    public override fun doValidate(): ValidationInfo? = when {
+        locale.isEmpty() -> ValidationInfo("", combo)
+        !PathUtil.isValidFileName(locale) -> ValidationInfo(PluginBundle.message("action.generate.pseudo.locale.invalid", locale), combo)
+        else -> null
+    }
+
+    override fun createCenterPanel(): JComponent = panel {
+        row {
+            cell(combo).label(PluginBundle.message("action.generate.pseudo.locale.prompt"), LabelPosition.TOP)
+                .align(AlignX.FILL).resizableColumn().comment(PluginBundle.message("action.generate.pseudo.locale.comment"))
+        }
+    }
+}

@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.diff.git
 
 import com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction
+import com.ibrahimdans.i18n.plugin.ide.actions.sayTranslationIsOff
 import com.ibrahimdans.i18n.plugin.ide.diff.LaggingRetranslation
 import com.ibrahimdans.i18n.plugin.ide.diff.TranslationChanges
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
@@ -13,7 +14,6 @@ import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.progress.coroutineToIndicator
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.Messages
 import com.intellij.platform.ide.progress.withBackgroundProgress
 import git4idea.repo.GitRepositoryManager
 import kotlinx.coroutines.Dispatchers
@@ -39,7 +39,7 @@ class FinishBranchTranslationsAction : AnAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
         val provider = FillMissingTranslationsAction.machineTranslator(project) ?: run {
-            Messages.showInfoMessage(project, PluginBundle.message("action.fill.disabled"), PluginBundle.message("diff.finish.title"))
+            sayTranslationIsOff(project, PluginBundle.message("diff.finish.title"))
             return
         }
         val base = BranchTranslationChanges.defaultBase(

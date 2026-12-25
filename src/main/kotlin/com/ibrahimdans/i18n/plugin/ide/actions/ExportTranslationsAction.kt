@@ -46,7 +46,7 @@ class ExportTranslationsAction : AnAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
 
-        val scope = chooseModuleScope(project, PluginBundle.message("action.export.title")) ?: return
+        val scope = chooseModuleScope(project, PluginBundle.message("action.export.title"), csvModuleReason()) ?: return
         val format = Messages.showDialog(
             project,
             PluginBundle.message("action.export.format.prompt"),

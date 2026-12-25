@@ -58,7 +58,7 @@ class ImportTranslationsAction : AnAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
 
-        val scope = chooseModuleScope(project, PluginBundle.message("action.import.title")) ?: return
+        val scope = chooseModuleScope(project, PluginBundle.message("action.import.title"), csvModuleReason()) ?: return
 
         val descriptor = FileChooserDescriptorFactory.createSingleFileNoJarsDescriptor()
             .withFileFilter { it.extension?.lowercase() in IMPORTABLE_EXTENSIONS }
