@@ -185,3 +185,7 @@ Requests from a page that is not served from this computer are refused, as is an
 | Setting | Default | Description |
 |---------|---------|-------------|
 | Announce plugin updates | `true` | After an update, a notification linking to the changelog. The only setting of the page shared by every project |
+
+### Interface language
+
+The plugin follows the language of your IDE (**Settings | Appearance & Behavior | System Settings | Language and Region**): English, French, Simplified Chinese, Japanese, Korean, German, Spanish or Brazilian Portuguese, and English for any other. All but English and French are machine-made: [report a mistake](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues).
