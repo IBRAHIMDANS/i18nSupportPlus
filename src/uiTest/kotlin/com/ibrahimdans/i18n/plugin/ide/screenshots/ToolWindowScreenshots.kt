@@ -13,7 +13,6 @@ import com.intellij.driver.sdk.ui.components.elements.isDialogOpened
 import com.intellij.driver.sdk.ui.components.elements.table
 import com.intellij.driver.sdk.ui.components.elements.tree
 import com.intellij.driver.sdk.waitFor
-import java.awt.Point
 import javax.swing.JComboBox
 import kotlin.time.Duration.Companion.minutes
 
@@ -38,10 +37,9 @@ object ToolWindowScreenshots {
             Screenshot("toolwindow-tree.png") {
                 val panel = showView("Tree")
                 val tree = panel.tree()
-                for (namespace in listOf("common", "auth", "dashboard", "deposit-box")) {
-                    tree.expandPath(TRANSLATIONS_ROOT, namespace, fullMatch = false)
-                }
-                tree.clickPath(TRANSLATIONS_ROOT, "dashboard", "notifications", fullMatch = false)
+                // The group holding the keys missing in fr: the image shows how the tree says it.
+                tree.expandPath(TRANSLATIONS_ROOT, "common", "actions", fullMatch = false)
+                tree.clickPath(TRANSLATIONS_ROOT, "common", "actions", "cancel", fullMatch = false)
                 panel.boundsOnScreen
             },
             Screenshot("toolwindow-table.png") {
@@ -70,13 +68,9 @@ object ToolWindowScreenshots {
                 panel.namespaceCombo().selectItem("auth")
                 panel.x { byAccessibleName("Count Key Usages") }.waitFound(1.minutes).click()
                 val table = panel.table()
-                // The Usage column is narrow: the cell reads "No referen…".
-                table.waitOneText(timeout = 2.minutes) { it.text.startsWith("No referen") }
-                // The table opens its columns at fixed widths: widened as on the original image,
-                // so the keys and the "No reference" label read in full.
-                driver.resizeColumns(table.component, mapOf(0 to 515, 3 to 210))
-                val (row, _) = table.findRowColumn { it.endsWith("errors.accountLocked") }
-                table.rightClickCell(row, 0)
+                table.waitOneText("No reference", timeout = 2.minutes)
+                val (row, column) = table.findRowColumn { it.endsWith("errors.accountLocked") }
+                table.rightClickCell(row, column)
                 val deleteItem = driver.ui.x { byVisibleText("Delete Key with No Reference") }.waitFound(1.minutes)
                 // Hovered, as a user about to pick it: the menu shows its selection highlight.
                 deleteItem.moveMouse()
@@ -92,9 +86,9 @@ object ToolWindowScreenshots {
             ) {
                 val panel = showView("Stats")
                 val table = panel.table()
-                val (row, _) = table.findRowColumn { it == "common (default)" }
-                val (_, frColumn) = table.findRowColumn { it.startsWith("11/13") }
-                table.clickCell(row, frColumn)
+                val (row, toDoColumn) = table.findRowColumn { it == "2 missing" }
+                // From the fr cell on its left: opened from "To do", the popup overflows the tool window.
+                table.clickCell(row, toDoColumn - 1)
                 waitForText("the missing keys popup") { it.startsWith("actions.eddit") }
                 panel.boundsOnScreen
             },
@@ -112,7 +106,7 @@ object ToolWindowScreenshots {
                 // Taken over the dialog the previous screenshot left open, or a new one.
                 val dialog = if (driver.ui.isDialogOpened()) createTranslationDialog() else openCreateTranslation()
                 dialog.x { byAccessibleName("Add Namespace") }.click()
-                val prompt = driver.ui.x { byVisibleText("Namespace name (letters, digits, hyphens):") }.waitFound(1.minutes)
+                val prompt = driver.ui.x { byVisibleText("Namespace name (letters, digits, hyphens, underscores):") }.waitFound(1.minutes)
                 prompt.keyboard { typeText("settings") }
                 dialog.boundsOnScreen
             },
@@ -165,9 +159,7 @@ object ToolWindowScreenshots {
         keyField.click()
         keyField.keyboard { typeText("login.button.signUp") }
         dialog.x { byAccessibleName("auth:login.button.signUp is available") }.waitFound(1.minutes)
-        val english = dialog.x { and(byType("com.intellij.ui.components.JBTextArea"), byAccessibleName("en")) }
-        english.click(Point(10, 10))
-        english.keyboard { typeText("Create an account") }
+        dialog.typeTranslation("en", "Create an account")
         return dialog
     }
 }
