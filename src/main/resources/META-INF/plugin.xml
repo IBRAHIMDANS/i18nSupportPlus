@@ -98,7 +98,7 @@
         <!-- A translation file above the IDE's intellisense size limit: told why its keys are missing. -->
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.notification.LargeTranslationFileNotifier"/>
         <!-- canCloseContents: an export's report opens as a tab closed with its cross; the translations' own tab is not closable. -->
-        <toolWindow id="I18n" anchor="bottom" icon="AllIcons.Nodes.ResourceBundle" canCloseContents="true"
+        <toolWindow id="I18n" anchor="bottom" icon="/icons/toolWindow.svg" canCloseContents="true"
                     factoryClass="com.ibrahimdans.i18n.plugin.ide.toolwindow.I18nToolWindowFactory"/>
         <searchEverywhereContributor
                 implementation="com.ibrahimdans.i18n.plugin.ide.search.TranslationSearchEverywhereContributor$Factory"/>
