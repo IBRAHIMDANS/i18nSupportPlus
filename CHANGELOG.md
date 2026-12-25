@@ -22,6 +22,7 @@
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**, in a terminal, a pre-commit hook or CI.
 - [CI] **A comment on each pull request says which translations are left behind**: set `comment: true` in the GitHub action.
 - [Git] **Know which keys a commit leaves unused**, with a new box in the commit options, and copy translation changes as Markdown for a pull request.
+- [Tool window] The menus of the Tree and the Table show the Enter and F4 shortcuts.
 - [Browser] **Go from your running application to the IDE**: Alt+click a text to open or correct its translation, and see the keys the application misses. For i18next, with [`@ibrahimdans/i18n-support-plus-browser`](https://www.npmjs.com/package/@ibrahimdans/i18n-support-plus-browser); off by default ([setup](https://github.com/IBRAHIMDANS/i18nSupportPlus/blob/main/docs/configuration.md#running-application)).
 - [AI agents] **Three new tools**: list the hard-coded texts of your code, move a key to another namespace, describe a key.
 - [Resource bundles, Laravel] **Delete, move or merge a key, add a language and generate a pseudo-locale** in `.properties` and PHP files too, comments and layout kept.

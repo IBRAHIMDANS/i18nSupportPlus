@@ -13,6 +13,8 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.table.JBTable
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import java.awt.event.KeyEvent
+import javax.swing.JMenuItem
 import javax.swing.JTable
 import javax.swing.table.DefaultTableModel
 
@@ -50,6 +52,22 @@ class TableContextMenuTest : PlatformBaseTest() {
     }
 
     private fun menu(host: Host) = TableContextMenu(project, null, TableViewModel(), host)
+
+    @Test
+    fun `the menu shows the keys that do the same without it`() {
+        val host = host()
+        host.table.changeSelection(0, 1, false, false)
+        val shown = menu(host).rowMenu(1).components.filterIsInstance<JMenuItem>()
+            .filter { it.accelerator != null }.associate { it.text to it.accelerator.keyCode }
+
+        Assertions.assertEquals(
+            mapOf(
+                PluginBundle.message("toolwindow.table.edit.key") to KeyEvent.VK_ENTER,
+                PluginBundle.message("toolwindow.table.open.file") to KeyEvent.VK_F4,
+            ),
+            shown
+        )
+    }
 
     @Test
     fun `a review applies to the selected locale cells holding a value`() {

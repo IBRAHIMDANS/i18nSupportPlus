@@ -26,6 +26,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.awt.RelativePoint
 import com.intellij.util.concurrency.AppExecutorUtil
 import java.awt.Point
+import java.awt.event.KeyEvent
 import java.awt.event.MouseEvent
 import javax.swing.JCheckBoxMenuItem
 import javax.swing.JMenuItem
@@ -109,7 +110,10 @@ internal class TableContextMenu(
         showMenu(column, cell.x, cell.y + cell.height)
     }
 
-    private fun showMenu(column: Int, x: Int, y: Int) {
+    private fun showMenu(column: Int, x: Int, y: Int) = rowMenu(column).show(host.table, x, y)
+
+    /** The menu of the selected rows, opened on [column]. */
+    internal fun rowMenu(column: Int): JPopupMenu {
         val table = host.table
         val selected = table.selectedRows.toList().mapNotNull { selectedRow ->
             val key = table.getValueAt(selectedRow, host.keyColumn) as? String ?: return@mapNotNull null
@@ -119,10 +123,10 @@ internal class TableContextMenu(
         val keys = selected.map { it.first }
 
         val menu = JPopupMenu()
-        menu.add(JMenuItem(PluginBundle.message("toolwindow.table.edit.key")).apply {
+        menu.add(menuItemWithKey(PluginBundle.message("toolwindow.table.edit.key"), KeyEvent.VK_ENTER).apply {
             addActionListener { editSelectedRow() }
         })
-        menu.add(JMenuItem(PluginBundle.message("toolwindow.table.open.file")).apply {
+        menu.add(menuItemWithKey(PluginBundle.message("toolwindow.table.open.file"), KeyEvent.VK_F4).apply {
             addActionListener { openSelectedRowFile() }
         })
         menu.add(showUsagesMenuItem(keys))
@@ -152,7 +156,7 @@ internal class TableContextMenu(
         )
         menu.addSeparator()
         machineItems.forEach(menu::add)
-        menu.show(table, x, y)
+        return menu
     }
 
     /** *Show Usages*, on one selected key: the calls of the code, listed under the selected row. */
