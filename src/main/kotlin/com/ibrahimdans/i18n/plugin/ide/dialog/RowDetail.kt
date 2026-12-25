@@ -26,9 +26,11 @@ internal fun detailPane(accessibleName: String) = JEditorPane().apply {
 
 /**
  * [table] above its selected row written in full, column by column from [first] on: a cell cuts the very text
- * to read before deciding. The first row is selected, so the detail is there from the start.
+ * to read before deciding. The first row is selected, so the detail is there from the start. The columns share
+ * [width] ([fitColumns]).
  */
 internal fun tableWithDetail(table: JTable, width: Int, height: Int, first: Int = 0): JComponent {
+    fitColumns(table, JBUI.scale(width), first)
     val detail = detailPane(PluginBundle.message("preview.detail.name"))
     fun show() {
         detail.text = detailOf(table, first)

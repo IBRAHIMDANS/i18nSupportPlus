@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportEntry
 import com.ibrahimdans.i18n.plugin.utils.CsvTranslationCodec.ImportPlan
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.table.JBTable
+import com.intellij.util.ui.JBUI
 import org.junit.jupiter.api.Assertions.assertEquals
 import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertTrue
@@ -31,6 +32,28 @@ class RowDetailTest : PlatformBaseTest() {
         val (_, locale, _, value) = (0 until 4).map(table.columnModel::getColumn)
         assertEquals(locale.preferredWidth, locale.minWidth)
         assertTrue(value.minWidth < value.preferredWidth)
+    }
+
+    @Test
+    fun `only the longest columns are cut, evenly, when the table is too narrow`() {
+        assertEquals(listOf(60, 150, 325, 325), shareWidth(listOf(60, 150, 420, 420), 860))
+        assertEquals(listOf(420, 60), shareWidth(listOf(420, 60), 860), "nothing to cut")
+    }
+
+    @Test
+    fun `a text a little longer than a short column stays whole next to long ones`() {
+        val table = JBTable(DefaultTableModel(
+            arrayOf(arrayOf("dashboard:widgets.statistics.monthlyRecurringRevenue", "fr", "The former connection page", long)),
+            arrayOf("Key", "Locale", "Before", "After"),
+        ))
+        val needed = contentWidth(table, 2)
+
+        tableWithDetail(table, 860, 300)
+        table.setSize(JBUI.scale(860), 100)
+        table.doLayout()
+
+        assertTrue(needed > JBUI.scale(140), "longer than a short column: $needed")
+        assertTrue(table.columnModel.getColumn(2).width >= needed, "${table.columnModel.getColumn(2).width} for $needed")
     }
 
     @Test

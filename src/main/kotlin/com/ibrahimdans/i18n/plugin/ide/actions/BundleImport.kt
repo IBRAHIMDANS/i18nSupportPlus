@@ -3,7 +3,6 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.plugin.check.BundleImportPlan
 import com.ibrahimdans.i18n.plugin.check.BundleNewLocale
 import com.ibrahimdans.i18n.plugin.check.BundleRename
-import com.ibrahimdans.i18n.plugin.ide.dialog.fitColumns
 import com.ibrahimdans.i18n.plugin.ide.dialog.tableWithDetail
 import com.ibrahimdans.i18n.plugin.mcp.KeyMaintenanceTools
 import com.ibrahimdans.i18n.plugin.mcp.TranslationAgentTools
@@ -195,7 +194,6 @@ private class BundleImportDialog(
             accessibleContext.accessibleName = title
             columnModel.getColumn(0).apply { maxWidth = JBUI.scale(32) }
         }
-        fitColumns(table, first = 1)
         val boxes = JPanel(GridLayout(0, 2, JBUI.scale(12), 0)).apply { groupBoxes.values.forEach(::add) }
         return JPanel(BorderLayout(0, JBUI.scale(8))).apply {
             add(boxes, BorderLayout.NORTH)
