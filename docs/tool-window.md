@@ -53,7 +53,7 @@ Keys grouped by **namespace**, then by segment. Every key shows its text in the 
 
 ### Table View
 
-Flat table: a **Namespace** column while the rows span several namespaces, the **Key**, one column per locale, and **Usage**. Every cell says what it is — a *Missing* or *Empty* word with an icon, the value otherwise — before being tinted.
+Flat table: a **Namespace** column while the rows span several namespaces, the **Key**, one column per locale, the reference first, and **Usage**. Every cell says what it is — a *Missing* or *Empty* word with an icon, the value otherwise — before being tinted.
 
 - Locale cells are **editable in place**; the value is written straight to the file, and the entry created when the locale lacks it. A line break shows as `↵`: delete the mark to join the lines
 - Namespace filter in the dropdown; right-click the header to hide locale columns
@@ -87,7 +87,7 @@ Propagates missing keys across all locales in one click. When a key exists in `e
 
 ### Stats
 
-A sentence says what is left (`fr is 94% translated — 3 of 50 keys left to translate`), next to **Fill Missing Translations…**. Below, one row per **namespace** under a row for all of them, one column per **locale** — a bar and a percentage, green when complete and orange otherwise — and **To do**, what the namespace still lacks.
+A sentence says what is left (`fr is 94% translated — 3 of 50 keys left to translate`), next to **Fill Missing Translations…**. Below, one row per **namespace** under a row for all of them, one column per **locale**, the reference first — a bar and a percentage, green when complete and orange otherwise — and **To do**, what the namespace still lacks.
 
 Clicking a locale or *To do*, or **Enter** on a row, lists the untranslated keys — **missing** and **empty** told apart, each next to what it says in the reference locale. **Enter** or a click opens the translation dialog on the key; **F4** opens the reference file.
 

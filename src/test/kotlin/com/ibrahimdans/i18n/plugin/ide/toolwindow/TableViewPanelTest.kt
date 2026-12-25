@@ -223,6 +223,17 @@ class TableViewPanelTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `the reference locale comes first, marked on its header alone`() {
+        mockkObject(TranslationDataLoader)
+        every { TranslationDataLoader.loadAllTranslations(project, null) } returns mapOf("a" to mapOf("de" to "A", "en" to "A", "fr" to "A"))
+        every { TranslationDataLoader.discoverLocales(project, null) } returns listOf("de", "en", "fr")
+        val table = loadedTable(TableViewPanel(project))
+
+        assertEquals(listOf("en", "de", "fr"), (1..3).map { table.getColumnName(it) })
+        assertEquals(listOf("en (reference)", "de", "fr"), (1..3).map { table.columnModel.getColumn(it).headerValue })
+    }
+
+    @Test
     fun `rows spanning several namespaces get a namespace column, the key cell keeping the full key`() {
         mockkObject(TranslationDataLoader)
         every { TranslationDataLoader.loadAllTranslations(project, null) } returns mapOf(
