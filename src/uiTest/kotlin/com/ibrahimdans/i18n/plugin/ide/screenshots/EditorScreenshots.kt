@@ -157,7 +157,9 @@ object EditorScreenshots {
                 area
             },
             Screenshot("extraction.png") {
-                extractionDialog().boundsOnScreen
+                val dialog = extractionDialog()
+                dialog.typeTranslation("fr", "Actions communes")
+                dialog.boundsOnScreen
             },
             Screenshot(
                 "extraction-add-namespace.png",
@@ -168,7 +170,8 @@ object EditorScreenshots {
             ) {
                 val dialog = if (driver.ui.isDialogOpened()) driver.ui.dialog() else extractionDialog()
                 dialog.x { byAccessibleName("Add Namespace") }.click()
-                driver.ui.x { byVisibleText("Namespace name (letters, digits, hyphens):") }.waitFound(1.minutes)
+                val prompt = driver.ui.x { byVisibleText("Namespace name (letters, digits, hyphens, underscores):") }.waitFound(1.minutes)
+                prompt.keyboard { typeText("settings") }
                 dialog.boundsOnScreen
             },
         ),

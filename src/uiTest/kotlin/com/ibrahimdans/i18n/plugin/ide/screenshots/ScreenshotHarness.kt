@@ -77,7 +77,6 @@ class ScreenshotSession(
             "partialTranslationInspectionEnabled" to "true",
             "preferredLocalization" to "json",
             "previewLocale" to "en",
-            "searchInProjectOnly" to "false",
             "translationsRoot" to "public/locales",
         )
     }
@@ -316,4 +315,11 @@ fun UiComponent.typeOver(text: String) {
         hotKey(java.awt.event.KeyEvent.VK_CONTROL, java.awt.event.KeyEvent.VK_A)
         typeText(text)
     }
+}
+
+/** Types [text] as the translation in [locale] of the key dialogs (Create Translation, Extract). */
+fun UiComponent.typeTranslation(locale: String, text: String) {
+    val field = x { and(byType("com.intellij.ui.components.JBTextArea"), byAccessibleName(locale)) }
+    field.click(Point(10, 10))
+    field.keyboard { typeText(text) }
 }
