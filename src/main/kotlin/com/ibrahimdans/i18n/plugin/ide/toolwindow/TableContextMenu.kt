@@ -85,19 +85,24 @@ internal class TableContextMenu(
     private val host: TableMenuHost,
 ) {
 
-    /** The menu of the row under [e]; a right-click inside the selection keeps it. */
+    /** The menu of the row under [e]. */
     fun showRowMenu(e: MouseEvent) {
-        val table = host.table
-        val row = table.rowAtPoint(e.point)
-        if (row < 0) return
-        // A right-click inside the selection keeps it, so that several rows can be deleted at once.
-        if (!table.isRowSelected(row)) {
-            table.setRowSelectionInterval(row, row)
-            val column = table.columnAtPoint(e.point)
-            if (column >= 0) table.setColumnSelectionInterval(column, column)
-        }
+        if (selectCellAt(e.point)) showMenu(host.table.columnAtPoint(e.point), e.x, e.y)
+    }
 
-        showMenu(table.columnAtPoint(e.point), e.x, e.y)
+    /**
+     * Selects the cell at [point], false when there is none. A click inside the selection keeps it, so that several
+     * rows can be deleted at once. The platform selects the row of a right-click before this runs, but not its column:
+     * the row alone does not tell that the cell is selected, and the menu would act on the language selected before.
+     */
+    internal fun selectCellAt(point: Point): Boolean {
+        val table = host.table
+        val row = table.rowAtPoint(point)
+        if (row < 0) return false
+        val column = table.columnAtPoint(point)
+        if (!table.isRowSelected(row)) table.setRowSelectionInterval(row, row)
+        if (column >= 0 && !table.isColumnSelected(column)) table.setColumnSelectionInterval(column, column)
+        return true
     }
 
     /** The same menu under the selected cell, for the keyboard. */

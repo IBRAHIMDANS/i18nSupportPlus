@@ -64,6 +64,7 @@
 - [Tool window] The Tree keeps its open groups and your selection when it reloads, and a search opens the groups that hold a result.
 - [Pseudo-locale] *Generate Pseudo-Locale* no longer overwrites a language of your project, and keeps the whole file.
 - [Reviews] A review the plugin cannot read is no longer erased, and Escape asks before dropping a comment.
+- [Tool window] A right-click in the Table acts on the cell you click: *Edit Translation*, *Open Translation File* and the review decisions could go to the language selected before.
 
 ### Fixed: translation files
 

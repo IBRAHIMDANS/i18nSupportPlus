@@ -13,7 +13,10 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.table.JBTable
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
+import java.awt.Point
+import java.awt.event.InputEvent
 import java.awt.event.KeyEvent
+import java.awt.event.MouseEvent
 import javax.swing.JMenuItem
 import javax.swing.JTable
 import javax.swing.table.DefaultTableModel
@@ -67,6 +70,37 @@ class TableContextMenuTest : PlatformBaseTest() {
             ),
             shown
         )
+    }
+
+    /** Right-clicks the cell at [row], [column] of [host]'s table, as the platform handles it, before the menu opens. */
+    private fun rightClick(host: Host, row: Int, column: Int) {
+        val table = host.table.apply { setSize(400, 100); doLayout() }
+        val cell = table.getCellRect(row, column, true)
+        val point = Point(cell.x + cell.width / 2, cell.y + cell.height / 2)
+        table.dispatchEvent(MouseEvent(table, MouseEvent.MOUSE_PRESSED, 0, InputEvent.BUTTON3_DOWN_MASK, point.x, point.y, 1, true, MouseEvent.BUTTON3))
+        menu(host).selectCellAt(point)
+    }
+
+    @Test
+    fun `a right-click acts on the cell clicked, not on the language selected before`() {
+        val host = host()
+        host.table.changeSelection(0, 1, false, false)
+
+        rightClick(host, 1, 2)
+
+        Assertions.assertEquals(listOf(ReviewCell("b", "fr", "Bf", "source of b")), menu(host).selectedReviewCells())
+        Assertions.assertTrue(host.table.isCellSelected(1, 2), "the cell shows as selected")
+    }
+
+    @Test
+    fun `a right-click on one of several selected rows keeps them all`() {
+        val host = host()
+        host.table.setRowSelectionInterval(0, 1)
+        host.table.setColumnSelectionInterval(0, 0)
+
+        rightClick(host, 1, 0)
+
+        Assertions.assertEquals(listOf(0, 1), host.table.selectedRows.toList())
     }
 
     @Test
