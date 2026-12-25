@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.diff
 import com.ibrahimdans.i18n.plugin.context.KeyNotes
 import com.ibrahimdans.i18n.plugin.ide.actions.FillMissingTranslationsAction
 import com.ibrahimdans.i18n.plugin.ide.actions.MachineFill
+import com.ibrahimdans.i18n.plugin.ide.actions.sayTranslationIsOff
 import com.ibrahimdans.i18n.plugin.ide.dialog.MachineTranslationPreviewDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -246,7 +247,7 @@ internal object LaggingRetranslation {
     fun start(project: Project, found: TranslationChanges) {
         val title = PluginBundle.message("diff.translation.retranslate.title")
         val provider = FillMissingTranslationsAction.machineTranslator(project) ?: run {
-            Messages.showInfoMessage(project, PluginBundle.message("action.fill.disabled"), title)
+            sayTranslationIsOff(project, title)
             return
         }
         run(project, found, provider)

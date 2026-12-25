@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.history.GitStaleKeys
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.context.KeyNotes
+import com.ibrahimdans.i18n.plugin.ide.dialog.ChoiceDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.MachineTranslationPreviewDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
@@ -27,6 +28,7 @@ import com.ibrahimdans.i18n.plugin.translate.SendEstimate
 import com.ibrahimdans.i18n.plugin.translate.Translation
 import com.ibrahimdans.i18n.plugin.translate.TranslatedBy
 import com.ibrahimdans.i18n.plugin.translate.KeyNote
+import com.ibrahimdans.i18n.plugin.translate.MachineTranslationConfigurable
 import com.ibrahimdans.i18n.plugin.translate.TranslationContext
 import com.ibrahimdans.i18n.plugin.translate.TranslationMemory
 import com.ibrahimdans.i18n.plugin.translate.TranslationProvider
@@ -37,7 +39,6 @@ import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
-import com.intellij.notification.NotificationType
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -45,6 +46,7 @@ import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.command.WriteCommandAction
+import com.intellij.openapi.options.ShowSettingsUtil
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.ProgressIndicator
 import com.intellij.openapi.progress.coroutineToIndicator
@@ -83,30 +85,37 @@ class FillMissingTranslationsAction : AnAction() {
         val project = e.project ?: return
         val title = PluginBundle.message("action.fill.title")
         val provider = machineTranslator(project) ?: run {
-            Messages.showInfoMessage(project, PluginBundle.message("action.fill.disabled"), title)
+            sayTranslationIsOff(project, title)
             return
         }
         val scope = chooseModuleScope(project, title) ?: return
         val config = Settings.getInstance(project).config()
         val locales = readTranslationFiles(project) { TranslationDataLoader.discoverLocales(project, scope.config) }
         val source = ReferenceLocale.of(scope.config, config, locales) ?: locales.firstOrNull() ?: return
-        val targets = locales.filter { it != source }.toTypedArray()
+        val targets = locales.filter { it != source }
         if (targets.isEmpty()) {
             PluginNotifications.notify(project, PluginBundle.message("action.fill.noTarget", source), title = title)
             return
         }
         val all = PluginBundle.message("action.fill.target.all")
-        val choices = if (targets.size > 1) arrayOf(all) + targets else targets
-        val chosen = Messages.showEditableChooseDialog(
-            PluginBundle.message("action.fill.target", source), title, null, choices, choices.first(), null
-        )?.takeIf { it in choices } ?: return
-        MachineFill.run(project, scope.config, source, if (chosen == all) targets.toList() else listOf(chosen), provider)
+        val choices = if (targets.size > 1) listOf(all) + targets else targets
+        val chosen = ChoiceDialog(project, title, PluginBundle.message("action.fill.target", source), choices).choose() ?: return
+        MachineFill.run(project, scope.config, source, if (chosen == all) targets else listOf(chosen), provider)
     }
 
     companion object {
         /** The project's machine translation, null when it has not opted in; a test swaps it. */
         internal var machineTranslator: (Project) -> TranslationProvider? = { MachineTranslationSettings.getInstance(it).provider() }
     }
+}
+
+/** Says machine translation is off for the project, with a button to the page that turns it on. */
+internal fun sayTranslationIsOff(project: Project, title: String) {
+    val answer = Messages.showOkCancelDialog(
+        project, PluginBundle.message("action.fill.disabled"), title,
+        PluginBundle.message("action.fill.open.settings"), Messages.getCancelButton(), Messages.getInformationIcon(),
+    )
+    if (answer == Messages.OK) ShowSettingsUtil.getInstance().showSettingsDialog(project, MachineTranslationConfigurable::class.java)
 }
 
 /** The steps of *Fill Missing Translations* and *Retranslate Stale Translations*, apart from the UI. */

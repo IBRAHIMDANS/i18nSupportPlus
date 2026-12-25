@@ -85,6 +85,7 @@
 - [i18next] `fallbackNS` also applies to flat keys, and without a namespace in `useTranslation()`.
 - [Stats] The reference language is the one of your settings, as in the Tree and the Table, not the most translated one.
 - [Folding] A `<Trans i18nKey>` folds on its own, not with the code around it.
+- [Dialogs] A module, a language or a branch is chosen from one list you can search: a name typed by hand no longer closes the dialog without a word. When machine translation is off, the message opens its settings.
 - [Git] Comparing with a branch no longer lists what that branch changed since yours started.
 
 ## 1.24.0 - 2026-12-21

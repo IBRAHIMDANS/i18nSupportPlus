@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.Localization
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.TranslationSource
 import com.ibrahimdans.i18n.WriteResult
+import com.ibrahimdans.i18n.plugin.ide.dialog.ChoiceDialog
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
@@ -44,8 +45,6 @@ import com.intellij.openapi.editor.Document
 import com.intellij.openapi.editor.Editor
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.openapi.project.Project
-import com.intellij.openapi.ui.ComboBox
-import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.TextRange
 import com.intellij.openapi.util.text.HtmlBuilder
@@ -54,11 +53,6 @@ import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
 import com.intellij.psi.search.searches.ReferencesSearch
-import com.intellij.util.ui.JBUI
-import java.awt.BorderLayout
-import javax.swing.JComponent
-import javax.swing.JLabel
-import javax.swing.JPanel
 
 /**
  * Moves an i18n key from its current namespace to another namespace.
@@ -169,7 +163,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         resolved: ResolvedKey,
         onMoved: () -> Unit = {},
         chooseTarget: (String, List<String>, List<String>) -> String? = { question, namespaces, keys ->
-            showNamespaceCombo(project, question, namespaces, PluginBundle.message("action.move.ok"), keys)
+            chooseNamespace(project, question, namespaces, PluginBundle.message("action.move.ok"), keys)
         },
     ) {
         val config = Settings.getInstance(project).config()
@@ -177,7 +171,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
 
         // When the key resolves in several namespaces (multi-namespace hook), ask which one to move.
         val sourceNs = if (resolved.leavesByNamespace.size > 1) {
-            showNamespaceCombo(
+            chooseNamespace(
                 project,
                 PluginBundle.message("action.move.source.prompt", keyPath),
                 resolved.leavesByNamespace.keys.sorted()
@@ -613,27 +607,12 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         }
 
 
-    /** [movedKeys] are named under the combo when there are several: `step_one` takes `step_two` along, form or not. */
-    private fun showNamespaceCombo(project: Project, label: String, namespaces: List<String>, okText: String? = null, movedKeys: List<String> = emptyList()): String? {
-        val combo = ComboBox(namespaces.toTypedArray())
-        val panel = JPanel(BorderLayout(0, JBUI.scale(8))).apply {
-            add(JLabel(label).apply { labelFor = combo }, BorderLayout.NORTH)
-            add(combo, BorderLayout.CENTER)
-            if (movedKeys.size > 1) add(JLabel(movedKeysText(movedKeys)), BorderLayout.SOUTH)
-        }
-        val dialog = object : DialogWrapper(project, true) {
-            init {
-                title = PluginBundle.message("action.move.title")
-                okText?.let(::setOKButtonText)
-                init()
-            }
-
-            override fun getPreferredFocusedComponent(): JComponent = combo
-
-            override fun createCenterPanel(): JComponent = panel
-        }
-        return if (dialog.showAndGet()) combo.selectedItem as? String else null
-    }
+    /** [movedKeys] are named under the list when there are several: `step_one` takes `step_two` along, form or not. */
+    private fun chooseNamespace(project: Project, question: String, namespaces: List<String>, okText: String? = null, movedKeys: List<String> = emptyList()): String? =
+        ChoiceDialog(
+            project, PluginBundle.message("action.move.title"), question, namespaces,
+            note = movedKeysText(movedKeys).takeIf { movedKeys.size > 1 }, okText = okText,
+        ).choose()
 
     private companion object {
         /** How many of the calls left as they are the confirmation names. */
@@ -666,7 +645,7 @@ private fun readPsiValue(element: PsiElement): String? = TranslationPsi.readValu
 private fun movedKeysText(keys: List<String>): String = HtmlBuilder()
     .append(PluginBundle.message("action.move.keys"))
     .apply { keys.forEach { br().append(it) } }
-    .wrapWithHtmlBody().toString()
+    .toString()
 
 private fun String.isQuoted(): Boolean =
     length > 1 && (startsWith('"') && endsWith('"')

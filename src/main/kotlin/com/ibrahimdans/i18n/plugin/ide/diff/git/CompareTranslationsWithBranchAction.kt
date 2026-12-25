@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.diff.git
 
+import com.ibrahimdans.i18n.plugin.ide.dialog.ChoiceDialog
 import com.ibrahimdans.i18n.plugin.ide.diff.TranslationChanges
 import com.ibrahimdans.i18n.plugin.ide.diff.TranslationChangesDialog
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
@@ -36,14 +37,10 @@ class CompareTranslationsWithBranchAction : AnAction() {
         val project = e.project ?: return
         val names = BranchTranslationChanges.branchNames(project)
         if (names.isEmpty()) return
-        val branch = Messages.showEditableChooseDialog(
-            PluginBundle.message("diff.branch.choose.message"),
-            PluginBundle.message("diff.branch.choose.title"),
-            Messages.getQuestionIcon(),
-            names.toTypedArray(),
-            BranchTranslationChanges.defaultBase(names, BranchTranslationChanges.trackedBranch(project)),
-            null,
-        )?.trim()?.takeIf { it in names } ?: return
+        val base = BranchTranslationChanges.defaultBase(names, BranchTranslationChanges.trackedBranch(project)) ?: names.first()
+        val branch = ChoiceDialog(
+            project, PluginBundle.message("diff.branch.choose.title"), PluginBundle.message("diff.branch.choose.message"), names, base
+        ).choose() ?: return
         run(project, branch)
     }
 
