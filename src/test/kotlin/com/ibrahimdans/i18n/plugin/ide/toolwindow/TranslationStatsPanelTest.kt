@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
+import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.review.Review
 import com.ibrahimdans.i18n.plugin.review.ReviewHash
@@ -51,27 +52,33 @@ class TranslationStatsPanelTest {
     // ---- selectReferenceLocale ----
 
     @Test
-    fun `selectReferenceLocale returns locale with most translated keys`() {
-        val stats = listOf(
-            LocaleStats("fr", 10, 6, 4, 60.0),
-            LocaleStats("en", 10, 10, 0, 100.0),
-            LocaleStats("de", 10, 3, 7, 30.0)
-        )
-        assertEquals("en", selectReferenceLocale(stats))
+    fun `selectReferenceLocale takes the project's reference, however complete the others are`() {
+        val complete = listOf("de", "en", "fr").map { LocaleStats(it, 10, 10, 0, 100.0) }
+        assertEquals("en", selectReferenceLocale(complete, null, Config()))
+        assertEquals("fr", selectReferenceLocale(complete, null, Config(foldingPreferredLanguage = "fr")))
+
+        val behind = listOf(LocaleStats("en", 10, 9, 1, 90.0), LocaleStats("fr", 10, 10, 0, 100.0))
+        assertEquals("en", selectReferenceLocale(behind, null, Config()))
+    }
+
+    @Test
+    fun `selectReferenceLocale falls back on the most translated locale when no file is in the reference`() {
+        val stats = listOf(LocaleStats("fr", 10, 6, 4, 60.0), LocaleStats("de", 10, 10, 0, 100.0), LocaleStats("es", 10, 3, 7, 30.0))
+        assertEquals("de", selectReferenceLocale(stats, null, Config()))
     }
 
     @Test
     fun `selectReferenceLocale prefers the locale the module declares`() {
         val stats = listOf(LocaleStats("fr-FR", 10, 6, 4, 60.0), LocaleStats("en", 10, 10, 0, 100.0))
-        assertEquals("fr-FR", selectReferenceLocale(stats, ModuleConfig(name = "web", referenceLocale = "fr")))
-        assertEquals("en", selectReferenceLocale(stats, ModuleConfig(name = "web", referenceLocale = "ja")))
+        assertEquals("fr-FR", selectReferenceLocale(stats, ModuleConfig(name = "web", referenceLocale = "fr"), Config()))
+        assertEquals("en", selectReferenceLocale(stats, ModuleConfig(name = "web", referenceLocale = "ja"), Config()))
     }
 
     @Test
     fun `selectReferenceLocale takes the reference of the lone configured module`() {
         val stats = listOf(LocaleStats("de", 10, 6, 4, 60.0), LocaleStats("en", 10, 10, 0, 100.0))
         val lone = ModuleConfig(name = "web", rootDirectory = "web", referenceLocale = "de")
-        assertEquals("de", selectReferenceLocale(stats, modules = listOf(lone)))
+        assertEquals("de", selectReferenceLocale(stats, null, Config(modules = listOf(lone))))
     }
 
     @Test
@@ -81,18 +88,18 @@ class TranslationStatsPanelTest {
             ModuleConfig(name = "web", rootDirectory = "web", referenceLocale = "de"),
             ModuleConfig(name = "api", rootDirectory = "api", referenceLocale = "de"),
         )
-        assertEquals("en", selectReferenceLocale(stats, modules = modules))
+        assertEquals("en", selectReferenceLocale(stats, null, Config(modules = modules)))
     }
 
     @Test
     fun `selectReferenceLocale returns null for empty list`() {
-        assertNull(selectReferenceLocale(emptyList()))
+        assertNull(selectReferenceLocale(emptyList(), null, Config()))
     }
 
     @Test
     fun `selectReferenceLocale returns single element`() {
         val stats = listOf(LocaleStats("en", 5, 5, 0, 100.0))
-        assertEquals("en", selectReferenceLocale(stats))
+        assertEquals("en", selectReferenceLocale(stats, null, Config()))
     }
 
     @Test
@@ -102,7 +109,7 @@ class TranslationStatsPanelTest {
             LocaleStats("fr", 3, 0, 3, 0.0)
         )
         // maxByOrNull returns the first when all equal — deterministic
-        assertNotNull(selectReferenceLocale(stats))
+        assertNotNull(selectReferenceLocale(stats, null, Config()))
     }
 
     // ---- wholePercent, toDoText, summaryOf ----

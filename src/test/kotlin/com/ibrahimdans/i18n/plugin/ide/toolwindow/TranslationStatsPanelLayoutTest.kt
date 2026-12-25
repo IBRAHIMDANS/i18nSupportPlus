@@ -62,6 +62,16 @@ class TranslationStatsPanelLayoutTest : PlatformBaseTest() {
         assertEquals("1 missing", table.getValueAt(2, 4))
     }
 
+    /** The most translated locale used to take the mark, while the tree named the one of the settings. */
+    @Test
+    fun `the reference is the one of the settings, not the most translated locale`() {
+        stub("title" to mapOf("de" to "Titel", "en" to "Title", "fr" to "Titre"), "old" to mapOf("fr" to "Ancien"))
+        every { TranslationDataLoader.discoverLocales(project, null) } returns listOf("de", "en", "fr")
+        val table = loadedTable(TranslationStatsPanel(project))
+
+        assertEquals(listOf("de", "en (reference)", "fr"), (2..4).map { table.getColumnName(it) })
+    }
+
     @Test
     fun `the table is reached and left with the keyboard, Enter lists the missing keys`() {
         stub("title" to mapOf("en" to "Title"), "save" to mapOf("en" to "Save", "fr" to "Enregistrer"))

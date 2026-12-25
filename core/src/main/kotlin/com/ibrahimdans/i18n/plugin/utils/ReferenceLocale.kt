@@ -37,11 +37,4 @@ object ReferenceLocale {
     /** The label among [labels] that [wanted] designates — `en` finds `en-US` — or null when none does. */
     fun of(module: ModuleConfig?, config: Config, labels: Collection<String>): String? =
         LocaleMatching.pick(wanted(module, config), labels)
-
-    /**
-     * The label among [labels] that [module] itself declares, or null when it declares none or
-     * none matches — for a caller with a better fallback than the project-wide settings.
-     */
-    fun declared(module: ModuleConfig?, labels: Collection<String>): String? =
-        module?.referenceLocale?.takeIf { it.isNotBlank() }?.let { LocaleMatching.pick(it, labels) }
 }

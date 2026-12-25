@@ -8,7 +8,6 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
-import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.intellij.openapi.actionSystem.ActionManager
@@ -111,18 +110,12 @@ internal fun parseTranslationKey(fullKey: String, config: Config = Config()): Pa
     KeySpelling.namespaceOf(fullKey) to KeySpelling.segmentsOf(fullKey, config)
 
 /**
- * The locale the missing keys are looked up in: the one [module] declares — or, with no module, the
- * lone configured one among [modules] ([ModuleSources.lone]), as everywhere else — when its files
- * hold it, otherwise the most translated one — a better guess than the project-wide settings for a
- * table of coverage.
+ * The locale the missing keys are looked up in: the reference locale of [module], then of the project,
+ * as in the tree and the table ([ReferenceLocale.of]). When no file is in that locale, the most
+ * translated one, so that the keys still show a text.
  */
-internal fun selectReferenceLocale(
-    stats: List<LocaleStats>,
-    module: ModuleConfig? = null,
-    modules: List<ModuleConfig> = emptyList(),
-): String? =
-    ReferenceLocale.declared(module ?: ModuleSources.lone(modules), stats.map { it.locale })
-        ?: stats.maxByOrNull { it.translated }?.locale
+internal fun selectReferenceLocale(stats: List<LocaleStats>, module: ModuleConfig?, config: Config): String? =
+    ReferenceLocale.of(module, config, stats.map { it.locale }) ?: stats.maxByOrNull { it.translated }?.locale
 
 /** What a locale cell says about its reviews: the keys to review there, and how many of them are stale. */
 internal data class ReviewCount(val toReview: Int, val sourceChanged: Int)
@@ -431,7 +424,7 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
     }
 
     private fun referenceLocale(): String? =
-        selectReferenceLocale(report?.total?.byLocale.orEmpty(), moduleConfig, config.modules)
+        selectReferenceLocale(report?.total?.byLocale.orEmpty(), moduleConfig, config)
 
     private fun rowLabel(row: Int): String = report?.rows?.getOrNull(row)?.let { rowLabel(it) }.orEmpty()
 
@@ -440,7 +433,7 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
 
     /**
      * Shows, under the clicked cell, the untranslated keys of [cell] — see [MissingKeysPopup] — read
-     * against the reference locale, the one with the highest coverage when the module declares none.
+     * against the reference locale, see [selectReferenceLocale].
      */
     private fun showMissingKeysPopup(rowLabel: String, cell: LocaleStats, at: RelativePoint) {
         val referenceLocale = referenceLocale() ?: return

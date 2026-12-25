@@ -76,6 +76,7 @@
 - [Plurals] Each language is asked for its own plural forms: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English.
 - [Inspections] A translation that lost `:name`, `%name%` or `%.2f` is reported, and a quoted brace in an ICU message no longer is.
 - [i18next] `fallbackNS` also applies to flat keys, and without a namespace in `useTranslation()`.
+- [Stats] The reference language is the one of your settings, as in the Tree and the Table, not the most translated one.
 - [Folding] A `<Trans i18nKey>` folds on its own, not with the code around it.
 - [Git] Comparing with a branch no longer lists what that branch changed since yours started.
 
