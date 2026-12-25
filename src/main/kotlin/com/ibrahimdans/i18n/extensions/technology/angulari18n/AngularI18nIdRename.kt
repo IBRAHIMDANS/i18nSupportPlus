@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffDocument
 import com.ibrahimdans.i18n.extensions.localization.xliff.XliffTree
+import com.ibrahimdans.i18n.plugin.ide.dialog.RenameValidator
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
@@ -68,9 +69,9 @@ internal object AngularI18nIdRename {
     /** Asks for [id]'s new name, then renames it everywhere. */
     fun rename(project: Project, id: String) {
         val title = PluginBundle.message("action.rename.title")
-        val newId = Messages.showInputDialog(project, PluginBundle.message("action.rename.key.prompt", id), title, Messages.getQuestionIcon(), id, null)
+        val newId = Messages.showInputDialog(project, PluginBundle.message("action.rename.key.prompt", id), title, Messages.getQuestionIcon(), id, RenameValidator.ofAngularId())
             ?.trim() ?: return
-        if (newId == id || AngularI18nIds.idOf("$MARKER$newId") != newId) return
+        if (newId == id) return
         val plan = ProgressManager.getInstance().runProcessWithProgressSynchronously<Pair<List<KeyEdits.Edit>, List<ReviewMove>>?, RuntimeException>(
             {
                 ReadAction.compute<Pair<List<KeyEdits.Edit>, List<ReviewMove>>?, RuntimeException> {

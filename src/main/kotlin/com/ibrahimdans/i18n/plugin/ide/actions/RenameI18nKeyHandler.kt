@@ -3,6 +3,7 @@ package com.ibrahimdans.i18n.plugin.ide.actions
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIdRename
 import com.ibrahimdans.i18n.extensions.localization.properties.PropertiesTranslationPsi
+import com.ibrahimdans.i18n.plugin.ide.dialog.RenameValidator
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.references.code.I18nReference
 import com.ibrahimdans.i18n.plugin.ide.references.code.keyReference
@@ -136,11 +137,10 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
             title,
             Messages.getQuestionIcon(),
             lastSegment,
-            null
-        ) ?: return // cancelled
+            RenameValidator.ofSegment(config)
+        )?.trim() ?: return // cancelled
 
-        if (newSegment.isBlank() || newSegment == lastSegment) return
-        if (refusedName(project, newSegment, config, title)) return
+        if (newSegment == lastSegment) return
 
         // The search walks the project's sources: off the EDT, under a progress the user can cancel.
         val collected = ProgressManager.getInstance().runProcessWithProgressSynchronously<Collected, RuntimeException>(
@@ -175,13 +175,6 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
     private fun inheritingFiles(ref: I18nReference): List<String> = ReadAction.compute<List<String>, RuntimeException> {
         val found = ref.references.map { it.reference }.filter { it.unresolved.isEmpty() }.mapNotNull { it.element }
         TranslationPsi.fileNames(found.filter { it.isInherited() }.map { it.value() })
-    }
-
-    /** True, once the user is told why, when [name] holds a key or namespace separator: a rename keeps a key at its level. */
-    private fun refusedName(project: Project, name: String, config: Config, title: String): Boolean {
-        val separator = KeyLevelRename.separatorIn(name, config) ?: return false
-        Messages.showErrorDialog(project, PluginBundle.message("action.rename.separator", name, separator), title)
-        return true
     }
 
     /** True, once the user is told why, when [name] holds a character that would break one of the [originals] it rewrites. */
@@ -282,12 +275,11 @@ class RenameI18nKeyHandler : RenameHandler, TitledHandler {
             title,
             Messages.getQuestionIcon(),
             suggested,
-            null
+            RenameValidator.ofSegment(Settings.getInstance(project).config())
         )?.trim() ?: return
-        if (newName.isEmpty() || newName == level.levelName) return
-        if (refusedName(project, newName, Settings.getInstance(project).config(), title)) return
+        if (newName == level.levelName) return
 
-        val plan =ProgressManager.getInstance().runProcessWithProgressSynchronously<KeyLevelRename.Plan, RuntimeException>(
+        val plan = ProgressManager.getInstance().runProcessWithProgressSynchronously<KeyLevelRename.Plan, RuntimeException>(
             { ReadAction.compute<KeyLevelRename.Plan, RuntimeException> { level.plan(newName) } },
             title,
             true,

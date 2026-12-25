@@ -10,10 +10,10 @@ object AngularI18nIds {
     private const val ID_MARKER = "@@"
 
     /** The id of the metadata [text] — `i18n="site header|An introduction@@introductionHeader"` — or null. */
-    fun idOf(text: String): String? {
-        val id = text.substringAfter(ID_MARKER, "").trim()
-        return id.takeIf { it.isNotEmpty() && id.none(Char::isWhitespace) }
-    }
+    fun idOf(text: String): String? = text.substringAfter(ID_MARKER, "").trim().takeIf(::isId)
+
+    /** Whether [name] can be the id of a message: Angular ends it at the first space. */
+    fun isId(name: String): Boolean = name.isNotEmpty() && name.none(Char::isWhitespace)
 
     /**
      * The id of a `$localize` template's metadata block, from the template's text as written:

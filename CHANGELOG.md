@@ -81,6 +81,7 @@
 
 ### Fixed: checks and editor
 
+- [Rename] *Rename* says why a name is refused while you type it, instead of closing and losing it.
 - [Plurals] Each language is asked for its own plural forms: Lithuanian, Latvian, Irish, Maltese, Breton and others were treated like English.
 - [Inspections] A translation that lost `:name`, `%name%` or `%.2f` is reported, and a quoted brace in an ICU message no longer is.
 - [Previews] A preview shows short columns whole and the selected line in full below the table, and *Import Translations* has a check box per line.
