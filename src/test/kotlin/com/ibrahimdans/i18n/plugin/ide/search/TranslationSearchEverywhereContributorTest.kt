@@ -62,6 +62,16 @@ class TranslationSearchHitsTest {
     }
 
     @Test
+    fun `finds a value by the text it shows once its variables are filled in, last`() {
+        val greetings = mapOf(
+            "a.greeting" to mapOf("en" to "Hello {{name}}", "fr" to "Bonjour {{name}}"),
+            "b.literal" to mapOf("en" to "Hello Mary!"),
+        )
+        assertEquals(listOf("b.literal", "a.greeting"), findTranslationHits(greetings, "hello mary").map { it.key })
+        assertEquals(listOf("fr"), findTranslationHits(greetings, "Bonjour Marie").map { it.locale })
+    }
+
+    @Test
     fun `finds nothing for a blank pattern or on an empty project`() {
         assertTrue(findTranslationHits(translations, "   ").isEmpty())
         assertTrue(findTranslationHits(emptyMap(), "welcome").isEmpty())

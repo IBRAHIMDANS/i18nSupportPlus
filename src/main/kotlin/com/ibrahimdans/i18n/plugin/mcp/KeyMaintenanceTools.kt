@@ -23,6 +23,7 @@ import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableViewModel
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationFileRouting
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationRow
+import com.ibrahimdans.i18n.plugin.key.RenderedText
 import com.ibrahimdans.i18n.plugin.mcp.TranslationAgentTools.Refused
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 import com.ibrahimdans.i18n.plugin.translate.PlaceholderMask
@@ -191,7 +192,8 @@ class KeyMaintenanceTools(private val project: Project) {
      * pattern when it holds `*` or `?` (`common:actions.*`), else a key prefix (`common:actions`).
      * When no key matches either way, the keys whose value in [locale] — the reference one by
      * default — holds [query], case ignored: the values equal to it first, then those holding it as
-     * a whole word, then the rest. Each key comes with its value in every locale; [withUsages] adds
+     * a whole word, then the rest, then those showing it once their variables are filled in
+     * ([RenderedText]). Each key comes with its value in every locale; [withUsages] adds
      * how often the code uses it. Needs a read action.
      */
     fun find(moduleName: String?, query: String, locale: String?, limit: Int): FoundKeys {
@@ -235,15 +237,17 @@ class KeyMaintenanceTools(private val project: Project) {
         return keys.filter(matches).sorted()
     }
 
-    /** The keys whose value in [locale] holds [text], case ignored: equal first, then as a whole word, then anywhere. */
+    /** The keys whose value in [locale] holds [text], case ignored: equal first, then as a whole word, then anywhere, then once its variables are filled in. */
     private fun keysHolding(text: String, locale: String, translations: Map<String, Map<String, String>>): List<String> {
         val word = Regex("(?<![\\p{L}\\p{N}_])${Regex.escape(text)}(?![\\p{L}\\p{N}_])", RegexOption.IGNORE_CASE)
+        val rendered = RenderedText(text)
         return translations.mapNotNull { (key, values) ->
             val value = values[locale]?.trim() ?: return@mapNotNull null
             val rank = when {
                 value.equals(text, ignoreCase = true) -> 0
                 word.containsMatchIn(value) -> 1
                 value.contains(text, ignoreCase = true) -> 2
+                rendered.isShownBy(value) -> 3
                 else -> return@mapNotNull null
             }
             rank to key

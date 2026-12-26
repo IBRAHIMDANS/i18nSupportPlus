@@ -179,6 +179,16 @@ class KeyMaintenanceToolsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `a text read on screen finds the value whose variables stand for a part of it`() = myFixture.runWithConfig(config) {
+        myFixture.addFileToProject("locales/en/common.json", """{"greeting": "Hello {{name}}", "literal": "Say Hello Mary", "any": "{{name}}"}""")
+
+        val found = find("Hello Mary")
+
+        Assertions.assertEquals(KeyMaintenanceTools.BY_VALUE, found.match)
+        Assertions.assertEquals(listOf("common:literal", "common:greeting"), found.keys.map { it.key })
+    }
+
+    @Test
     fun `a key found comes with how often the code uses it`() = myFixture.runWithConfig(config) {
         seed()
 
