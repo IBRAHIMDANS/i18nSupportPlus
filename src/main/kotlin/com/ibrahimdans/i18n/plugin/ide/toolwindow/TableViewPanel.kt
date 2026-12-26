@@ -15,6 +15,8 @@ import com.ibrahimdans.i18n.plugin.review.ui.ReviewCell
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ReferenceLocale
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.fileEditor.FileEditorManagerEvent
+import com.intellij.openapi.fileEditor.FileEditorManagerListener
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.vfs.VirtualFile
@@ -48,7 +50,8 @@ import javax.swing.table.TableRowSorter
  * when the Namespace column or the Namespace filter carries it: under *All namespaces* the rows used to run as one
  * flow of `auth:…`, `common:…` with nothing marking where one namespace ended.
  * Includes a namespace combo box to filter rows by namespace prefix, and a status combo keeping
- * only the keys missing or empty in a shown locale, or found unused by the last scan.
+ * only the keys missing or empty in a shown locale, or found unused by the last scan. *Open file* keeps
+ * the keys the code file open in the editor uses, see [OpenFileKeys].
  *
  * Every cell state is written out — an icon and a word — and only *then* tinted: a background
  * shade was the sole carrier of "missing" and "empty", which a greyscale screen, a colour
@@ -186,7 +189,10 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     /** True while a usage scan is running, so the action does not queue a second one. */
     val isScanning: Boolean get() = usageScan.isScanning
 
-    private val filters = TableFilters(viewModel, { config }, { sources }, { allRows }, ::applyFilters)
+    /** The keys the *Open file* filter keeps, read when it is ticked, the rows are loaded or another file is selected. */
+    private val openFileKeys = OpenFileKeys(project, moduleConfig, { allRows }, ::applyFilters)
+
+    private val filters = TableFilters(viewModel, { config }, { sources }, { allRows }, { openFileKeys.read() }, ::applyFilters)
 
     /**
      * The Namespace and Status filters. Laid out above the table, unless the tool window lends it
@@ -400,7 +406,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
             hiddenLocales = viewModel.hiddenAmong(discovered, viewState.hiddenLocales(moduleConfig))
             filters.resetUnavailableStatus()
             filters.updateNamespaces(namespaces)
-            applyFilters()
+            if (filters.openFileOnly) openFileKeys.read() else applyFilters()
         }
     }
 
@@ -423,7 +429,8 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         val same = if (filters.status != StatusFilter.SAME_AS_REFERENCE) SameAsReference()
         else SameAsReference(referenceLocale, UntranslatedValueInspection.ignoredValuesOf(project))
         val filtered = viewModel.visibleRows(
-            allRows, currentFilter, filters.namespace, filters.status, shown, reviews, config::parentLocale, same
+            allRows, currentFilter, filters.namespace, filters.status, shown, reviews, config::parentLocale, same,
+            onlyKeys = if (filters.openFileOnly) openFileKeys.keys.orEmpty() else null,
         )
         val withNamespace = viewModel.showsNamespaceColumn(filters.namespace, viewModel.namespaceFilters(allRows))
         rebuildTable(filtered, shown, withNamespace)
@@ -436,7 +443,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
      * Swing's generic text told none of these apart.
      */
     private fun updateEmptyText() =
-        filters.describeEmpty(table.emptyText, currentFilter, loading > 0, allRows.isNotEmpty(), ::clearFilters)
+        filters.describeEmpty(table.emptyText, currentFilter, loading > 0, allRows.isNotEmpty(), openFileKeys, ::clearFilters)
 
     /**
      * Back to every namespace, every status and no query; each combo's listener re-applies the
@@ -574,10 +581,17 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     override fun addNotify() {
         super.addNotify()
         if (reviewConnection != null) return
+        // Another file may have been selected while the panel was off screen, listening to nothing.
+        if (filters.openFileOnly) openFileKeys.read()
         reviewConnection = project.messageBus.connect().also { connection ->
             connection.subscribe(ReviewStore.CHANGED, ReviewStore.Listener {
                 // Published from inside the writer's write action: read once it is over.
                 ApplicationManager.getApplication().invokeLater({ reloadReviews() }, project.disposed)
+            })
+            connection.subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
+                override fun selectionChanged(event: FileEditorManagerEvent) {
+                    if (filters.openFileOnly) openFileKeys.read()
+                }
             })
             // The load reads only what is known and starts a read for the rest; the reload after it
             // finds the result in the cache and starts nothing, so the events stop there.

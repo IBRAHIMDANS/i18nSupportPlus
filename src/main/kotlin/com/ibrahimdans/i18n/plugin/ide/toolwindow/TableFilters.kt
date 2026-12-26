@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.intellij.ui.SimpleTextAttributes
+import com.intellij.ui.components.JBCheckBox
 import com.intellij.util.ui.StatusText
 import java.awt.BorderLayout
 import java.awt.Component
@@ -16,18 +17,19 @@ import javax.swing.JList
 import javax.swing.JPanel
 
 /**
- * The Namespace and Status filters of the Table View, the filter each one holds, and what the
+ * The Namespace, Status and *Open file* filters of the Table View, the filter each one holds, and what the
  * table says when they leave no row.
  *
  * [config] and [sources] name the default group in the namespace entries, [rows] tells which
- * status filters can be picked yet — *Unused* needs a scan — and [onChanged] runs every time the
- * user picks another filter, for the table to be filtered again.
+ * status filters can be picked yet — *Unused* needs a scan —, [onOpenFile] runs when *Open file* is
+ * ticked, for its keys to be read, and [onChanged] every time the user picks another filter, for the table to be filtered again.
  */
 internal class TableFilters(
     private val viewModel: TableViewModel,
     private val config: () -> Config,
     private val sources: () -> List<LocalizationSource>,
     private val rows: () -> List<TranslationRow>,
+    private val onOpenFile: () -> Unit = {},
     private val onChanged: () -> Unit,
 ) {
 
@@ -38,6 +40,13 @@ internal class TableFilters(
     /** The status the rows are restricted to. */
     var status: StatusFilter = StatusFilter.ALL
         private set
+
+    /** Whether the rows are restricted to the keys the open file uses, see [OpenFileKeys]. */
+    val openFileOnly: Boolean get() = openFileBox.isSelected
+
+    private val openFileBox = JBCheckBox(PluginBundle.message("toolwindow.table.only.open.file")).apply {
+        toolTipText = PluginBundle.message("toolwindow.table.only.open.file.tooltip")
+    }
 
     // The combo holds the filters themselves; the renderer is the only thing that turns one into
     // text, so a label can be translated without touching what the filter compares.
@@ -82,12 +91,14 @@ internal class TableFilters(
             JPanel(BorderLayout()).apply {
                 add(JLabel(" " + PluginBundle.message("toolwindow.table.status.label") + " "), BorderLayout.WEST)
                 add(statusCombo, BorderLayout.CENTER)
+                add(openFileBox, BorderLayout.EAST)
             },
             BorderLayout.EAST
         )
     }
 
     init {
+        openFileBox.addItemListener { if (openFileOnly) onOpenFile() else onChanged() }
         namespaceCombo.addActionListener {
             namespace = namespaceCombo.selectedItem as? NamespaceFilter ?: NamespaceFilter.All
             onChanged()
@@ -104,10 +115,11 @@ internal class TableFilters(
         }
     }
 
-    /** Back to every namespace and every status; each combo's listener re-applies the filters. */
+    /** Back to every namespace, every status and every file; each one's listener re-applies the filters. */
     fun clear() {
         namespaceCombo.selectedItem = NamespaceFilter.All
         statusCombo.selectedItem = StatusFilter.ALL
+        openFileBox.isSelected = false
     }
 
     /**
@@ -147,9 +159,33 @@ internal class TableFilters(
     /**
      * What the table says when it shows no row: that it is [loading] with nothing yet, that the
      * filters and the [query] match nothing — naming them, with a link to [onClear] — or that
-     * there is no key at all. Swing's generic text told none of these apart.
+     * there is no key at all. Swing's generic text told none of these apart. With *Open file* ticked, it
+     * names [openFile], or says that its keys are being read or that no code file is open.
      */
-    fun describeEmpty(emptyText: StatusText, query: String, loading: Boolean, hasRows: Boolean, onClear: () -> Unit) {
+    fun describeEmpty(
+        emptyText: StatusText, query: String, loading: Boolean, hasRows: Boolean, openFile: OpenFileKeys? = null, onClear: () -> Unit,
+    ) {
+        if (openFileOnly && openFile != null && hasRows) return describeOpenFile(emptyText, query, openFile, onClear)
+        describeFilters(emptyText, query, loading, hasRows, onClear)
+    }
+
+    private fun describeOpenFile(emptyText: StatusText, query: String, openFile: OpenFileKeys, onClear: () -> Unit) {
+        val name = openFile.file?.name
+        emptyText.text = when {
+            name == null -> PluginBundle.message("toolwindow.table.empty.open.file.none")
+            openFile.keys == null -> PluginBundle.message("toolwindow.table.empty.open.file.reading", name)
+            query.isBlank() && namespace == NamespaceFilter.All && status == StatusFilter.ALL ->
+                PluginBundle.message("toolwindow.table.empty.open.file", name)
+            else -> PluginBundle.message("toolwindow.table.empty.open.file.filters", name)
+        }
+        appendClear(emptyText, onClear)
+    }
+
+    private fun appendClear(emptyText: StatusText, onClear: () -> Unit) {
+        emptyText.appendSecondaryText(PluginBundle.message("toolwindow.table.empty.clear"), SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES) { onClear() }
+    }
+
+    private fun describeFilters(emptyText: StatusText, query: String, loading: Boolean, hasRows: Boolean, onClear: () -> Unit) {
         val trimmed = query.trim()
         val namespaceLabel = if (namespace == NamespaceFilter.All) null else namespace.label(config(), sources())
         when {
@@ -165,10 +201,7 @@ internal class TableFilters(
                 }
                 emptyText.text = if (status == StatusFilter.ALL) noMatch
                 else PluginBundle.message("toolwindow.table.empty.status", noMatch, status.label)
-                emptyText.appendSecondaryText(
-                    PluginBundle.message("toolwindow.table.empty.clear"),
-                    SimpleTextAttributes.LINK_PLAIN_ATTRIBUTES
-                ) { onClear() }
+                appendClear(emptyText, onClear)
             }
         }
     }
