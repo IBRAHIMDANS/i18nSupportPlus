@@ -13,6 +13,7 @@
 - [Tool window] **A clearer tool window, with its own icon**: the Tree shows the text of each key and says what is wrong (*missing in de*), the Table uses the whole width, and Stats says how much is left to translate.
 - [Tool window] **Easier to compare**: the reference language comes first in the Table and the Stats, and the key you select stays selected when you switch between the Tree and the Table. The *Same as reference* filter finds the texts nobody translated.
 - [Tool window] **More on a right-click**: rename, move or delete a key from the Table and the Tree, list its calls with *Show Usages*, translate the selected cells, accept a fuzzy PO draft. The menus show the Enter and F4 shortcuts.
+- [Tool window] **See only the keys of the file you work on**: tick *Open file* in the Table, on its own or with another filter, such as *Missing in a shown locale*.
 - [Tool window] **A *Translate* menu in the toolbar** fills missing translations, proofreads, adds a language, imports and exports.
 - [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* translates only the keys your branch adds or changes.
 - [Translate] **Add a language in one step**: *Add Language…* creates its files, then offers to translate them.

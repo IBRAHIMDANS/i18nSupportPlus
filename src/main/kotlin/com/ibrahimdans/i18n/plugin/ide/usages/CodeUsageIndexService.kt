@@ -209,6 +209,16 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         return synchronized(this) { keys.distinct().associateWith { key -> asked.found(key) } }
     }
 
+    /** Those of [keys] the code of [file] names, as [usages] finds them; none when [file] is not of [module]. */
+    fun namedIn(file: VirtualFile, keys: Collection<String>, module: ModuleConfig?): Set<String> {
+        val config = refresh()
+        val asked = askedOf(config, module)
+        return synchronized(this) {
+            if (!asked.covers(file.path)) emptySet()
+            else keys.filterTo(mutableSetOf()) { key -> asked.found(key).all.any { it.path == file.path } }
+        }
+    }
+
     /**
      * The call sites of [module]'s code naming [bareKey] — a key written without its namespace — read
      * from one of [namespaces]: a Symfony call reads its domain from an argument, never from the key.
@@ -406,8 +416,8 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         return null
     }
 
-    /** The subset of [keys] a key the code of [module] builds at runtime may produce. */
-    fun dynamicallyReached(keys: Collection<String>, module: ModuleConfig?): Set<String> {
+    /** The subset of [keys] a key the code of [module] — of [file] alone when given — builds at runtime may produce. */
+    fun dynamicallyReached(keys: Collection<String>, module: ModuleConfig?, file: VirtualFile? = null): Set<String> {
         if (keys.isEmpty()) return emptySet()
         val config = refresh()
         val asked = askedOf(config, module)
@@ -417,7 +427,8 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         val words = DynamicKeyUsages.searchWords((keys + spelled.values).distinct(), config.nsSeparator, config.keySeparator)
         val shapes = synchronized(this) {
             sites.sites().filterIsInstance<DynamicSite>()
-                .filter { site -> asked.covers(site.host) && (site.isKey || words.any { containsWord(site.text, it) }) }
+                .filter { site -> asked.covers(site.host) && (file == null || site.host == file.path) }
+                .filter { site -> site.isKey || words.any { containsWord(site.text, it) } }
                 .mapTo(mutableSetOf()) { it.shape }
         }
         val reached = DynamicReach.reached((keys + spelled.values).distinct(), shapes, config.nsSeparator, config.keySeparator)
