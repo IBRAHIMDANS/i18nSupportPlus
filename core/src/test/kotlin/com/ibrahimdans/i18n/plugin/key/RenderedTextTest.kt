@@ -1,6 +1,8 @@
 package com.ibrahimdans.i18n.plugin.key
 
+import com.ibrahimdans.i18n.plugin.key.RenderedText.Match
 import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.Test
@@ -10,7 +12,9 @@ import java.time.Duration
 
 class RenderedTextTest {
 
-    private fun shows(value: String, text: String) = RenderedText(text).isShownBy(value)
+    private fun shows(value: String, text: String) = RenderedText(text).shownBy(value) == Match.WHOLE
+
+    private fun showsPart(value: String, text: String) = RenderedText(text).shownBy(value) == Match.PART
 
     @ParameterizedTest
     @ValueSource(strings = ["Hello {{name}}", "Hello {name}", "Hello %{name}", "Hello %s", "Hello %name%", "Hello :name"])
@@ -62,9 +66,44 @@ class RenderedTextTest {
     }
 
     @Test
+    fun `finds a part of a value, starting or ending in a variable too`() {
+        val value = "Hello {{name}}, welcome back to {{place}}!"
+        assertTrue(showsPart(value, "Hello Mary"))
+        assertTrue(showsPart(value, "Hello Mary Ann, wel"))
+        assertTrue(showsPart(value, "Mary, welcome back"))
+        assertTrue(showsPart(value, "welcome back to Paris"))
+        assertTrue(showsPart(value, "back to Paris!"))
+        assertTrue(shows(value, "Hello Mary, welcome back to Paris!"))
+        assertTrue(showsPart("欢迎{name}回来", "欢迎小明"))
+    }
+
+    @Test
+    fun `a part mostly made of variables says nothing`() {
+        assertNull(RenderedText("Delete the whole project now").shownBy("Do {{action}} now or later"))
+        assertNull(RenderedText("le panier").shownBy("Supprimer le {{objet}} maintenant"))
+        assertNull(RenderedText("Mary").shownBy("Hello {{name}}, welcome"))
+        assertNull(RenderedText("low Mary").shownBy("Yellow {{name}}, welcome"))
+        assertNull(RenderedText("Hello Mary, goodbye now my friend").shownBy("Hello {{name}}, welcome"))
+    }
+
+    @Test
+    fun `reads each branch of an ICU plural or select`() {
+        val cart = "You have {count, plural, =0 {nothing} one {1 item} other {# items}} in your cart"
+        assertTrue(shows(cart, "You have 3 items in your cart"))
+        assertTrue(shows(cart, "You have 1 item in your cart"))
+        assertTrue(shows(cart, "you have nothing in your cart"))
+        assertTrue(showsPart(cart, "3 items in your cart"))
+        assertFalse(shows(cart, "You have 3 items in your bag"))
+        val invited = "{gender, select, female {She invited {name}} other {They invited {name}}} to {n, plural, one {# team} other {# teams}}"
+        assertTrue(shows(invited, "She invited Bob to 2 teams"))
+        assertTrue(shows(invited, "They invited Ann Lee to 1 team"))
+    }
+
+    @Test
     fun `answers at once on a long value that almost matches`() {
         val value = "{{a}} ab ".repeat(300) + "end"
         val text = "x ab ".repeat(3000)
         assertTimeoutPreemptively(Duration.ofSeconds(2)) { assertFalse(shows(value, text)) }
+        assertTimeoutPreemptively(Duration.ofSeconds(2)) { RenderedText("x ab ".repeat(55) + "zz").shownBy(value) }
     }
 }

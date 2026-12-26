@@ -20,7 +20,7 @@
 - [Translate] **Say what a key is for**: a description and a maximum length, sent to the translation engines and AI agents. A translation that is too long is reported in every language.
 - [Translate] **Translate one value again with Alt+Enter** when it is out of date, too long or off the glossary.
 - [Translations] **Replace a text in your translations** with *Replace in Translation Values…*, in one language or all of them, with a preview.
-- [Search] **Find a key from the text you see in your application**: in the *Translations* tab of Search Everywhere, "Hello Mary" now finds `Hello {{name}}`. AI agents find it too, instead of creating a second key.
+- [Search] **Find a key from the text you see in your application**: in the *Translations* tab of Search Everywhere, "Hello Mary" now finds `Hello {{name}}, welcome back`, and "3 items" an ICU plural. AI agents find it too, instead of creating a second key.
 - [Checks] **Merge two keys that say the same thing**: a quick fix keeps one key, rewrites the calls of the other and deletes it.
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**, in a terminal, a pre-commit hook or CI.
 - [CI] **A comment on each pull request says which translations are left behind**: set `comment: true` in the GitHub action.

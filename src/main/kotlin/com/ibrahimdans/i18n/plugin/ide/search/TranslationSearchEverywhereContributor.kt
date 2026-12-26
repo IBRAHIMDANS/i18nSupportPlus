@@ -37,7 +37,7 @@ data class TranslationSearchHit(val key: String, val locale: String, val value: 
  * Value matches come first — they are the ones the user actually saw on screen — then translations
  * reached by their key only, each group sorted by key then locale so the order is stable as the
  * user types. Last come the values whose variables, filled in, show the pattern ([RenderedText]):
- * `Hello {{name}}` for the "Hello Mary" read in the running application. A blank pattern finds nothing: listing every translation of the project would bury
+ * `Hello {{name}}` for the "Hello Mary" read in the running application, then those showing it as a part. A blank pattern finds nothing: listing every translation of the project would bury
  * the other tabs' results.
  *
  * Pure so it can be tested without a project; the contributor only feeds it and renders its output.
@@ -47,7 +47,7 @@ internal fun findTranslationHits(translations: Map<String, Map<String, String>>,
     if (query.isEmpty()) return emptyList()
     val byValue = mutableListOf<TranslationSearchHit>()
     val byKey = mutableListOf<TranslationSearchHit>()
-    val byRenderedText = mutableListOf<TranslationSearchHit>()
+    val byRenderedText = mutableListOf<Pair<RenderedText.Match, TranslationSearchHit>>()
     val rendered = RenderedText(query)
     for ((key, values) in translations) {
         val keyMatches = key.contains(query, ignoreCase = true)
@@ -55,12 +55,13 @@ internal fun findTranslationHits(translations: Map<String, Map<String, String>>,
             when {
                 value.contains(query, ignoreCase = true) -> byValue += TranslationSearchHit(key, locale, value)
                 keyMatches -> byKey += TranslationSearchHit(key, locale, value)
-                rendered.isShownBy(value) -> byRenderedText += TranslationSearchHit(key, locale, value)
+                else -> rendered.shownBy(value)?.let { byRenderedText += it to TranslationSearchHit(key, locale, value) }
             }
         }
     }
     val order = compareBy<TranslationSearchHit>({ it.key }, { it.locale })
-    return byValue.sortedWith(order) + byKey.sortedWith(order) + byRenderedText.sortedWith(order)
+    return byValue.sortedWith(order) + byKey.sortedWith(order) +
+        byRenderedText.sortedWith(compareBy<Pair<RenderedText.Match, TranslationSearchHit>> { it.first }.thenBy(order) { it.second }).map { it.second }
 }
 
 /**

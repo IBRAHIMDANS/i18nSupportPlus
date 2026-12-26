@@ -247,8 +247,11 @@ class KeyMaintenanceTools(private val project: Project) {
                 value.equals(text, ignoreCase = true) -> 0
                 word.containsMatchIn(value) -> 1
                 value.contains(text, ignoreCase = true) -> 2
-                rendered.isShownBy(value) -> 3
-                else -> return@mapNotNull null
+                else -> when (rendered.shownBy(value)) {
+                    RenderedText.Match.WHOLE -> 3
+                    RenderedText.Match.PART -> 4
+                    null -> return@mapNotNull null
+                }
             }
             rank to key
         }.sortedWith(compareBy({ it.first }, { it.second })).map { it.second }
