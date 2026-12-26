@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.utils.PluginCoroutineScope
 import com.intellij.openapi.application.EDT
 import com.intellij.openapi.application.smartReadAction
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.progress.coroutineToIndicator
@@ -45,7 +46,8 @@ internal class OpenFileKeys(
 
     /** Reads the keys of the code file selected now. The read before, if any still runs, is dropped. */
     fun read() {
-        val selected = FileEditorManager.getInstance(project).selectedFiles.firstOrNull { CodeUsageIndexService.isCodeType(it.fileType) }
+        // Not getInstance: compiled as a call to a Companion that 2025.2 does not have.
+        val selected = project.service<FileEditorManager>().selectedFiles.firstOrNull { CodeUsageIndexService.isCodeType(it.fileType) }
         val target = selected ?: file?.takeIf { it.isValid }
         if (target != file) keys = null
         file = target
