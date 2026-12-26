@@ -114,7 +114,8 @@ class I18nMcpToolset : McpToolset {
         description = "Finds existing keys, to reuse one instead of creating its twin. 'query' is read as a key pattern " +
             "with * or ? ('common:actions.*'), else as a key prefix ('common:actions'); when no key matches, as a text " +
             "searched in the values of 'locale' (the reference locale by default), case ignored: equal values first, then " +
-            "whole words, then the rest. 'match' tells which way it matched. Each key comes with its value in every " +
+            "whole words, then the rest, then values whose variables stand for a part of it ('Hello {{name}}' for " +
+            "'Hello Mary'). 'match' tells which way it matched. Each key comes with its value in every " +
             "locale and 'usages', how often the code uses it ('usageNote' when no search can count it; both absent " +
             "while the IDE indexes). Call it before i18n_create_key."
     )

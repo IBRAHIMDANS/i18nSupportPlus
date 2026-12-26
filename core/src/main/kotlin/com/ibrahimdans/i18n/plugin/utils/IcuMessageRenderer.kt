@@ -23,6 +23,11 @@ object IcuMessageRenderer {
     /** Blocks formatting a single value: no value at display time, so only the argument shows. */
     private val FORMATTED_TYPES = setOf("number", "date", "time")
 
+    private val BRANCHED_BLOCK = Regex(""",\s*(?:plural|select|selectordinal)\s*,""", RegexOption.IGNORE_CASE)
+
+    /** Past it, a message combining several blocks shows too many texts to list them all. */
+    private const val MAX_VARIANTS = 32
+
     /** The characters an apostrophe may quote; anywhere else it is just an apostrophe. */
     private val QUOTABLE = setOf('{', '}', '#')
 
@@ -32,16 +37,31 @@ object IcuMessageRenderer {
      */
     fun render(message: String): String {
         if (message.indexOf('{') < 0) return message
-        return renderRange(message, 0, message.length) ?: message
+        return renderRange(message, 0, message.length, chosen = ::representative)?.single() ?: message
     }
 
     /**
-     * Renders `text[from, to)`, or null when the braces are unbalanced.
+     * Every text [message] may show, a branch taken in each of its `plural` and `select` blocks: the ways to
+     * combine them, [MAX_VARIANTS] at most. Empty when it holds no such block, or is malformed.
+     */
+    fun variants(message: String): List<String> =
+        if (BRANCHED_BLOCK.containsMatchIn(message)) renderRange(message, 0, message.length) { it }.orEmpty().distinct() else emptyList()
+
+    /** The branch shown when only one can be: `other`, else the first. */
+    private fun representative(branches: List<Branch>): List<Branch> =
+        listOfNotNull(branches.firstOrNull { it.selector.equals("other", ignoreCase = true) } ?: branches.firstOrNull())
+
+    private class Branch(val selector: String, val body: String)
+
+    /**
+     * Renders `text[from, to)`, once per combination of the branches [chosen] keeps of each block, or null
+     * when the braces are unbalanced.
      *
      * [hash] is the text an unquoted `#` stands for inside a plural branch; null everywhere else,
      * where `#` is plain text.
      */
-    private fun renderRange(text: String, from: Int, to: Int, hash: String? = null): String? {
+    private fun renderRange(text: String, from: Int, to: Int, hash: String? = null, chosen: (List<Branch>) -> List<Branch>): List<String>? {
+        var done = listOf("")
         val out = StringBuilder(to - from)
         var i = from
         while (i < to) {
@@ -63,10 +83,15 @@ object IcuMessageRenderer {
             }
             val close = matchingBrace(text, i, to) ?: return null
             // Not a recognised argument block (plain interpolation…): keep it verbatim.
-            out.append(renderBlock(text, i + 1, close) ?: text.substring(i, close + 1))
+            val rendered = renderBlock(text, i + 1, close, chosen) ?: listOf(text.substring(i, close + 1))
+            if (rendered.size == 1) out.append(rendered.single())
+            else {
+                done = done.flatMap { before -> rendered.map { before + out + it } }.take(MAX_VARIANTS)
+                out.clear()
+            }
             i = close + 1
         }
-        return out.toString()
+        return done.map { it + out }
     }
 
     /**
@@ -105,7 +130,7 @@ object IcuMessageRenderer {
     }
 
     /** Renders the inside of a `{…}` block, or null when it is not one this layer understands. */
-    private fun renderBlock(text: String, from: Int, to: Int): String? {
+    private fun renderBlock(text: String, from: Int, to: Int, chosen: (List<Branch>) -> List<Branch>): List<String>? {
         val firstComma = text.indexOf(',', from).takeIf { it in from until to } ?: return null
         val argument = text.substring(from, firstComma).trim()
         if (argument.isEmpty() || argument.any { it == '{' || it == '}' }) return null
@@ -114,18 +139,20 @@ object IcuMessageRenderer {
         val type = text.substring(firstComma + 1, secondComma ?: to).trim().lowercase()
 
         // `{amount, number, currency}` carries no value here, so the format is noise: show `{amount}`.
-        if (type in FORMATTED_TYPES) return "{$argument}"
+        if (type in FORMATTED_TYPES) return listOf("{$argument}")
         if (type !in BRANCHED_TYPES || secondComma == null) return null
 
-        val branch = selectBranch(text, secondComma + 1, to) ?: return null
+        val branches = chosen(branchesOf(text, secondComma + 1, to) ?: return null).ifEmpty { return null }
         // `#` stands for the count in plural forms only; in a `select` block it is plain text.
         val hash = if (type == "select") null else "{$argument}"
-        return renderRange(branch, 0, branch.length, hash)
+        return branches.flatMap { branch ->
+            renderRange(branch.body, 0, branch.body.length, hash, chosen) ?: return null
+        }.take(MAX_VARIANTS)
     }
 
-    /** Returns the body of the `other` branch, falling back to the first branch declared. */
-    private fun selectBranch(text: String, from: Int, to: Int): String? {
-        var firstBranch: String? = null
+    /** The branches declared in `text[from, to)`, or null when a brace is never closed. */
+    private fun branchesOf(text: String, from: Int, to: Int): List<Branch>? {
+        val branches = mutableListOf<Branch>()
         var i = from
         while (i < to) {
             if (text[i].isWhitespace()) {
@@ -141,12 +168,10 @@ object IcuMessageRenderer {
                 continue
             }
             val close = matchingBrace(text, i, to) ?: return null
-            val body = text.substring(i + 1, close)
-            if (selector.equals("other", ignoreCase = true)) return body
-            if (firstBranch == null) firstBranch = body
+            branches += Branch(selector, text.substring(i + 1, close))
             i = close + 1
         }
-        return firstBranch
+        return branches
     }
 
     /** Index of the `}` closing the `{` at [open], or null when it is never closed. Quoted braces do not count. */
