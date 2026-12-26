@@ -98,10 +98,10 @@ internal class PropertiesContentGenerator : ContentGenerator {
     override fun generateTranslationEntry(item: PsiElement, key: String, value: String): WriteResult {
         val file = item.containingFile as? PropertiesFile ?: return WriteResult.UNSUPPORTED
         val separator = Settings.getInstance(item.project).config().keySeparator
-        val property = PropertiesElementFactory.createProperty(item.project, key, value, '=', PropertyKeyValueFormat.MEMORY)
         val anchor = anchorFor(file.properties.mapNotNull { it.unescapedKey }, key, separator)
             ?.let(file::findPropertyByKey)
-        if (anchor != null) file.addPropertyAfter(property, anchor) else file.addProperty(property)
+        if (anchor == null) file.addProperty(key, value, PropertyKeyValueFormat.MEMORY)
+        else file.addPropertyAfter(PropertiesElementFactory.createProperty(item.project, key, value, '=', PropertyKeyValueFormat.MEMORY), anchor)
         return WriteResult.WRITTEN
     }
 
