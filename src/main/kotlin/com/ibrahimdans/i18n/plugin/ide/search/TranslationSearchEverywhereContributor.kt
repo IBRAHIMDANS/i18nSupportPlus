@@ -36,7 +36,7 @@ data class TranslationSearchHit(val key: String, val locale: String, val value: 
  * is usually "where does this 'Welcome back' come from?", but a half-remembered key is just as common.
  * Value matches come first — they are the ones the user actually saw on screen — then translations
  * reached by their key only, each group sorted by key then locale so the order is stable as the
- * user types. Last come the values whose variables, filled in, show the pattern ([RenderedText]):
+ * user types. Last come the values showing the pattern on screen, their variables filled in and tags left out ([RenderedText]):
  * `Hello {{name}}` for the "Hello Mary" read in the running application, then those showing it as a part. A blank pattern finds nothing: listing every translation of the project would bury
  * the other tabs' results.
  *

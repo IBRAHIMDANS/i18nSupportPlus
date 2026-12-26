@@ -7,7 +7,8 @@ import com.ibrahimdans.i18n.plugin.utils.MessagePlaceholders
  * A [text] read on a screen, its variables filled in: `Hello Mary` is what `Hello {{name}}` shows, and a part
  * of what `Hello {{name}}, welcome back` does.
  *
- * Case is ignored and each variable stands for at least one character. A `plural` or a `select` of ICU shows
+ * It is read as the screen shows it ([ScreenText]): `Read the <1>terms</1>` shows "Read the terms", and a
+ * no-break space or a curly apostrophe is a plain one. Case is ignored and each variable stands for at least one character. A `plural` or a `select` of ICU shows
  * one text per branch: `3 items` is found in `{n, plural, one {# item} other {# items}}`.
  */
 class RenderedText(text: String) {
@@ -15,29 +16,24 @@ class RenderedText(text: String) {
     /** How much of a value the text is. */
     enum class Match { WHOLE, PART }
 
-    private val text = text.trim()
+    private val text = ScreenText.plain(text)
     private val letters = written(this.text)
 
-    /** How [value] shows [text] once its variables are filled in; null when it does not, or holds none. */
+    /** How [value] shows [text] once its variables are filled in; null when it does not. */
     fun shownBy(value: String): Match? {
-        if (text.isEmpty() || value.none { it in VARIABLE_MARKS }) return null
-        val branches = IcuMessageRenderer.variants(value)
-        if (branches.isEmpty()) return shownBy(fixedParts(value.trim()))
-        return branches.mapNotNull { branch ->
-            val shown = branch.trim()
-            // A branch may write its count itself: `one {1 item}` holds no variable any more.
-            when {
-                shown.equals(text, ignoreCase = true) -> Match.WHOLE
-                shown.contains(text, ignoreCase = true) -> Match.PART
-                else -> shownBy(fixedParts(shown))
-            }
-        }.minOrNull()
+        if (text.isEmpty()) return null
+        if (value.none { it in VARIABLE_MARKS } && !ScreenText.needsReading(value)) return shownBy(listOf(value.trim()))
+        val untagged = ScreenText.withoutTags(value)
+        return IcuMessageRenderer.variants(untagged).ifEmpty { listOf(untagged) }
+            .mapNotNull { shownBy(fixedParts(ScreenText.plain(it))) }
+            .minOrNull()
     }
 
     private fun shownBy(fixed: List<String>): Match? = when {
-        fixed.size < 2 -> null
-        fixed.sumOf(::written) >= MIN_WRITTEN && fits(fixed) -> Match.WHOLE
-        text.length <= MAX_PART && isPartOf(fixed) -> Match.PART
+        fixed.size == 1 && fixed.single().equals(text, ignoreCase = true) -> Match.WHOLE
+        fixed.size > 1 && fixed.sumOf(::written) >= MIN_WRITTEN && fits(fixed) -> Match.WHOLE
+        fixed.any { it.contains(text, ignoreCase = true) } -> Match.PART
+        fixed.size > 1 && text.length <= MAX_PART && isPartOf(fixed) -> Match.PART
         else -> null
     }
 

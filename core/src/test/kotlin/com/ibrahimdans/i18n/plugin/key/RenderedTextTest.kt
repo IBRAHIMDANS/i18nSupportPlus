@@ -59,10 +59,33 @@ class RenderedTextTest {
     }
 
     @Test
-    fun `a value without a variable is left to the plain search`() {
-        assertFalse(shows("Hello Mary", "Hello Mary"))
-        assertFalse(shows("Note: 50 %", "Note: 50 %"))
-        assertFalse(shows("Hello {{name}}", "  "))
+    fun `a value without a variable shows its own text`() {
+        assertTrue(shows("Hello Mary", "hello mary"))
+        assertTrue(showsPart("Note: 50 % off", "50 %"))
+        assertNull(RenderedText("  ").shownBy("Hello {{name}}"))
+        assertNull(RenderedText("Goodbye").shownBy("Hello"))
+    }
+
+    @Test
+    fun `typography, invisible characters and line breaks do not count`() {
+        assertTrue(shows("Bonjour {{name}}\u00A0!", "Bonjour Marie !"))
+        assertTrue(shows("Bonjour {{name}} !", "Bonjour Marie\u202F!"))
+        assertTrue(shows("L\u2019article est supprimé", "L'article est supprimé"))
+        assertTrue(shows("L'article est supprimé", "L\u2019article est supprimé"))
+        assertTrue(showsPart("L\u2019article {{name}} est supprimé", "L'article"))
+        assertTrue(shows("Loading\u2026", "Loading..."))
+        assertTrue(shows("First line\n  second line", "First line second line"))
+        assertTrue(shows("Donau\u00ADdampf", "Donaudampf"))
+        assertTrue(shows("Terms &amp; conditions", "Terms & conditions"))
+    }
+
+    @Test
+    fun `tags do not count, nor the variables they hold`() {
+        assertTrue(shows("Read the <1>terms</1>", "Read the terms"))
+        assertTrue(shows("Read the <a href=\"{{url}}\">terms</a>, {{name}}", "Read the terms, Mary"))
+        assertTrue(shows("One<br/>two", "One two"))
+        assertTrue(shows("{n, plural, one {<b>#</b> file} other {<b>#</b> files}}", "3 files"))
+        assertTrue(shows("if a < b then {{c}} > d", "if a < b then 1 > d"))
     }
 
     @Test
