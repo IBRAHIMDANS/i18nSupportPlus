@@ -209,16 +209,6 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
         return synchronized(this) { keys.distinct().associateWith { key -> asked.found(key) } }
     }
 
-    /** Those of [keys] the code of [file] names, as [usages] finds them; none when [file] is not of [module]. */
-    fun namedIn(file: VirtualFile, keys: Collection<String>, module: ModuleConfig?): Set<String> {
-        val config = refresh()
-        val asked = askedOf(config, module)
-        return synchronized(this) {
-            if (!asked.covers(file.path)) emptySet()
-            else keys.filterTo(mutableSetOf()) { key -> asked.found(key).all.any { it.path == file.path } }
-        }
-    }
-
     /**
      * The call sites of [module]'s code naming [bareKey] — a key written without its namespace — read
      * from one of [namespaces]: a Symfony call reads its domain from an argument, never from the key.

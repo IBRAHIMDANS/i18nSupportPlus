@@ -40,7 +40,7 @@ class IdeKeyUsageIndex(private val project: Project, private val module: ModuleC
 
     /** Those of [keys] the code of [file] uses: named there, or reached by a key it builds at runtime. */
     fun usedIn(file: VirtualFile, keys: Collection<String>): Set<String> {
-        val named = index.namedIn(file, keys, module)
+        val named = usages(keys).filterValues { found -> found.any { it.path == file.path } }.keys
         return named + index.dynamicallyReached(keys - named, module, file)
     }
 

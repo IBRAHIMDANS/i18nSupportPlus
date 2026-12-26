@@ -24,13 +24,13 @@ import kotlinx.coroutines.withContext
  *
  * The file is the last code file selected: opening a translation file from the table leaves the
  * filter on the code it was read for. The keys are read off the EDT, from the index behind the
- * *Usage* column; [onRead] runs on the EDT once they are. Everything else is called on the EDT.
+ * *Usage* column; [onChanged] runs on the EDT when a reading starts and once it is done. Everything else is called on the EDT.
  */
 internal class OpenFileKeys(
     private val project: Project,
     private val module: ModuleConfig?,
     private val rows: () -> List<TranslationRow>,
-    private val onRead: () -> Unit,
+    private val onChanged: () -> Unit,
 ) {
 
     /** The code file the keys are read for; null when none was open. */
@@ -51,13 +51,14 @@ internal class OpenFileKeys(
         file = target
         reading?.cancel(null)
         reading = null
+        onChanged()
         if (target == null) return
         val asked = rows().map { it.key }
         reading = PluginCoroutineScope.of(project).launch {
             val found = keysOf(target, asked)
             withContext(Dispatchers.EDT) {
                 keys = found
-                onRead()
+                onChanged()
             }
         }
     }

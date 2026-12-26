@@ -192,7 +192,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
     /** The keys the *Open file* filter keeps, read when it is ticked, the rows are loaded or another file is selected. */
     private val openFileKeys = OpenFileKeys(project, moduleConfig, { allRows }, ::applyFilters)
 
-    private val filters = TableFilters(viewModel, { config }, { sources }, { allRows }, ::openFileToggled, ::applyFilters)
+    private val filters = TableFilters(viewModel, { config }, { sources }, { allRows }, { openFileKeys.read() }, ::applyFilters)
 
     /**
      * The Namespace and Status filters. Laid out above the table, unless the tool window lends it
@@ -406,8 +406,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
             hiddenLocales = viewModel.hiddenAmong(discovered, viewState.hiddenLocales(moduleConfig))
             filters.resetUnavailableStatus()
             filters.updateNamespaces(namespaces)
-            if (filters.openFileOnly) openFileKeys.read()
-            applyFilters()
+            if (filters.openFileOnly) openFileKeys.read() else applyFilters()
         }
     }
 
@@ -417,11 +416,6 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
      */
     fun applyFilter(query: String) {
         currentFilter = query
-        applyFilters()
-    }
-
-    private fun openFileToggled() {
-        if (filters.openFileOnly) openFileKeys.read()
         applyFilters()
     }
 
@@ -588,7 +582,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         super.addNotify()
         if (reviewConnection != null) return
         // Another file may have been selected while the panel was off screen, listening to nothing.
-        if (filters.openFileOnly) openFileToggled()
+        if (filters.openFileOnly) openFileKeys.read()
         reviewConnection = project.messageBus.connect().also { connection ->
             connection.subscribe(ReviewStore.CHANGED, ReviewStore.Listener {
                 // Published from inside the writer's write action: read once it is over.
@@ -596,7 +590,7 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
             })
             connection.subscribe(FileEditorManagerListener.FILE_EDITOR_MANAGER, object : FileEditorManagerListener {
                 override fun selectionChanged(event: FileEditorManagerEvent) {
-                    if (filters.openFileOnly) openFileToggled()
+                    if (filters.openFileOnly) openFileKeys.read()
                 }
             })
             // The load reads only what is known and starts a read for the rest; the reload after it

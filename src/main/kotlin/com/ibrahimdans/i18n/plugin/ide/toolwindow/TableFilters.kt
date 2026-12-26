@@ -21,15 +21,15 @@ import javax.swing.JPanel
  * table says when they leave no row.
  *
  * [config] and [sources] name the default group in the namespace entries, [rows] tells which
- * status filters can be picked yet — *Unused* needs a scan —, [onOpenFileToggled] runs when *Open file* is
- * ticked or not, and [onChanged] every time the user picks another filter, for the table to be filtered again.
+ * status filters can be picked yet — *Unused* needs a scan —, [onOpenFile] runs when *Open file* is
+ * ticked, for its keys to be read, and [onChanged] every time the user picks another filter, for the table to be filtered again.
  */
 internal class TableFilters(
     private val viewModel: TableViewModel,
     private val config: () -> Config,
     private val sources: () -> List<LocalizationSource>,
     private val rows: () -> List<TranslationRow>,
-    private val onOpenFileToggled: () -> Unit = {},
+    private val onOpenFile: () -> Unit = {},
     private val onChanged: () -> Unit,
 ) {
 
@@ -98,7 +98,7 @@ internal class TableFilters(
     }
 
     init {
-        openFileBox.addItemListener { onOpenFileToggled() }
+        openFileBox.addItemListener { if (openFileOnly) onOpenFile() else onChanged() }
         namespaceCombo.addActionListener {
             namespace = namespaceCombo.selectedItem as? NamespaceFilter ?: NamespaceFilter.All
             onChanged()
