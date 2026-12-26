@@ -314,6 +314,13 @@ class TreeViewModelTest {
         assertEquals(setOf("actions"), common.children.keys)
     }
 
+    @Test
+    fun `filter finds a key by the text its value shows once filled in`() {
+        val data = mapOf("greeting" to mapOf("en" to "Hello {{name}}, welcome"), "bye" to mapOf("en" to "Bye {{name}}"))
+
+        assertEquals(setOf("greeting"), viewModel.filter("Hello Mary", viewModel.buildTree(data, Config())).children.keys)
+    }
+
     // --- getMissingKeys tests ---
 
     @Test

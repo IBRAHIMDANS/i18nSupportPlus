@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.toolwindow
 
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.key.RenderedText
 import com.ibrahimdans.i18n.plugin.tree.PluralKey
 
 /**
@@ -292,14 +293,15 @@ class TreeViewModel {
 
     /**
      * Returns a filtered copy of the tree keeping only nodes whose key or
-     * any translation value contains [query] (case-insensitive).
+     * any translation value contains [query] (case-insensitive), or shows it on screen ([RenderedText]).
      * Branch nodes are kept if at least one descendant matches.
      */
     fun filter(query: String, root: TranslationNode): TranslationNode {
         if (query.isBlank()) return root
         val filteredRoot = root.copy(children = mutableMapOf())
+        val rendered = RenderedText(query)
         for ((key, child) in root.children) {
-            val filtered = filterNode(query.lowercase(), child)
+            val filtered = filterNode(query.lowercase(), rendered, child)
             if (filtered != null) {
                 filteredRoot.children[key] = filtered
             }
@@ -307,15 +309,15 @@ class TreeViewModel {
         return filteredRoot
     }
 
-    private fun filterNode(lowerQuery: String, node: TranslationNode): TranslationNode? {
+    private fun filterNode(lowerQuery: String, rendered: RenderedText, node: TranslationNode): TranslationNode? {
         // Check if this node itself matches (key or any value)
         val keyMatches = node.fullPath.lowercase().contains(lowerQuery)
-        val valueMatches = node.values.values.any { it.lowercase().contains(lowerQuery) }
+        val valueMatches = node.values.values.any { it.lowercase().contains(lowerQuery) || rendered.shownBy(it) != null }
 
         // Recursively filter children
         val filteredChildren = mutableMapOf<String, TranslationNode>()
         for ((key, child) in node.children) {
-            val filteredChild = filterNode(lowerQuery, child)
+            val filteredChild = filterNode(lowerQuery, rendered, child)
             if (filteredChild != null) {
                 filteredChildren[key] = filteredChild
             }
