@@ -148,7 +148,7 @@ class TableViewModel {
 
     /**
      * The rows the table shows: [rows] narrowed by namespace, then by status over [shownLocales],
-     * then by the text [query]. One entry point, so the panel cannot apply the three in an order
+     * then by the text [query], then to [onlyKeys] when given — those the open file uses. One entry point, so the panel cannot apply them in an order
      * the tests never saw.
      */
     fun visibleRows(
@@ -160,8 +160,12 @@ class TableViewModel {
         reviews: TableReviews = TableReviews.OFF,
         parentLocale: (String) -> String? = { null },
         sameAsReference: SameAsReference = SameAsReference(),
-    ): List<TranslationRow> =
-        filter(query, filterByStatus(status, filterByNamespace(namespace, rows), shownLocales, reviews, parentLocale, sameAsReference))
+        onlyKeys: Set<String>? = null,
+    ): List<TranslationRow> {
+        // Last: *Duplicate values* compares a key with every other one, those of the open file or not.
+        val matching = filter(query, filterByStatus(status, filterByNamespace(namespace, rows), shownLocales, reviews, parentLocale, sameAsReference))
+        return if (onlyKeys == null) matching else matching.filter { it.key in onlyKeys }
+    }
 
     /**
      * The reviews of [locales] under [root], or [TableReviews.OFF] when there is no root or it has

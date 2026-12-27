@@ -817,6 +817,14 @@ class TableViewModelTest {
     @Test
     fun `visibleRows with every filter neutral returns the rows unchanged`() {
         assertEquals(statusRows, viewModel.visibleRows(statusRows, "", NamespaceFilter.All, StatusFilter.ALL, allLocales))
+
+        val key = "auth:noDe"
+        assertEquals(
+            listOf(key),
+            viewModel.visibleRows(statusRows, "", NamespaceFilter.All, StatusFilter.MISSING, allLocales, onlyKeys = setOf(key, "zz")).map { it.key },
+            "the keys of the open file narrow the other filters",
+        )
+        assertEquals(emptyList<TranslationRow>(), viewModel.visibleRows(statusRows, "", NamespaceFilter.All, StatusFilter.ALL, allLocales, onlyKeys = emptySet()))
     }
 
     @Test

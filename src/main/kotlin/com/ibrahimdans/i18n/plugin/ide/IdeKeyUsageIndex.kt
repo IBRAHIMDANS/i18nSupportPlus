@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.usages.CodeUsageIndexService
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
 import com.ibrahimdans.i18n.plugin.utils.searchScope
 import com.intellij.openapi.project.Project
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
 
 /**
@@ -36,6 +37,12 @@ class IdeKeyUsageIndex(private val project: Project, private val module: ModuleC
 
     override fun dynamicallyReached(keys: Collection<String>): Set<String> =
         index.dynamicallyReached(keys, module)
+
+    /** Those of [keys] the code of [file] uses: named there, or reached by a key it builds at runtime. */
+    fun usedIn(file: VirtualFile, keys: Collection<String>): Set<String> {
+        val named = usages(keys).filterValues { found -> found.any { it.path == file.path } }.keys
+        return named + index.dynamicallyReached(keys - named, module, file)
+    }
 
     /**
      * What [read] makes of each element behind [key]'s [usages], those it reads as nothing left out:

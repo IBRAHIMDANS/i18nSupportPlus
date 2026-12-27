@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.intellij.lang.properties.psi.PropertiesFile
+import com.intellij.openapi.command.WriteCommandAction
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 
@@ -49,5 +50,20 @@ class PropertiesContentGeneratorTest : PlatformBaseTest() {
         val content = generator.generateContent(listOf(Literal("a=b"), Literal("c d")), "value")
 
         Assertions.assertEquals("value", valueOf(content, "a=b.c d"), content)
+    }
+
+    /** What a file holding [content] holds once [key] is added to it. */
+    private fun added(content: String, key: String, value: String): String {
+        val file = myFixture.configureByText("messages.properties", content)
+        WriteCommandAction.runWriteCommandAction(project) { generator.generateTranslationEntry(file, key, value) }
+        return file.text
+    }
+
+    @Test
+    fun `a key with no sibling goes at the end, escaped, or at its place in a sorted file`() {
+        Assertions.assertEquals("title=Title\nbody=Body\nuser.name=Name", added("title=Title\nbody=Body", "user.name", "Name"))
+        Assertions.assertEquals("alpha=A\nmiddle=M\nzulu=Z", added("alpha=A\nzulu=Z", "middle", "M"))
+        Assertions.assertEquals("user.name=Name", added("", "user.name", "Name"))
+        Assertions.assertEquals("a\\ b=two\\nlines\ntitle=Title", added("title=Title", "a b", "two\nlines"))
     }
 }
