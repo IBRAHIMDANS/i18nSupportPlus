@@ -158,6 +158,13 @@ class TableViewModelTest {
     }
 
     @Test
+    fun `filter matches on the text a value shows once filled in`() {
+        val rows = listOf(TranslationRow("a.hello", mapOf("en" to "Hello <b>{{name}}</b>, welcome")), TranslationRow("a.bye", mapOf("en" to "Bye {{name}}")))
+
+        assertEquals(listOf("a.hello"), viewModel.filter("Hello Mary", rows).map { it.key })
+    }
+
+    @Test
     fun `filter matches on translation value`() {
         val rows = listOf(
             TranslationRow("a", mapOf("en" to "Hello World")),
