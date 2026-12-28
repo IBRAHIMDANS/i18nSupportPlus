@@ -158,6 +158,13 @@ class TableViewModelTest {
     }
 
     @Test
+    fun `filter matches on the text a value shows once filled in`() {
+        val rows = listOf(TranslationRow("a.hello", mapOf("en" to "Hello <b>{{name}}</b>, welcome")), TranslationRow("a.bye", mapOf("en" to "Bye {{name}}")))
+
+        assertEquals(listOf("a.hello"), viewModel.filter("Hello Mary", rows).map { it.key })
+    }
+
+    @Test
     fun `filter matches on translation value`() {
         val rows = listOf(
             TranslationRow("a", mapOf("en" to "Hello World")),
@@ -810,6 +817,14 @@ class TableViewModelTest {
     @Test
     fun `visibleRows with every filter neutral returns the rows unchanged`() {
         assertEquals(statusRows, viewModel.visibleRows(statusRows, "", NamespaceFilter.All, StatusFilter.ALL, allLocales))
+
+        val key = "auth:noDe"
+        assertEquals(
+            listOf(key),
+            viewModel.visibleRows(statusRows, "", NamespaceFilter.All, StatusFilter.MISSING, allLocales, onlyKeys = setOf(key, "zz")).map { it.key },
+            "the keys of the open file narrow the other filters",
+        )
+        assertEquals(emptyList<TranslationRow>(), viewModel.visibleRows(statusRows, "", NamespaceFilter.All, StatusFilter.ALL, allLocales, onlyKeys = emptySet()))
     }
 
     @Test

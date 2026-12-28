@@ -10,6 +10,7 @@ import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.usages.KeyUsageCounts
+import com.ibrahimdans.i18n.plugin.key.RenderedText
 import com.ibrahimdans.i18n.plugin.review.ReviewLocation
 import com.ibrahimdans.i18n.plugin.review.ReviewStore
 import com.ibrahimdans.i18n.plugin.review.ShownReview
@@ -44,15 +45,17 @@ class TableViewModel {
     }
 
     /**
-     * Returns rows whose key or any translation value contains [query] (case-insensitive).
+     * Returns rows whose key or any translation value contains [query] (case-insensitive), or shows it on
+     * screen, its variables filled in ([RenderedText]).
      * Returns the original list unchanged when [query] is blank.
      */
     fun filter(query: String, rows: List<TranslationRow>): List<TranslationRow> {
         if (query.isBlank()) return rows
         val lowerQuery = query.lowercase()
+        val rendered = RenderedText(query)
         return rows.filter { row ->
             row.key.lowercase().contains(lowerQuery) ||
-                row.values.values.any { it.lowercase().contains(lowerQuery) }
+                row.values.values.any { it.lowercase().contains(lowerQuery) || rendered.shownBy(it) != null }
         }
     }
 
@@ -145,7 +148,7 @@ class TableViewModel {
 
     /**
      * The rows the table shows: [rows] narrowed by namespace, then by status over [shownLocales],
-     * then by the text [query]. One entry point, so the panel cannot apply the three in an order
+     * then by the text [query], then to [onlyKeys] when given — those the open file uses. One entry point, so the panel cannot apply them in an order
      * the tests never saw.
      */
     fun visibleRows(
@@ -157,8 +160,12 @@ class TableViewModel {
         reviews: TableReviews = TableReviews.OFF,
         parentLocale: (String) -> String? = { null },
         sameAsReference: SameAsReference = SameAsReference(),
-    ): List<TranslationRow> =
-        filter(query, filterByStatus(status, filterByNamespace(namespace, rows), shownLocales, reviews, parentLocale, sameAsReference))
+        onlyKeys: Set<String>? = null,
+    ): List<TranslationRow> {
+        // Last: *Duplicate values* compares a key with every other one, those of the open file or not.
+        val matching = filter(query, filterByStatus(status, filterByNamespace(namespace, rows), shownLocales, reviews, parentLocale, sameAsReference))
+        return if (onlyKeys == null) matching else matching.filter { it.key in onlyKeys }
+    }
 
     /**
      * The reviews of [locales] under [root], or [TableReviews.OFF] when there is no root or it has

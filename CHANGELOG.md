@@ -13,6 +13,7 @@
 - [Tool window] **A clearer tool window, with its own icon**: the Tree shows the text of each key and says what is wrong (*missing in de*), the Table uses the whole width, and Stats says how much is left to translate.
 - [Tool window] **Easier to compare**: the reference language comes first in the Table and the Stats, and the key you select stays selected when you switch between the Tree and the Table. The *Same as reference* filter finds the texts nobody translated.
 - [Tool window] **More on a right-click**: rename, move or delete a key from the Table and the Tree, list its calls with *Show Usages*, translate the selected cells, accept a fuzzy PO draft. The menus show the Enter and F4 shortcuts.
+- [Tool window] **See only the keys of the file you work on**: tick *Open file* in the Table, on its own or with another filter, such as *Missing in a shown locale*.
 - [Tool window] **A *Translate* menu in the toolbar** fills missing translations, proofreads, adds a language, imports and exports.
 - [Translate] **Finish your branch's translations before a pull request**: *Finish This Branch's Translations…* translates only the keys your branch adds or changes.
 - [Translate] **Add a language in one step**: *Add Language…* creates its files, then offers to translate them.
@@ -20,6 +21,7 @@
 - [Translate] **Say what a key is for**: a description and a maximum length, sent to the translation engines and AI agents. A translation that is too long is reported in every language.
 - [Translate] **Translate one value again with Alt+Enter** when it is out of date, too long or off the glossary.
 - [Translations] **Replace a text in your translations** with *Replace in Translation Values…*, in one language or all of them, with a preview.
+- [Search] **Find a key from the text you see in your application**: in the *Translations* tab of Search Everywhere, "Hello Mary" now finds `Hello {{name}}, welcome back`, and "3 items" an ICU plural. Tags, no-break spaces and curly apostrophes no longer get in the way. AI agents find it too, instead of creating a second key.
 - [Checks] **Merge two keys that say the same thing**: a quick fix keeps one key, rewrites the calls of the other and deletes it.
 - [Checks] **`npx i18n-support-plus` checks your translations without Java**, in a terminal, a pre-commit hook or CI.
 - [CI] **A comment on each pull request says which translations are left behind**: set `comment: true` in the GitHub action.
