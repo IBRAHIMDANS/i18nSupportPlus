@@ -166,7 +166,7 @@ Unless `args` sets its own `--format`, the action runs `--format github`: each p
 
 ### A comment on the pull request
 
-With `comment: true`, from the release after 1.24.0, the action also writes a comment on the pull request: the translations it adds, changes and removes, and the locales that did not follow the reference. There is one comment, edited at each push; a pull request that changes no translation gets none. Nothing is translated, and nothing is sent anywhere but GitHub.
+With `comment: true`, from 1.25.0, the action also writes a comment on the pull request: the translations it adds, changes and removes, and the locales that did not follow the reference. There is one comment, edited at each push; a pull request that changes no translation gets none. Nothing is translated, and nothing is sent anywhere but GitHub.
 
 ```yaml
 permissions:

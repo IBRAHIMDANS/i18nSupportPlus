@@ -1,6 +1,6 @@
 # Coming from i18n Ally, Easy I18n, I18n Support or Sherlock?
 
-_Last verified: 2026-12-24. Re-check at every major release of any of the tools below._
+_Last verified: 2026-12-26. Re-check at every major release of any of the tools below._
 
 This page compares **I18n Support Plus** with the two tools people most often use for i18n keys in an editor:
 **i18n Ally** (by Lokalise, for VS Code and for JetBrains IDEs) and **Easy I18n** (for JetBrains IDEs). It also covers
@@ -11,7 +11,7 @@ code or its issue tracker at the version below. If one is wrong or out of date,
 
 | Tool | Version compared | Released | Source |
 |---|---|---|---|
-| I18n Support Plus | 1.24.0 | 2026-12-22 | [CHANGELOG](../CHANGELOG.md) |
+| I18n Support Plus | 1.25.0 | 2026-12-29 | [CHANGELOG](../CHANGELOG.md) |
 | Easy I18n | 5.0.2 | 2026-05-03 | [Marketplace](https://plugins.jetbrains.com/plugin/16316-easy-i18n), [docs](https://marhali.github.io/easy-i18n/), [GitHub](https://github.com/marhali/easy-i18n) |
 | i18n Ally for JetBrains | 1.4.3.2 | 2024-10-12 | [Marketplace](https://plugins.jetbrains.com/plugin/17212-i18n-ally) |
 | i18n Ally for VS Code | 2.13.1 | 2024-12-13 | [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=lokalise.i18n-ally), [wiki](https://github.com/lokalise/i18n-ally/wiki), [GitHub](https://github.com/lokalise/i18n-ally) |
@@ -23,8 +23,7 @@ code or its issue tracker at the version below. If one is wrong or out of date,
 | Laravel Idea, bundled with PhpStorm | PhpStorm 2026.3 | — | [PhpStorm help](https://www.jetbrains.com/help/phpstorm/laravel-navigation-and-coding-assistance.html), [docs](https://laravel-idea.com/docs/localization) |
 
 In the tables, **—** means the tool's documentation says nothing about it at that version. It does not mean the
-feature is missing. <sup>next</sup> marks what the next release brings: it is on `main` and in the
-[Unreleased](../CHANGELOG.md#unreleased) section of the changelog, not yet on the Marketplace.
+feature is missing.
 
 ## i18n Ally alternative for JetBrains IDEs (WebStorm, IntelliJ IDEA, PhpStorm)
 
@@ -113,12 +112,12 @@ a notification offers the setup wizard when the project opens.
 | Extract a hard-coded string | Dialog: reuse an existing key, namespace, parent group, variables, plural forms | Extract translation action | Quick fix, and in bulk | Quick fix, and batch per file |
 | Internationalize a file or a folder at once | JS/TS and Vue components, previewed per file, one undo, other locales machine-translated | — | In bulk | Batch per file |
 | Rename a key everywhere | `Shift+F6`: every locale and call site, a whole level too, one undo | — | Keys and params | `rename-key` command |
-| Move a key to another namespace | Yes; in `.properties` and PHP files too <sup>next</sup> | — | — | — |
-| Edit a value from the code | Shortcut or hint link; Alt+click a text of the running application, off by default ([setup](configuration.md#running-application)) <sup>next</sup> | Go To Declaration opens the dialog | — | Hover action |
-| Delete a key from every locale | Yes, warns when still used; a commit can name the keys it leaves unused <sup>next</sup> | Yes, from the tool window | — | `delete-key` command |
-| Merge two keys holding the same text | Quick fix: one key kept, the calls of the other rewritten <sup>next</sup> | — | — | — |
-| Replace a text in the values | Yes, one locale or all, with a preview <sup>next</sup> | — | — | — |
-| Add a language | Files created next to the reference locale's, then offered for translation <sup>next</sup> | — | — | — |
+| Move a key to another namespace | Yes; in `.properties` and PHP files too | — | — | — |
+| Edit a value from the code | Shortcut or hint link; Alt+click a text of the running application, off by default ([setup](configuration.md#running-application)) | Go To Declaration opens the dialog | — | Hover action |
+| Delete a key from every locale | Yes, warns when still used; a commit can name the keys it leaves unused | Yes, from the tool window | — | `delete-key` command |
+| Merge two keys holding the same text | Quick fix: one key kept, the calls of the other rewritten | — | — | — |
+| Replace a text in the values | Yes, one locale or all, with a preview | — | — | — |
+| Add a language | Files created next to the reference locale's, then offered for translation | — | — | — |
 
 ### Keeping translations healthy
 
@@ -129,11 +128,11 @@ a notification offers the setup wizard when the project opens.
 | Unused keys | Inspection, *Count Key Usages*, *Clean Up Keys with No Reference…* | — | — | Usage Report: keys not in use |
 | Keys used outside the code | Keep list (exact, prefix, glob) | — | — | `keysInUse` |
 | Locales left out of the checks | Yes | — | — | `ignoredLocales`: locales ignored altogether |
-| Value checks | Empty, duplicate, placeholders, ICU, markup, copied from reference, punctuation, length, a maximum length per key <sup>next</sup>, variables not passed to the call, hard-coded text in JSX and Vue templates; key names against a naming convention, renamed by a quick fix | Duplicate filter | — | — |
+| Value checks | Empty, duplicate, placeholders, ICU, markup, copied from reference, punctuation, length, a maximum length per key, variables not passed to the call, hard-coded text in JSX and Vue templates; key names against a naming convention, renamed by a quick fix | Duplicate filter | — | — |
 | CSV / XLIFF export and import | Yes, with preview | — | — | — |
-| Translation changes of a branch | Compare with a Git branch; the locales lagging behind the reference retranslated in one go; the keys the branch adds or changes translated before the pull request <sup>next</sup> | — | — | — |
+| Translation changes of a branch | Compare with a Git branch; the locales lagging behind the reference retranslated in one go; the keys the branch adds or changes translated before the pull request | — | — | — |
 | Review: approve, request changes, comment | Per key and locale in the table, the key dialog and the gutter of a JSON or YAML translation file, stored in `.i18n-reviews/`; machine translations marked to review; reviews follow renamed, moved and deleted keys; a translation whose source changed since its review flagged in the table, the key dialog and an inspection, and retranslated in one go; a change request can carry a suggested value, applied in one click, and a thread takes replies and is resolved | — | — | Approve, request changes, comment, suggest a value, from the editor, side panel and Editor UI; stored in `.vscode/i18n-ally-reviews.yml` ([wiki](https://github.com/lokalise/i18n-ally/wiki/Review-&-Collaboration-System), [source](https://github.com/lokalise/i18n-ally/blob/main/src/core/types.ts)) |
-| Checks in CI | Inspections in Qodana or a headless IDE, ready-made configuration; `i18n-check` on the command line, as a GitHub Action that annotates pull requests and as a Docker image, without Java through `npx i18n-support-plus` <sup>next</sup>, with a comment on the pull request naming the locales left behind <sup>next</sup>: missing, orphan and empty keys per locale (a locale whose file holds no value included), placeholders and ICU in values, unused and unknown keys in code, path aliases followed through `tsconfig` `extends`; Angular's XLIFF and `@@id`s read too ([documentation](checks.md#command-line-check)) | — | — | — |
+| Checks in CI | Inspections in Qodana or a headless IDE, ready-made configuration; `i18n-check` on the command line, as a GitHub Action that annotates pull requests and as a Docker image, without Java through `npx i18n-support-plus`, with a comment on the pull request naming the locales left behind: missing, orphan and empty keys per locale (a locale whose file holds no value included), placeholders and ICU in values, unused and unknown keys in code, path aliases followed through `tsconfig` `extends`; Angular's XLIFF and `@@id`s read too ([documentation](checks.md#command-line-check)) | — | — | — |
 
 ### Machine translation
 
@@ -146,7 +145,7 @@ a notification offers the setup wizard when the project opens.
 | AI agents (Codex, Claude, any MCP client) | Tools on the IDE's MCP server: the agent reads the missing keys and writes them through the plugin — never over an existing value but a stale one, placeholders and plural forms checked, one undo; it finds an existing key by name or text before creating one ([setup](translation.md#ai-agents-mcp)) | — | — | — ([#1328](https://github.com/lokalise/i18n-ally/issues/1328), open) |
 | Preview before writing | Yes, one undo, the engine that translated each proposal | — | — | Can save as review candidates |
 | Fill a whole locale | Yes, every locale at once | — | — | `fulfill-keys` |
-| Glossary | Terms kept as written for every engine; translated terms sent to the OpenAI-compatible prompt and as a DeepL glossary; a description per key sent to the engines and agents <sup>next</sup> | — | — | — |
+| Glossary | Terms kept as written for every engine; translated terms sent to the OpenAI-compatible prompt and as a DeepL glossary; a description per key sent to the engines and agents | — | — | — |
 
 ## i18n Ally Next, Sherlock and x18n (VS Code)
 
@@ -173,7 +172,7 @@ three ships for JetBrains IDEs; x18n documents how to use its language server th
 | Paraglide JS `m.hello()` | Yes, from the `project.inlang` settings | Static `m.hello()` calls detected ([changelog](https://github.com/lydanne/i18n-ally-next/blob/main/CHANGELOG.md)) | Its own format: the m-function matcher plugin reads `m.hello()` ([README](https://github.com/generaltranslation/sherlock)) | `paraglide` preset: `m.key()` calls ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/4.presets/33.paraglide.md)) |
 | Your own translation function | Key assistance rules, call template | Custom framework in YAML ([docs](https://github.com/lydanne/i18n-ally-next/blob/main/docs/guide/custom-framework.md)) | — (matcher plugins exist for `m()`, `t()` and next-intl) | Plugins for formats, scanners, checks and presets ([README](https://github.com/x18n-dev/x18n#features)) |
 | Migration from i18n Ally | Settings table [below](#from-i18n-ally) | Command that renames the `i18n-ally.*` settings, custom framework and reviews files ([docs](https://github.com/lydanne/i18n-ally-next/blob/main/docs/guide/migration.md)) | — | `x18n migrate i18n-ally`: settings, custom framework and reviews of i18n Ally and i18n Ally Next ([docs](https://github.com/x18n-dev/x18n/blob/main/docs/content/8.migration/index.md)) |
-| Checks in CI | `i18n-check`, GitHub Action, pull request comment <sup>next</sup> | — | — | `x18n check`: pull request annotations, job summary, SARIF for code scanning, a baseline that fails only on new problems ([CI](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/5.ci.md), [baseline](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/1.cli.md)) |
+| Checks in CI | `i18n-check`, GitHub Action, pull request comment | — | — | `x18n check`: pull request annotations, job summary, SARIF for code scanning, a baseline that fails only on new problems ([CI](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/5.ci.md), [baseline](https://github.com/x18n-dev/x18n/blob/main/docs/content/2.surfaces/1.cli.md)) |
 | Other editors | — (JetBrains IDEs) | — | — | Language server for any LSP editor, Zed extension, browser UI, Vite and Nuxt DevTools panel ([README](https://github.com/x18n-dev/x18n#packages)) |
 
 ## Laravel in PhpStorm
