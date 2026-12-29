@@ -240,6 +240,9 @@ class TableViewPanel(private val project: Project, private val moduleConfig: Mod
         // whether to start the in-place editor and F4 which locale's file to open. With row
         // selection alone JTable reports no column at all, and both would have to guess.
         table.cellSelectionEnabled = true
+        // A column's place on screen tells its locale: once dragged, the right-click acted on another one's
+        // value. A reload put the columns back in order anyway.
+        table.tableHeader.reorderingAllowed = false
         table.columnModel.addColumnModelListener(object : TableColumnModelListener {
             override fun columnMarginChanged(e: ChangeEvent) {
                 // Set only while a header border is dragged: the layout's own widths are not the user's.
