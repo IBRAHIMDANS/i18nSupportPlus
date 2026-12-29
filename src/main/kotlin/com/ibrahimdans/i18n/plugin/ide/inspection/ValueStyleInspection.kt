@@ -1,18 +1,9 @@
 package com.ibrahimdans.i18n.plugin.ide.inspection
 
-import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
-import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
-import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
-import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
-import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
 import com.intellij.codeInspection.LocalInspectionTool
-import com.intellij.codeInspection.LocalQuickFix
-import com.intellij.codeInspection.ProblemDescriptor
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.codeInspection.options.OptPane
-import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElementVisitor
 
 /**
@@ -59,12 +50,12 @@ class ValueStyleInspection : LocalInspectionTool() {
                 if (expected != null && actual == null) {
                     holder.registerProblem(
                         literal, PluginBundle.message("inspection.style.punctuation.missing", expected),
-                        AlignWithReferenceFix(withFinalMark(value, reference))
+                        WriteValueFix(PluginBundle.message("inspection.style.fix.name"), withFinalMark(value, reference))
                     )
                 } else if (expected == null && actual != null) {
                     holder.registerProblem(
                         literal, PluginBundle.message("inspection.style.punctuation.extra", actual),
-                        AlignWithReferenceFix(withoutFinalMark(value))
+                        WriteValueFix(PluginBundle.message("inspection.style.fix.name"), withoutFinalMark(value))
                     )
                 }
             }
@@ -73,7 +64,7 @@ class ValueStyleInspection : LocalInspectionTool() {
             if (leading || trailing) {
                 holder.registerProblem(
                     literal, PluginBundle.message("inspection.style.whitespace"),
-                    AlignWithReferenceFix(leadingSpace(reference) + value.trim(::isSpace) + trailingSpace(reference))
+                    WriteValueFix(PluginBundle.message("inspection.style.fix.name"), leadingSpace(reference) + value.trim(::isSpace) + trailingSpace(reference))
                 )
             }
         }
@@ -116,28 +107,5 @@ class ValueStyleInspection : LocalInspectionTool() {
             val withoutMark = if (body.endsWith("...")) body.dropLast(3) else body.dropLast(1)
             return withoutMark.trimEnd(::isSpace) + value.substring(body.length)
         }
-    }
-}
-
-/**
- * Writes [newValue] in place of the reported value, through the path *Sync Keys* and *Add missing
- * key* write with ([DialogViewModel.saveTranslation]), so JSON and YAML are handled alike.
- */
-private class AlignWithReferenceFix(private val newValue: String) : LocalQuickFix {
-
-    override fun getName(): String = PluginBundle.message("inspection.style.fix.name")
-    override fun getFamilyName(): String = name
-
-    /** The fix writes through the localization source, i.e. the physical file: no preview on a copy. */
-    override fun generatePreview(project: Project, previewDescriptor: ProblemDescriptor): IntentionPreviewInfo =
-        IntentionPreviewInfo.EMPTY
-
-    override fun applyFix(project: Project, descriptor: ProblemDescriptor) {
-        val literal = descriptor.psiElement ?: return
-        val source = TranslationFileScope.sourceOf(literal.containingFile ?: return) ?: return
-        val config = Settings.getInstance(project).config()
-        val key = TranslationFileKeys.pathOf(literal).fold("") { spelled, segment -> KeySpelling.child(config, spelled, segment) }
-        val result = DialogViewModel(project).saveTranslation(source, KeysSynchronizer().buildFullKey(key, config), newValue)
-        PluginNotifications.notifyRefused(project, listOf(source.displayPath to result))
     }
 }

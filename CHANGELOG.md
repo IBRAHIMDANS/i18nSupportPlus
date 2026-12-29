@@ -6,6 +6,9 @@
 
 - [Translations] ***Edit Translation…* in translation files**: right-click a key in a translation file, then *i18n*, to edit or translate it in every language. Keys your code builds at runtime can now be edited from the editor too ([#1174](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1174)).
 - [Translations] **An icon in the margin of a translation file marks the keys another language lacks or leaves empty**, in JSON and YAML. Hover it to see which languages, click it to edit the key ([#1174](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1174)).
+- [Checks] **Damaged text is found and repaired**: `RÃ©glages` saved in the wrong encoding, invisible characters pasted from a spreadsheet, a Cyrillic letter inside a Latin word.
+- [Checks] **English left in a Japanese, Russian or Arabic file is reported**, even once the source text has changed.
+- [Checks] **Two new checks to turn on** in *Settings | Editor | Inspections*: a number that differs from the reference language (`30 days`, `3 jours`), and the same text translated in two ways, with a quick fix to use the usual one.
 
 ### Changed
 

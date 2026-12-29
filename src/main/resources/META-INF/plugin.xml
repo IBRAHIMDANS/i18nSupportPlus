@@ -184,6 +184,34 @@
             implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.ValueStyleInspection"/>
         <localInspection
             groupName="i18n Support Plus"
+            key="inspection.numbers.display.name"
+            shortName="I18nNumberConsistency"
+            enabledByDefault="false"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.NumberConsistencyInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
+            key="inspection.damaged.display.name"
+            shortName="I18nDamagedText"
+            enabledByDefault="true"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.DamagedTextInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
+            key="inspection.alphabet.display.name"
+            shortName="I18nWrongAlphabet"
+            enabledByDefault="true"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.WrongAlphabetInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
+            key="inspection.inconsistent.display.name"
+            shortName="I18nInconsistentTranslation"
+            enabledByDefault="false"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.InconsistentTranslationInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
             key="inspection.keyNaming.display.name"
             shortName="I18nKeyNaming"
             enabledByDefault="false"
