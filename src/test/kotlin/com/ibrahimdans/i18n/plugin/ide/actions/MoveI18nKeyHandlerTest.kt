@@ -563,6 +563,26 @@ class MoveI18nKeyHandlerTest : PlatformBaseTest() {
         Assertions.assertEquals("User", valueAt("locales/en/profile.json", "user"))
     }
 
+    /** Only the new copies were taken back: a value the move had replaced stayed replaced. */
+    @Test
+    fun execute_oneLocaleRefuses_putsBackTheValuesReplacedInTheOthers() {
+        addFileToProject("locales/en/common.json", """{"user":{"name":"John"}}""")
+        addFileToProject("locales/fr/common.json", """{"user":{"name":"Jean"}}""")
+        addFileToProject("locales/en/profile.json", """{"user":{"name":"Before"}}""")
+        addFileToProject("locales/fr/profile.json", """{"user":"Utilisateur"}""")
+        var refused = emptyList<Pair<String, WriteResult>>()
+
+        WriteCommandAction.runWriteCommandAction(project) {
+            val leaves = listOf("en", "fr").map { leaf(jsonFile("locales/$it/common.json"), "user", "name") }
+            refused = handler.execute(project, leaves, emptyList(), literals("user", "name"), "profile")
+        }
+
+        Assertions.assertEquals(listOf(WriteResult.CONFLICT), refused.map { it.second })
+        Assertions.assertEquals("Before", valueAt("locales/en/profile.json", "user", "name"))
+        Assertions.assertEquals("John", valueAt("locales/en/common.json", "user", "name"))
+        Assertions.assertEquals("Jean", valueAt("locales/fr/common.json", "user", "name"))
+    }
+
     @Test
     fun move_targetHoldsAGroupAtTheKey_changesNothing() {
         addFileToProject("locales/en/common.json", """{"user":"User"}""")

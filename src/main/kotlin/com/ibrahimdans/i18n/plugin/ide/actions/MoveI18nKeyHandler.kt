@@ -317,7 +317,7 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
      *
      * Returns the files that refused the key, with why, and empty once it is moved. One refusal leaves every
      * source entry, call and review as it is: deleted there, the translation would be nowhere. The copies the
-     * other files took are taken back.
+     * other files took are taken back, and the values they replaced are written again.
      */
     internal fun execute(
         project: Project,
@@ -337,19 +337,24 @@ class MoveI18nKeyHandler : AnAction(), CompositeKeyResolver<PsiElement> {
         val rewrites = codeUsages.mapNotNull { rewriteOf(it, movedKeys, targetNs, config) }.distinct()
 
         // 1. Copy into the target namespace, one file per source locale (created if missing).
-        val copied = mutableListOf<Pair<MoveTarget, List<Literal>>>()
+        // Each with the text it replaced, null for a new key.
+        val copied = mutableListOf<Triple<MoveTarget, List<Literal>, String?>>()
         val refused = sourceLeaves.mapNotNull { leaf ->
             val target = targets[leaf]
-            val isNew = target != null && MoveTargets.valueIn(project, target, ownKeyOf(leaf, compositeKey, config)) == null
+            val replaced = target?.let { MoveTargets.valueIn(project, it, ownKeyOf(leaf, compositeKey, config)) }?.let(::readPsiValue)
             val result = target?.let { insertIntoTarget(project, leaf, it, ownKeyOf(leaf, compositeKey, config), targetNs, config) }
                 ?: WriteResult.UNSUPPORTED
-            if (result.written && target != null && isNew) copied += target to ownKeyOf(leaf, compositeKey, config)
+            if (result.written && target != null) copied += Triple(target, ownKeyOf(leaf, compositeKey, config), replaced)
             if (result.written) null
             else (target?.let(MoveTargets::fileName) ?: TranslationPsi.fileNames(listOf(leaf)).joinToString()) to result
         }
         if (refused.isNotEmpty()) {
-            copied.mapNotNull { (target, key) -> MoveTargets.valueIn(project, target, key)?.let(::toPropertyElement) }
-                .forEach { if (it.isValid) deletePropertyAndSeparator(it) }
+            // From the last: two forms written over one key leave it the text it had first.
+            copied.asReversed().forEach { (target, key, replaced) ->
+                val value = MoveTargets.valueIn(project, target, key) ?: return@forEach
+                if (replaced != null) TranslationPsi.replaceValue(value, replaced, project)
+                else toPropertyElement(value)?.takeIf { it.isValid }?.let(::deletePropertyAndSeparator)
+            }
             return refused
         }
 
