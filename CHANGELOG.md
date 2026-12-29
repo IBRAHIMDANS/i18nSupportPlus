@@ -5,6 +5,7 @@
 ### Added
 
 - [Translations] ***Edit Translation…* in translation files**: right-click a key in a translation file, then *i18n*, to edit or translate it in every language. Keys your code builds at runtime can now be edited from the editor too ([#1174](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1174)).
+- [Translations] **An icon in the margin of a translation file marks the keys another language lacks or leaves empty**, in JSON and YAML. Hover it to see which languages, click it to edit the key ([#1174](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1174)).
 
 ## 1.25.1 - 2026-12-29
 
