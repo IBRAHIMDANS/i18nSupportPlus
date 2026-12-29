@@ -7,6 +7,8 @@ import com.ibrahimdans.i18n.plugin.key.parser.KeyParserBuilder
 import com.ibrahimdans.i18n.plugin.parser.RawKey
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.intellij.notification.Notification
+import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -44,6 +46,33 @@ class CreateKeyQuickFixTest : PlatformBaseTest() {
         listOf("en", "fr").forEach { locale ->
             Assertions.assertEquals("""{"greeting":"Hello"}""", compact("locales/$locale/common.json"), locale)
         }
+    }
+
+    /** Written in `en` only, the key was missing from `fr` with no word about it. */
+    @Test
+    fun aFileRefusingTheKeyIsNamedWhenAnotherTakesIt() {
+        addFileToProject("locales/en/common.json", "{}")
+        addFileToProject("locales/fr/common.json", """{"menu":"Menu"}""")
+        myFixture.configureByText("App.js", "const a = 1;")
+        val seen = mutableListOf<String>()
+        project.messageBus.connect(testRootDisposable).subscribe(Notifications.TOPIC, object : Notifications {
+            override fun notify(notification: Notification) {
+                seen += notification.content
+            }
+        })
+        val key = KeyParserBuilder.withSeparators(":", ".").build().parse(RawKey(listOf(KeyElement.literal("common:menu.open"))))!!
+
+        val previous = TestDialogManager.setTestInputDialog(answering("Open"))
+        try {
+            CreateKeyQuickFix(key, AllSourcesSelector(), "Create key", "Open").invoke(project, myFixture.editor)
+            waitForAsyncWork()
+        } finally {
+            TestDialogManager.setTestInputDialog(previous)
+        }
+
+        Assertions.assertEquals("""{"menu":{"open":"Open"}}""", compact("locales/en/common.json"))
+        Assertions.assertTrue("fr/common.json" in seen.single(), "$seen")
+        Assertions.assertFalse("en/common.json" in seen.single(), "$seen")
     }
 
     @Test

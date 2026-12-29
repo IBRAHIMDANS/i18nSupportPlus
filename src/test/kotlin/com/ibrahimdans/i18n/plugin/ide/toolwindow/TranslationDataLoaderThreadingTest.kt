@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.impl.ApplicationImpl
 import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiDocumentManager
@@ -51,6 +52,22 @@ class TranslationDataLoaderThreadingTest : PlatformBaseTest() {
             loaded.second["common:menu.home"],
             "the whole batch must be loaded, not the first source only"
         )
+    }
+
+    /** A click in a popup of *Stats* reaches the EDT with no read access: the edit dialog failed to open (#1175). */
+    @Test
+    fun theTranslationsAreReadOnTheEdtWithoutReadAccess() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}}""")
+        val sources = TranslationDataLoader.findSources(project)
+        val application = ApplicationManager.getApplication() as ApplicationImpl
+
+        val loaded = application.rwLock.releaseTheAcquiredWriteIntentLockThenExecuteActionAndTakeWriteIntentLockBack {
+            assertTrue(application.isDispatchThread)
+            assertFalse(application.isReadAccessAllowed, "the EDT still reads: the test proves nothing")
+            TranslationDataLoader.translationsOf(project, sources)
+        }
+
+        assertEquals(mapOf("common:menu.home" to mapOf("en" to "Home")), loaded)
     }
 
     /** Typing is a write action: it must cancel the load rather than wait for it to end. */

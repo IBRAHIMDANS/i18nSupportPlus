@@ -6,6 +6,7 @@ import com.ibrahimdans.i18n.plugin.ide.actions.ExtractKeyModel
 import com.ibrahimdans.i18n.plugin.tree.PluralCategories
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
+import com.ibrahimdans.i18n.plugin.utils.readTranslationFiles
 import com.intellij.icons.AllIcons
 import com.intellij.openapi.editor.colors.EditorColorsManager
 import com.intellij.openapi.project.Project
@@ -310,7 +311,7 @@ internal class ExtractKeyDialog(
         if (name.isNullOrBlank()) return
         val viewModel = DialogViewModel(project)
         viewModel.createNamespace(name)
-        model.addNamespace(name, viewModel.sourcesFor(listOf(name), caller))
+        model.addNamespace(name, readTranslationFiles(project) { viewModel.sourcesFor(listOf(name), caller) })
         if ((0 until namespaceCombo.itemCount).none { namespaceCombo.getItemAt(it) == name }) namespaceCombo.addItem(name)
         // Selecting the item fires the listener, which rebuilds the fields.
         namespaceCombo.selectedItem = name

@@ -65,6 +65,7 @@ import com.intellij.psi.xml.XmlTag
  *    interpolate single braces; when none is known (a name a key assistance rule includes, say),
  *    `{name}` is not counted — silence rather than a guess. A vue-i18n project calling `t` from
  *    `useI18n()` without a module preset therefore falls under i18next's rule.
+ *  - `{$name}` (Meteor's universe:i18n) always is, and names `name`: no other technology writes it.
  *  - `%s` / `%1$s` (sprintf) are not: they are positional, filled from an array, never by name.
  *  - A `{…}` inside another pair of braces is not either: it is an ICU branch (`one {# item}`,
  *    `male {He}`), text rather than a variable.
@@ -156,7 +157,7 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
         val missing = expected - supplied
         val fix = if (options != null || takesNewOptions(call, keyLiteral)) AddMissingVariablesFix(missing.sorted()) else null
         report(keyLiteral, missing, holder, fix)
-        if (options != null) reportUnknown(keyLiteral, options, singleBraces, holder)
+        if (options != null) reportUnknown(keyLiteral, options, holder)
     }
 
     private fun report(key: PsiElement, missing: Set<String>, holder: ProblemsHolder, fix: LocalQuickFix? = null) {
@@ -170,16 +171,19 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
 
     /**
      * A property of [options] no value of the key uses, in any locale: `{ nme: user }` for `{{name}}`
-     * leaves `{{name}}` on screen. i18next's own options ([I18NEXT_OPTIONS]) are not variables, and a
-     * value nesting another key (`$t(…)`) may hand the variable on: then nothing is reported.
+     * leaves `{{name}}` on screen. The libraries' own options ([isLibraryOption]) are not variables, and a
+     * value nesting another key (`$t(…)`) or formatting one (`{{price, number}}`) may read any of them:
+     * then nothing is reported. A name in braces of any shape is used ([mentions]): `t` is published by
+     * several libraries, and `{name}` was reported unused in a next-intl project declaring no preset.
      */
-    private fun reportUnknown(keyLiteral: JSLiteralExpression, options: JSObjectLiteralExpression, singleBraces: Boolean, holder: ProblemsHolder) {
-        val used = expectedVariables(keyLiteral, singleBraces, allLocales = true) ?: return
+    private fun reportUnknown(keyLiteral: JSLiteralExpression, options: JSObjectLiteralExpression, holder: ProblemsHolder) {
+        val messages = messagesOf(keyLiteral, allLocales = true) ?: return
+        if (messages.any { NESTING in it || FORMATTED.containsMatchIn(it) }) return
         val properties = options.properties.toList() +
             options.properties.filter { it.name == "replace" }.flatMap { (it.value as? JSObjectLiteralExpression)?.properties?.toList().orEmpty() }
         for (property in properties) {
             val name = property.name ?: continue
-            if (name in used || isI18nextOption(name)) continue
+            if (isLibraryOption(name) || messages.any { mentions(it, name) }) continue
             val anchor = property.nameIdentifier ?: property
             holder.registerProblem(anchor, PluginBundle.message("inspection.interpolation.arguments.unknown", name))
         }
@@ -272,6 +276,17 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
     private fun expectedVariables(
         keyLiteral: PsiElement, singleBraces: Boolean, knownKey: RawKey? = null, allLocales: Boolean = false,
     ): Set<String>? {
+        val messages = messagesOf(keyLiteral, knownKey, allLocales) ?: return null
+        // Read across the locales, a value nesting another key may hand any variable on to it.
+        if (allLocales && messages.any { NESTING in it }) return null
+        return messages.flatMapTo(mutableSetOf()) { namedVariables(it, singleBraces) }
+    }
+
+    /**
+     * The values of the key written in [keyLiteral], plural forms included, in the reference locale or in
+     * [allLocales]; null when they cannot be read with certainty.
+     */
+    private fun messagesOf(keyLiteral: PsiElement, knownKey: RawKey? = null, allLocales: Boolean = false): List<String>? {
         val project = keyLiteral.project
         val rawKey = knownKey ?: run {
             val translationFunctionNames = Extensions.TECHNOLOGY.extensionList.flatMap { it.translationFunctionNames() }
@@ -294,14 +309,7 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
             .filter { it.unresolved.isEmpty() }
         if (resolved.isEmpty()) return null
 
-        val variables = mutableSetOf<String>()
-        for (reference in resolved) {
-            val values = valuesOf(reference.element) ?: return null
-            // Read across the locales, a value nesting another key may hand any variable on to it.
-            if (allLocales && values.any { NESTING in it }) return null
-            values.forEach { variables += namedVariables(it, singleBraces) }
-        }
-        return variables
+        return resolved.flatMap { valuesOf(it.element) ?: return null }
     }
 
     /**
@@ -400,6 +408,23 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
             "nsSeparator", "keySeparator", "appendNamespaceToMissingKey", "appendNamespaceToCIMode",
         )
 
+        /** An i18next value formatted by the options of the call: `{{price, currency}}`. */
+        private val FORMATTED = Regex("""\{\{[^{}]*,[^{}]*}}""")
+
+        /** i18n-js' own options, and i18next's `tDescription`. */
+        private val OTHER_OPTIONS = setOf("scope", "locale", "defaults", "tDescription")
+
+        /** True for an option a library reads itself; universe:i18n's start with an underscore (`_locale`). */
+        private fun isLibraryOption(name: String): Boolean =
+            isI18nextOption(name) || name in OTHER_OPTIONS || name.startsWith("_")
+
+        /**
+         * Whether [text] names [name] right after a brace or a tag's `<`, at any depth: `{{name}}`, `{name}`,
+         * `%{name}`, `{$name}`, `{name, plural, …}`, `<name>…</name>`.
+         */
+        internal fun mentions(text: String, name: String): Boolean =
+            Regex("""[{<]-?\s*\$?${Regex.escape(name)}(?![\w$])""").containsMatchIn(text)
+
         /** True for an i18next option, `defaultValue_one` and its plural forms included. */
         internal fun isI18nextOption(name: String): Boolean = name in I18NEXT_OPTIONS || name.startsWith("defaultValue_")
 
@@ -442,12 +467,13 @@ class InterpolationArgumentsInspection : LocalInspectionTool(), CompositeKeyReso
 
         private val ICU_ARGUMENT = Regex("""\{\s*([A-Za-z_$][\w$]*)\s*,\s*(?:plural|select|selectordinal)\s*,""")
 
-        /** `{{- user.name, uppercase}}` → `user`; `%{count}` → `count`; `{amount, number}` → `amount`; `%s` → null. */
+        /** `{{- user.name, uppercase}}` → `user`; `%{count}` → `count`; `{$name}` → `name`; `{amount, number}` → `amount`; `%s` → null. */
         private fun variableName(token: String, singleBraces: Boolean): String? {
             val compact = token.filterNot { it.isWhitespace() }
             val inner = when {
                 compact.startsWith("{{") -> compact.removePrefix("{{").removeSuffix("}}").removePrefix("-")
                 compact.startsWith("%{") -> compact.removePrefix("%{").removeSuffix("}")
+                compact.startsWith("{$") -> compact.removePrefix("{$").removeSuffix("}")
                 compact.startsWith("{") && singleBraces -> compact.removePrefix("{").removeSuffix("}")
                 else -> return null
             }

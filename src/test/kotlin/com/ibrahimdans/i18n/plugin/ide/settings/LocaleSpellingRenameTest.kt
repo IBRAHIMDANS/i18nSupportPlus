@@ -1,8 +1,11 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
+import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.intellij.notification.Notification
+import com.intellij.notification.Notifications
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileDocumentManager
@@ -65,6 +68,28 @@ class LocaleSpellingRenameTest : PlatformBaseTest() {
         val merged = text("locales/zh-CN.json")
         assertTrue(merged.contains("\"a\"") && merged.contains("\"c\": \"乙\""), merged)
         assertEquals(1, Regex("甲").findAll(merged).count(), "a key both files hold is written once: $merged")
+    }
+
+    /** The target changed since the banner was shown: its file kept, the merge said nothing. */
+    @Test
+    fun aValueTheTargetRefusesKeepsItsFileAndIsTold() = myFixture.runWithConfig(Config()) {
+        addFileToProject("locales/zh-CN.json", """{"b": "乙"}""")
+        addFileToProject("locales/zh_CN.json", """{"b": {"c": "丙"}}""")
+        val seen = mutableListOf<String>()
+        project.messageBus.connect(testRootDisposable).subscribe(Notifications.TOPIC, object : Notifications {
+            override fun notify(notification: Notification) {
+                seen += notification.content
+            }
+        })
+        val into = ReadAction.compute<LocalizationSource, RuntimeException> {
+            project.service<LocalizationSourceService>().findAllSources(project).single { it.name == "zh-CN.json" }
+        }
+        val merge = LocaleSpellingRename.Merge(myFixture.findFileInTempDir("locales/zh_CN.json")!!, into, mapOf(listOf("b", "c") to "丙"))
+
+        LocaleSpellingRename.apply(project, LocaleSpellingRename.Plan("zh-CN", listOf(merge)))
+
+        assertTrue(exists("locales/zh_CN.json"), "the value is only there")
+        assertTrue("zh-CN.json" in seen.single(), "$seen")
     }
 
     @Test

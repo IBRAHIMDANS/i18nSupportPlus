@@ -97,6 +97,12 @@ class TableViewPanelTest : PlatformBaseTest() {
         assertNotNull(TableViewPanel(project), "TableViewPanel must stay buildable without a running IDE")
     }
 
+    /** The right-click menu tells a cell's locale from where its column stands. */
+    @Test
+    fun `the columns cannot be dragged into another order`() {
+        assertEquals(false, find(TableViewPanel(project), JBTable::class.java)?.tableHeader?.reorderingAllowed)
+    }
+
     @Test
     fun `the filter bar offers every namespace and nothing else`() {
         val panel = TableViewPanel(project)

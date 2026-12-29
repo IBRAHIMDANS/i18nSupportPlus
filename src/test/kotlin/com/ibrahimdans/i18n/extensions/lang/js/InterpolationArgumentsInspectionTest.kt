@@ -396,6 +396,44 @@ class InterpolationArgumentsInspectionTest : PlatformBaseTest() {
         Assertions.assertEquals(listOf("Variable 'nme' is not used by the translation"), warnings)
     }
 
+    /** universe:i18n writes `{$name}` and is passed `name` (#1177). */
+    @Test
+    fun aDollarBraceVariableIsNamedWithoutItsDollar() {
+        val translations = """{"title": "Get {${"$"}credits} credits"}"""
+        assertTrue(unknownFor(translations, "t('title', { credits: 5 })").isEmpty())
+        for (singleBraces in listOf(true, false)) {
+            Assertions.assertEquals(
+                setOf("credits"), InterpolationArgumentsInspection.namedVariables("Get {\$credits} credits", singleBraces)
+            )
+        }
+    }
+
+    @Test
+    fun aDollarBraceVariableNotPassedIsReported() {
+        val warnings = warningsFor("""{"title": "Get {${"$"}credits} credits"}""", "t('title')")
+        assertTrue(warnings.single().endsWith(": credits"), "$warnings")
+    }
+
+    /** `t` is i18next's as well as next-intl's and vue-i18n's: with no preset, `{name}` may be a variable. */
+    @Test
+    fun aVariableInAnyBracesOrATagIsUsed() {
+        val translations = """{"a": "Hello {name}", "b": "Read our <link>terms</link>", "c": "{n, plural, one {{who} is in} other {# are in}}"}"""
+        assertTrue(unknownFor(translations, "[t('a', { name: 1 }), t('b', { link: 1 }), t('c', { n: 1, who: 1 })]").isEmpty())
+    }
+
+    @Test
+    fun aVariableOfAnotherNameIsStillReported() {
+        val warnings = unknownFor("""{"a": "Hello {names}"}""", "t('a', { name: 1 })")
+        Assertions.assertEquals(listOf("Variable 'name' is not used by the translation"), warnings)
+    }
+
+    @Test
+    fun theOptionsOfAFormatterOrOfAnotherLibraryAreNotVariables() {
+        val translations = """{"price": "Costs {{val, number}}", "hi": "Hello {{name}}"}"""
+        val calls = "[t('price', { val: 2, minimumFractionDigits: 2 }), t('hi', { name: 1, _locale: 'fr', locale: 'fr', scope: 'x' })]"
+        assertTrue(unknownFor(translations, calls).isEmpty())
+    }
+
     // ---- quick fix ----
 
     private fun fixed(translations: String, call: String): String {

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+### Fixed
+
+- [Usages] **No more IDE error when a template string stands alone in a file**, as while a call is being typed: it stopped usage counts and *Find Usages*. A piece of code the plugin cannot read no longer stops the rest ([#1176](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1176)).
+- [Tool window] **Clicking a missing key in *Stats* opens its translations** again, instead of an IDE error ([#1175](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1175)).
+- [Tool window] **A right-click in the Table always acts on the language you click**: after a column was dragged, it acted on another one. Columns can no longer be reordered.
+- [Checks] **Variables written `{$name}`**, as universe:i18n does, are no longer reported as unused when the call passes them ([#1177](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1177)). Neither are next-intl and vue-i18n variables in a project without a framework preset, rich-text tags (`t.rich`), nor the options of a formatter.
+- [Move] **A move one file refuses changes nothing**: the values it had already replaced in the other languages are put back.
+- [Translations] **A file that does not take a key is named** when you create a key in several languages, or merge two spellings of a locale.
+- [Extract] **Text extracted in a universe:i18n project writes its variables `{$name}`**, not `{{name}}`.
+
 ## 1.25.0 - 2026-12-29
 
 ### Before you update

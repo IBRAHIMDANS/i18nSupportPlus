@@ -1,6 +1,7 @@
 package com.ibrahimdans.i18n.plugin.ide.settings
 
 import com.ibrahimdans.i18n.LocalizationSource
+import com.ibrahimdans.i18n.WriteResult
 import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
 import com.ibrahimdans.i18n.plugin.key.FullKey
@@ -8,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.key.lexer.Literal
 import com.ibrahimdans.i18n.plugin.tree.Tree
 import com.ibrahimdans.i18n.plugin.utils.LocaleSpellings
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.localeLabel
 import com.intellij.openapi.command.UndoConfirmationPolicy
 import com.intellij.openapi.command.WriteCommandAction
@@ -114,7 +116,8 @@ internal object LocaleSpellingRename {
     /**
      * Applies [plan]: the renames through the IDE's rename refactoring, which updates what points at the
      * files (an `import zh from './zh_CN.json'`), then the moves and merges in one command, one Ctrl+Z.
-     * On the event dispatch thread, outside a write action.
+     * On the event dispatch thread, outside a write action. A file one of whose values the other refused is
+     * kept, and a notification names it.
      */
     fun apply(project: Project, plan: Plan) {
         val psiManager = PsiManager.getInstance(project)
@@ -126,6 +129,7 @@ internal object LocaleSpellingRename {
         val others = plan.steps.filter { it !is Rename }
         if (others.isEmpty()) return
         val viewModel = DialogViewModel(project)
+        val written = mutableListOf<Pair<String, WriteResult>>()
         WriteCommandAction.writeCommandAction(project)
             .withName(PluginBundle.message("settings.diagnostics.command.mergeLocale", plan.target))
             .withGlobalUndo()
@@ -143,6 +147,7 @@ internal object LocaleSpellingRename {
                                 val key = FullKey(path.joinToString("."), null, path.map { Literal(it) })
                                 viewModel.saveTranslation(step.into, key, value, overwrite = false)
                             }
+                            results.mapTo(written) { step.into.displayPath to it }
                             // A value the other file did not take is only left here.
                             if (results.none { it.refused }) {
                                 step.from.parent?.let(emptied::add)
@@ -154,5 +159,6 @@ internal object LocaleSpellingRename {
                 }
                 emptied.filter { it.isValid && it.isDirectory && it.children.isEmpty() }.forEach { it.delete(this) }
             }
+        PluginNotifications.notifyRefused(project, written)
     }
 }

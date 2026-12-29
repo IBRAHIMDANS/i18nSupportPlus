@@ -20,7 +20,9 @@ import com.intellij.openapi.progress.ProcessCanceledException
 import com.intellij.openapi.project.guessProjectDir
 import com.intellij.openapi.vfs.VfsUtil
 import com.intellij.psi.PsiDocumentManager
+import com.intellij.psi.PsiElement
 import com.intellij.psi.PsiFile
+import com.intellij.testFramework.LoggedErrorProcessor
 import com.intellij.testFramework.PsiTestUtil
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Assertions
@@ -269,6 +271,24 @@ class CodeUsageIndexServiceTest : PlatformBaseTest() {
         service.forget()
 
         Assertions.assertEquals(2, readsDuring { count("menu.home") }, "the text file read once a language declares it")
+    }
+
+    /** One literal nothing expected stopped the usages of the whole project, at each question (#1176). */
+    @Test
+    fun `an element whose reading fails leaves the others of its file and of the project counted`() {
+        profile()
+        myFixture.addFileToProject("src/Broken.tsx", "export const a = () => [i18n.t('broken'), i18n.t('menu.home')];")
+        val failing = object : Lang by JsLang() {
+            override fun pathKeyOf(element: PsiElement): String? =
+                if (element.text == "'broken'") throw IllegalStateException("cannot read") else null
+        }
+        Extensions.LANG.point.registerExtension(failing, testRootDisposable)
+        service.forget()
+
+        val logged = LoggedErrorProcessor.executeAndReturnLoggedError { Assertions.assertEquals(1, count("menu.home")) }
+
+        Assertions.assertEquals("cannot read", logged.message)
+        Assertions.assertEquals(0, readsDuring { Assertions.assertEquals(1, count("profile.name")) }, "the file is not read again")
     }
 
     /**

@@ -9,6 +9,7 @@ import com.ibrahimdans.i18n.plugin.key.FullKey
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
+import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
 import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
 import com.intellij.codeInsight.hint.HintManager
 import com.intellij.openapi.application.ApplicationManager
@@ -157,28 +158,35 @@ class CreateKeyQuickFix internal constructor(
     private fun write(project: Project, editor: Editor, writes: List<Write>) {
         val written = linkedSetOf<FullKey>()
         val refused = mutableListOf<Pair<String, WriteResult>>()
+        // What the files did of a key written in one of them at least: the code points at it, and a file may lack it.
+        val partly = mutableListOf<Pair<String, WriteResult>>()
         WriteCommandAction.writeCommandAction(project)
             .withName(commandCaption)
             .withGlobalUndo()
             .withUndoConfirmationPolicy(UndoConfirmationPolicy.DO_NOT_REQUEST_CONFIRMATION)
             .run<RuntimeException> {
                 writes.forEach { write ->
-                    val results = write.selected.map { writeKey(it, write.key, write.value) }
-                    if (results.all { it.refused }) {
-                        results.mapTo(refused) { write.key.source to it }
+                    val results = write.selected.map { placeOf(write, it) to writeKey(it, write.key, write.value) }
+                    if (results.all { it.second.refused }) {
+                        results.mapTo(refused) { write.key.source to it.second }
                         return@forEach
                     }
                     written += write.key
-                    write.remaining.forEach { writeKey(it, write.key, write.placeholder) }
+                    partly += results
+                    write.remaining.mapTo(partly) { placeOf(write, it) to writeKey(it, write.key, write.placeholder) }
                 }
                 onWritten(written)
             }
+        PluginNotifications.notifyRefused(project, partly)
         if (refused.isNotEmpty()) {
             HintManager.getInstance().showErrorHint(
                 editor, PluginBundle.message("write.refused.message", WriteResult.describe(refused).joinToString(" "))
             )
         }
     }
+
+    /** The key of [write] in [source], as a message names it. */
+    private fun placeOf(write: Write, source: LocalizationSource): String = "${write.key.source} (${source.displayPath})"
 
     companion object : CompositeKeyResolver<PsiElement> {
 

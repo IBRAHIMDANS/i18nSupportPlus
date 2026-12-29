@@ -9,6 +9,7 @@
     <ID>NestedBlockDepth:I18nizeApply.kt:I18nizeApply$fun write: Outcome</ID>
     <ID>TooGenericExceptionCaught:CleanupReviewsAction.kt:CleanupReviewsAction.Companion$e: Exception</ID>
     <ID>TooGenericExceptionCaught:CodeUsageIndexService.kt:CodeUsageIndexService$e: Exception</ID>
+    <ID>TooGenericExceptionCaught:CodeUsageIndexer.kt:CodeUsageIndexer$e: Exception</ID>
     <ID>TooGenericExceptionCaught:DialogViewModel.kt:DialogViewModel$e: Exception</ID>
     <ID>TooGenericExceptionCaught:Settings.kt:Settings$e: Exception</ID>
     <ID>TooGenericExceptionCaught:TableViewModel.kt:TableViewModel$e: RuntimeException</ID>

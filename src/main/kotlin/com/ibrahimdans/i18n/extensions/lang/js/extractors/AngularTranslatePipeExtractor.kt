@@ -4,6 +4,7 @@ import com.ibrahimdans.i18n.plugin.parser.KeyExtractor
 import com.ibrahimdans.i18n.plugin.parser.RawKey
 import com.ibrahimdans.i18n.plugin.utils.KeyElement
 import com.intellij.lang.javascript.psi.JSLiteralExpression
+import com.intellij.psi.PsiDirectory
 import com.intellij.psi.PsiElement
 
 /**
@@ -41,10 +42,11 @@ private val PIPE = Regex("""^[\s)]*\|\s*translate\b""")
 internal fun isPipeInput(element: PsiElement, pipe: Regex): Boolean =
     element is JSLiteralExpression && element.isStringLiteral && isBeforePipe(element, pipe)
 
-/** [isPipeInput] of any expression. */
+/** [isPipeInput] of any expression. Stops at the file: the folder above it has no text range (#1176). */
 internal fun isBeforePipe(element: PsiElement, pipe: Regex): Boolean {
     val end = element.textRange.endOffset
     return generateSequence(element.parent) { it.parent }
+        .takeWhile { it !is PsiDirectory }
         .take(3)
         .any { ancestor -> pipe.containsMatchIn(ancestor.text.substring(end - ancestor.textRange.startOffset)) }
 }

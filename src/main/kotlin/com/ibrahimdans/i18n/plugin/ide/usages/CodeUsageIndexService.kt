@@ -780,8 +780,11 @@ internal class CodeUsageIndexService(private val project: Project) : Disposable 
 
         /**
          * Runs [compute] in a read action a write action cancels and restarts, rather than waits
-         * for; inside a read action already, it simply runs.
+         * for; inside a read action already, it simply runs. So it does on the EDT, where no write can
+         * come in between, and where the platform refuses a cancellable read (#1175).
          */
-        fun <T> readStep(compute: () -> T): T = ReadAction.nonBlocking<T>(Callable { compute() }).executeSynchronously()
+        fun <T> readStep(compute: () -> T): T =
+            if (ApplicationManager.getApplication().isDispatchThread) ReadAction.compute<T, RuntimeException> { compute() }
+            else ReadAction.nonBlocking<T>(Callable { compute() }).executeSynchronously()
     }
 }
