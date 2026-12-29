@@ -1,5 +1,6 @@
 package com.ibrahimdans.i18n.extensions.lang.js
 
+import com.ibrahimdans.i18n.extensions.technology.universe.UniverseI18n
 import com.ibrahimdans.i18n.plugin.factory.MessageVariable
 import com.ibrahimdans.i18n.plugin.utils.ModulePresets
 import com.intellij.lang.javascript.psi.JSExpression
@@ -20,8 +21,8 @@ internal object MessageVariables {
     /**
      * How the technology of the module holding [element] writes a variable in a message: `{name}`
      * where it interpolates single braces (lingui, react-intl, vue-i18n, svelte-i18n, Paraglide — the list
-     * [InterpolationArgumentsInspection] reads calls with), `%{name}` for i18n-js, and i18next's
-     * `{{name}}` otherwise, a module without a preset included. A placeholder in another
+     * [InterpolationArgumentsInspection] reads calls with), `%{name}` for i18n-js, `{$name}` for Meteor's
+     * universe:i18n, told by the project's packages, and i18next's `{{name}}` otherwise, a module without a preset included. A placeholder in another
      * technology's syntax is printed as is: `Hello {{name}}` on screen.
      */
     fun placeholderSyntax(element: PsiElement): (name: String) -> String {
@@ -33,6 +34,7 @@ internal object MessageVariables {
             // So does react-intl's ICU, for a file no module holds once it imports react-intl.
             ReactIntlCall.applies(element) -> { name -> "{$name}" }
             preset != null && preset in InterpolationArgumentsInspection.SINGLE_BRACE_FRAMEWORKS -> { name -> "{$name}" }
+            preset == null && UniverseI18n.isUsedIn(element.project) -> { name -> "{\$$name}" }
             else -> { name -> "{{$name}}" }
         }
     }
