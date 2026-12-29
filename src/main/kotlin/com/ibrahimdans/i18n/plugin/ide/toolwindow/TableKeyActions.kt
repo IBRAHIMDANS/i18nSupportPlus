@@ -5,6 +5,7 @@ import com.ibrahimdans.i18n.extensions.technology.angulari18n.AngularI18nIdRenam
 import com.ibrahimdans.i18n.plugin.ide.IdeKeyUsageIndex
 import com.ibrahimdans.i18n.plugin.ide.actions.DeleteI18nKeyAction
 import com.ibrahimdans.i18n.plugin.ide.actions.ExistingKeyFinder
+import com.ibrahimdans.i18n.plugin.ide.actions.KeyDuplication
 import com.ibrahimdans.i18n.plugin.ide.actions.KeyLevelRename
 import com.ibrahimdans.i18n.plugin.ide.actions.MoveI18nKeyHandler
 import com.ibrahimdans.i18n.plugin.ide.actions.RenameI18nKeyHandler
@@ -118,6 +119,32 @@ internal class TableKeyActions(private val project: Project, private val module:
             ExistingKeyFinder.spell(KeySpelling.namespaceOf(key) ?: config.defaultNamespaces().first(), KeySpelling.segmentsOf(key, config), config)
         }
         CopyPasteManager.getInstance().setContents(StringSelection(spelled.joinToString("\n")))
+    }
+
+    /** Puts [rows] in the clipboard as a sheet, one column per locale of [locales]: it pastes into Excel or Google Sheets. */
+    fun copyWithTranslations(rows: List<TranslationRow>, locales: List<String>) {
+        val cells = listOf(listOf("key") + locales) + rows.map { row -> listOf(row.key) + locales.map { row.values[it].orEmpty() } }
+        val sheet = cells.joinToString("\n") { line -> line.joinToString("\t", transform = ::sheetCell) }
+        CopyPasteManager.getInstance().setContents(StringSelection(sheet))
+    }
+
+    /** [text] quoted when a tab, a line break or a quote would split its cell. */
+    private fun sheetCell(text: String): String =
+        if (text.any { it in "\t\n\r\"" }) "\"" + text.replace("\"", "\"\"") + "\"" else text
+
+    /** Copies [key], or the group it is a plural form of, with its translations, under the name the user types. */
+    fun duplicate(key: String) {
+        val title = PluginBundle.message("action.duplicate.key.title")
+        val duplication = reading(title) { KeyDuplication(project, module, key).also { it.refusal(it.name) } }
+        val name = Messages.showInputDialog(
+            project, PluginBundle.message("action.duplicate.key.prompt", duplication.name), title, null, duplication.name, duplication.validator()
+        )?.trim() ?: return
+        // A test dialog, or a paste, may skip the validator.
+        duplication.refusal(name)?.let { return Messages.showErrorDialog(project, it, title) }
+        val copies = reading(title) { duplication.copiesAs(name) }
+        if (copies.isEmpty()) return notFound(key, title)
+        duplication.write(copies)
+        refresh()
     }
 
     /** Whether [key] is a form of a plural, `item_one`, which the calls name by its group. */

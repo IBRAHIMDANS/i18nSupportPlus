@@ -222,8 +222,8 @@ class TableContextMenuTest : PlatformBaseTest() {
     fun `a key is renamed or moved alone, several are only copied`() {
         val menu = menu(host())
 
-        Assertions.assertEquals(listOf(true, true, true), menu.keyMenuItems(listOf("a")).map { it.isEnabled })
-        Assertions.assertEquals(listOf(true, false, false), menu.keyMenuItems(listOf("a", "b")).map { it.isEnabled })
+        Assertions.assertEquals(listOf(true, true, true, true, true), menu.keyMenuItems(listOf("a")).map { it.isEnabled })
+        Assertions.assertEquals(listOf(true, true, false, false, false), menu.keyMenuItems(listOf("a", "b")).map { it.isEnabled })
     }
 
     @Test

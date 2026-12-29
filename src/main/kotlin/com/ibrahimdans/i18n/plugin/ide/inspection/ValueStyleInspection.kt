@@ -17,6 +17,8 @@ import com.intellij.psi.PsiElementVisitor
  * French typography (`Nom :`, with a space before the colon) ends with the same `:`. A mark present
  * on both sides is never reported, even when it differs (`!` for `.`): a translator's choice.
  *
+ * A run of spaces inside the value and, when asked for, a missing initial capital are told the same way.
+ *
  * Off by default, as such rules are noisy on some projects; each check can be turned off in the
  * inspection options. *Align with the reference locale* rewrites the value the way *Sync Keys*
  * writes one, for JSON and YAML alike.
@@ -32,6 +34,12 @@ class ValueStyleInspection : LocalInspectionTool() {
     @JvmField
     var checkTrailingWhitespace: Boolean = true
 
+    @JvmField
+    var checkRepeatedSpaces: Boolean = true
+
+    @JvmField
+    var checkCapital: Boolean = false
+
     override fun getGroupDisplayName(): String = "i18n Support Plus"
     override fun getShortName(): String = "I18nValueStyle"
 
@@ -39,6 +47,8 @@ class ValueStyleInspection : LocalInspectionTool() {
         OptPane.checkbox("checkPunctuation", PluginBundle.message("inspection.style.option.punctuation")),
         OptPane.checkbox("checkLeadingWhitespace", PluginBundle.message("inspection.style.option.leading")),
         OptPane.checkbox("checkTrailingWhitespace", PluginBundle.message("inspection.style.option.trailing")),
+        OptPane.checkbox("checkRepeatedSpaces", PluginBundle.message("inspection.style.option.repeated")),
+        OptPane.checkbox("checkCapital", PluginBundle.message("inspection.style.option.capital")),
     )
 
     override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor =
@@ -58,6 +68,19 @@ class ValueStyleInspection : LocalInspectionTool() {
                         WriteValueFix(PluginBundle.message("inspection.style.fix.name"), withoutFinalMark(value))
                     )
                 }
+            }
+            if (checkRepeatedSpaces && REPEATED_SPACES.containsMatchIn(value) && !REPEATED_SPACES.containsMatchIn(reference)) {
+                holder.registerProblem(
+                    literal, PluginBundle.message("inspection.style.repeated"),
+                    WriteValueFix(PluginBundle.message("inspection.style.fix.name"), REPEATED_SPACES.replace(value, " "))
+                )
+            }
+            val capital = if (checkCapital) withReferenceCapital(value, reference) else null
+            if (capital != null) {
+                holder.registerProblem(
+                    literal, PluginBundle.message("inspection.style.capital"),
+                    WriteValueFix(PluginBundle.message("inspection.style.fix.name"), capital)
+                )
             }
             val leading = checkLeadingWhitespace && leadingSpace(value) != leadingSpace(reference)
             val trailing = checkTrailingWhitespace && trailingSpace(value) != trailingSpace(reference)
@@ -79,6 +102,19 @@ class ValueStyleInspection : LocalInspectionTool() {
             ':' to ":", '：' to ":",
             '…' to "…",
         )
+
+        /** Two spaces or more inside a line, not the indentation of one. */
+        private val REPEATED_SPACES = Regex("(?<=\\S) {2,}(?=\\S)")
+
+        /**
+         * [value] starting with a capital as [reference] does, or null when it already does or cannot. A capital
+         * the reference lacks is not reported, since German writes its nouns with one; nor is `iPhone`.
+         */
+        fun withReferenceCapital(value: String, reference: String): String? {
+            if (reference.firstOrNull()?.isUpperCase() != true || value.firstOrNull()?.isLowerCase() != true) return null
+            if (value.getOrNull(1)?.isUpperCase() == true) return null
+            return value.replaceFirstChar { it.titlecase() }.takeIf { it != value }
+        }
 
         /** Whitespace, the no-break spaces French typography puts before `:?!;` included. */
         fun isSpace(char: Char): Boolean = char.isWhitespace() || char == ' ' || char == ' '

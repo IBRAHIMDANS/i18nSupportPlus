@@ -9,6 +9,9 @@
 - [Checks] **Damaged text is found and repaired**: `RÃ©glages` saved in the wrong encoding, invisible characters pasted from a spreadsheet, a Cyrillic letter inside a Latin word.
 - [Checks] **English left in a Japanese, Russian or Arabic file is reported**, even once the source text has changed.
 - [Checks] **Two new checks to turn on** in *Settings | Editor | Inspections*: a number that differs from the reference language (`30 days`, `3 jours`), and the same text translated in two ways, with a quick fix to use the usual one.
+- [Checks] *Final punctuation and whitespace* also finds repeated spaces and, if you tick its option, a missing initial capital.
+- [Tool window] ***Duplicate Key…***: right-click a key to copy it, with its text in every language, under a new name.
+- [Tool window] ***Copy with Translations***: right-click keys in the Table, then paste them into Excel or Google Sheets, one column per language.
 
 ### Changed
 

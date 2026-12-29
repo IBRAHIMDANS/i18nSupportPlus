@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 
 class ValueStyleInspectionTest : PlatformBaseTest() {
 
-    private val messages = listOf("Final ", "Leading or trailing whitespace")
+    private val messages = listOf("Final ", "Leading or trailing whitespace", "Several spaces", "The reference locale starts")
 
     /** The style warnings on [translated] at `locales/<locale>/common.<ext>`, compared with [reference] in `en`. */
     private fun warnings(
@@ -101,5 +101,19 @@ class ValueStyleInspectionTest : PlatformBaseTest() {
         assertEquals(null, ValueStyleInspection.finalMark("Save"))
         assertEquals("Nom", ValueStyleInspection.withoutFinalMark("Nom :"))
         assertEquals("Chargement...", ValueStyleInspection.withFinalMark("Chargement", "Loading..."))
+    }
+
+    @Test
+    fun repeatedSpacesAreReported() {
+        val warnings = warnings("""{"a": "Save all"}""", """{"a": "Tout  enregistrer"}""")
+        assertEquals(listOf("Several spaces in a row, which the reference locale does not have"), warnings)
+    }
+
+    @Test
+    fun aMissingCapitalIsReportedWhenAskedFor() {
+        val translated = """{"a": "enregistrer", "b": "iPhone", "c": "{{n}} jours", "d": "Artikel"}"""
+        val reference = """{"a": "Save", "b": "Phone", "c": "Days: {{n}}", "d": "item"}"""
+        val warnings = warnings(reference, translated, inspection = ValueStyleInspection().apply { checkCapital = true })
+        assertEquals(listOf("The reference locale starts with a capital"), warnings)
     }
 }

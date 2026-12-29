@@ -45,7 +45,7 @@ Keys grouped by **namespace**, then by segment. Every key shows its text in the 
 - **Enter** or double-click edits the key — the dialog can also delete it from every locale —, **F4** opens the translation file at the key, typing jumps to a key
 - The key you select stays selected when you switch to the Table, and the other way round
 - The search field opens the groups that hold a result; once cleared, the groups are as before, and the key you selected stays in sight
-- Right-click: edit, open file, copy key, *Show Usages*, rename, move or delete the key; a group can be renamed
+- Right-click: edit, open file, copy key, *Copy with Translations* (pastes into a spreadsheet), *Duplicate Key…* (its text in every language under a new name), *Show Usages*, rename, move or delete the key; a group can be renamed
 - A permanent legend sits at the bottom, with the locale the texts are shown in
 - The keys of the default namespace sit in a group named after it — `common (default)` — when the configuration names a single one
 
