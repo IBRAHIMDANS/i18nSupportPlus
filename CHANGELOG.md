@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.25.1 - 2026-12-29
+
 ### Fixed
 
 - [Usages] **No more IDE error when a template string stands alone in a file**, as while a call is being typed: it stopped usage counts and *Find Usages*. A piece of code the plugin cannot read no longer stops the rest ([#1176](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1176)).
