@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test
 
 class ValueStyleInspectionTest : PlatformBaseTest() {
 
-    private val messages = listOf("Final ", "Leading or trailing whitespace", "Several spaces", "The reference locale starts")
+    private val messages = listOf("Final ", "Leading or trailing whitespace", "Several spaces", "The reference locale starts", "The line breaks")
 
     /** The style warnings on [translated] at `locales/<locale>/common.<ext>`, compared with [reference] in `en`. */
     private fun warnings(
@@ -115,5 +115,11 @@ class ValueStyleInspectionTest : PlatformBaseTest() {
         val reference = """{"a": "Save", "b": "Phone", "c": "Days: {{n}}", "d": "item"}"""
         val warnings = warnings(reference, translated, inspection = ValueStyleInspection().apply { checkCapital = true })
         assertEquals(listOf("The reference locale starts with a capital"), warnings)
+    }
+
+    @Test
+    fun lostLineBreaksAreReported() {
+        val warnings = warnings("""{"a": "One\nTwo", "b": "One\nTwo"}""", """{"a": "Un deux", "b": "Un\ndeux"}""")
+        assertEquals(listOf("The line breaks of the reference locale are missing here"), warnings)
     }
 }

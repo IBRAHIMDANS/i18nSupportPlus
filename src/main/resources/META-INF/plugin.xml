@@ -363,6 +363,8 @@
         <action id="com.ibrahimdans.i18n.CopyI18nKey"
                 class="com.ibrahimdans.i18n.plugin.ide.actions.CopyI18nKeyAction"
                 icon="AllIcons.Actions.Copy"/>
+        <action id="com.ibrahimdans.i18n.DuplicateI18nKey"
+                class="com.ibrahimdans.i18n.plugin.ide.actions.DuplicateI18nKeyAction"/>
         <action id="com.ibrahimdans.i18n.DeleteI18nKey"
                 class="com.ibrahimdans.i18n.plugin.ide.actions.DeleteI18nKeyAction"
                 icon="AllIcons.Actions.GC"/>
@@ -379,6 +381,7 @@
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
             <reference ref="com.ibrahimdans.i18n.EditTranslationAtCaret"/>
             <reference ref="com.ibrahimdans.i18n.CopyI18nKey"/>
+            <reference ref="com.ibrahimdans.i18n.DuplicateI18nKey"/>
             <reference ref="com.ibrahimdans.i18n.MoveI18nKey"/>
             <reference ref="com.ibrahimdans.i18n.DeleteI18nKey"/>
             <separator/>

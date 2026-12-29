@@ -10,7 +10,8 @@ import java.lang.Character.UnicodeScript
 object ValueText {
 
     /**
-     * The numbers [value] has instead of the [reference]'s, as (expected, found), or null when they agree.
+     * The numbers of [reference] that [value] lost, and those it has instead, or null when it kept them all: one it
+     * has besides may be written out in the reference (`one of the two`).
      *
      * Only when both hold some: `1 item` translated `un article` is right, `30 days` translated `3 jours` is not.
      * Separators are ignored (`1,000.5` is `1 000,5`), the digits of every script are the same ones, and a time
@@ -21,13 +22,15 @@ object ValueText {
         if (TWELVE_HOURS.containsMatchIn(referenceText) || TWELVE_HOURS.containsMatchIn(ownText)) return null
         val own = numbers(ownText)
         val expected = numbers(referenceText)
-        if (own.isEmpty() || expected.isEmpty() || own.keys == expected.keys) return null
+        if (own.isEmpty() || own.keys.containsAll(expected.keys)) return null
         return (expected - own.keys).values.toList() to (own - expected.keys).values.toList()
     }
 
-    /** The e-mail addresses of [reference] that [value] lost. A link may lead elsewhere in another language: not compared. */
-    fun lostAddresses(value: String, reference: String): List<String> =
-        EMAIL.findAll(reference).map { it.value }.distinct().filter { it !in value }.toList()
+    /** The e-mail addresses of [reference] that [value] lost, and its links when none is left: one may lead to another page. */
+    fun lostAddresses(value: String, reference: String): List<String> {
+        val links = if (LINK.containsMatchIn(value)) emptySequence() else LINK.findAll(reference)
+        return (EMAIL.findAll(reference) + links).map { it.value }.distinct().filter { it !in value }.toList()
+    }
 
     /**
      * [value] without its damaged characters, or null when it has none: UTF-8 read as Windows-1252 (`rÃ©glages`),
@@ -111,13 +114,14 @@ object ValueText {
     private val TWELVE_HOURS = Regex("\\d\\s?[ap]\\.?m\\b", RegexOption.IGNORE_CASE)
     private val NUMBER = Regex("\\p{Nd}+(?:[.,'’\\u00A0\\u202F ]\\p{Nd}+)*")
     private val EMAIL = Regex("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+")
+    private val LINK = Regex("https?://[^\\s\"'<>)]+")
     private val WORD = Regex("\\p{L}{3,}")
     private val LATIN_WORD = Regex("\\p{IsLatin}{2,}")
     private const val TWINS = "АВЕЅІЈКМНОРСТУХаеорсухіјѕΑΒΕΖΗΙΚΜΝΟΡΤΥΧο"
     private const val LATIN_TWINS = "ABCEHIJKMOPSTXYaceijopsxy"
 
     private val NOT_PROSE = listOf(
-        EMAIL, Regex("https?://\\S+"), Regex("<[^>]*>"), Regex("&#?\\w+;"), Regex("%(?:\\d+\\$)?[-+ 0#]*[\\d.]*[a-zA-Z@]"),
+        EMAIL, LINK, Regex("<[^>]*>"), Regex("&#?\\w+;"), Regex("%(?:\\d+\\$)?[-+ 0#]*[\\d.]*[a-zA-Z@]"),
         Regex("\\\$t\\([^)]*\\)"), Regex("(?<![\\w:]):[A-Za-z_]\\w*"),
     )
 

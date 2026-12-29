@@ -17,7 +17,7 @@ import com.intellij.psi.PsiElementVisitor
  * French typography (`Nom :`, with a space before the colon) ends with the same `:`. A mark present
  * on both sides is never reported, even when it differs (`!` for `.`): a translator's choice.
  *
- * A run of spaces inside the value and, when asked for, a missing initial capital are told the same way.
+ * A run of spaces inside the value, line breaks all lost and, when asked for, a missing initial capital are told the same way.
  *
  * Off by default, as such rules are noisy on some projects; each check can be turned off in the
  * inspection options. *Align with the reference locale* rewrites the value the way *Sync Keys*
@@ -38,6 +38,9 @@ class ValueStyleInspection : LocalInspectionTool() {
     var checkRepeatedSpaces: Boolean = true
 
     @JvmField
+    var checkLineBreaks: Boolean = true
+
+    @JvmField
     var checkCapital: Boolean = false
 
     override fun getGroupDisplayName(): String = "i18n Support Plus"
@@ -48,6 +51,7 @@ class ValueStyleInspection : LocalInspectionTool() {
         OptPane.checkbox("checkLeadingWhitespace", PluginBundle.message("inspection.style.option.leading")),
         OptPane.checkbox("checkTrailingWhitespace", PluginBundle.message("inspection.style.option.trailing")),
         OptPane.checkbox("checkRepeatedSpaces", PluginBundle.message("inspection.style.option.repeated")),
+        OptPane.checkbox("checkLineBreaks", PluginBundle.message("inspection.style.option.lines")),
         OptPane.checkbox("checkCapital", PluginBundle.message("inspection.style.option.capital")),
     )
 
@@ -74,6 +78,10 @@ class ValueStyleInspection : LocalInspectionTool() {
                     literal, PluginBundle.message("inspection.style.repeated"),
                     WriteValueFix(PluginBundle.message("inspection.style.fix.name"), REPEATED_SPACES.replace(value, " "))
                 )
+            }
+            // Those at either end are whitespace, compared below.
+            if (checkLineBreaks && '\n' in reference.trim() && '\n' !in value.trim()) {
+                holder.registerProblem(literal, PluginBundle.message("inspection.style.lines"))
             }
             val capital = if (checkCapital) withReferenceCapital(value, reference) else null
             if (capital != null) {

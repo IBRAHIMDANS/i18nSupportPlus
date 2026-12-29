@@ -17,7 +17,7 @@ class ValueTextTest {
     @Test
     fun `the same number written another way is not`() {
         listOf(
-            "1 000,50 €" to "€1,000.50", "1\u202F000" to "1,000", "٣٠ يوما" to "30 days", "Un article" to "1 item",
+            "1 000,50 €" to "€1,000.50", "1\u202F000" to "1,000", "٣٠ يوما" to "30 days", "Un article" to "1 item", "1 des 2 options, 3 max" to "One of the two options, 3 at most",
             "À partir de 17 h" to "From 5 PM", "{{count}} jours" to "30 days", "{0} sur 5" to "{1} of 5",
             "<0>5</0> restants" to "<1>5</1> left", "%1\$s sur 10" to "%2\$s of 10",
             "{n, plural, =1 {1 jour} other {# jours}}" to "{n, plural, =0 {0 days} other {# days}}",
@@ -30,6 +30,8 @@ class ValueTextTest {
     fun `a lost address is found, a kept one is not`() {
         assertEquals(listOf("help@acme.io"), ValueText.lostAddresses("Écrivez à aide@acme.io", "Write to help@acme.io"))
         assertEquals(emptyList<String>(), ValueText.lostAddresses("Écrivez à help@acme.io.", "Write to help@acme.io."))
+        assertEquals(listOf("https://acme.io/en"), ValueText.lostAddresses("Voir le site", "See https://acme.io/en"))
+        assertEquals(emptyList<String>(), ValueText.lostAddresses("Voir https://acme.io/fr", "See https://acme.io/en"))
     }
 
     @Test

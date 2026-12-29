@@ -91,7 +91,7 @@ Propagates missing keys across all locales in one click. When a key exists in `e
 
 A sentence says what is left (`fr is 94% translated — 3 of 50 keys left to translate`), next to **Fill Missing Translations…**. Below, one row per **namespace** under a row for all of them, one column per **locale**, the reference first — a bar and a percentage, green when complete and orange otherwise — and **To do**, what the namespace still lacks.
 
-Clicking a locale or *To do*, or **Enter** on a row, lists the untranslated keys — **missing** and **empty** told apart, each next to what it says in the reference locale. **Enter** or a click opens the translation dialog on the key; **F4** opens the reference file.
+Clicking a locale or *To do*, or **Enter** on a row, lists the untranslated keys — **missing** and **empty** told apart, each next to what it says in the reference locale. **Enter** or a click opens the translation dialog on the key; **F4** opens the reference file. *Copy as Markdown* puts the table in the clipboard, for a pull request or a message.
 
 ![Stats](img/toolwindow-stats.png)
 ![Stats popup](img/toolwindow-stats-popup.png)
