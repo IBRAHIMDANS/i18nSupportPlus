@@ -87,6 +87,13 @@ internal object TranslationFileScope {
             .firstOrNull { it !== source && it.localeLabel() == locale && shapeOf(it) == shape }
     }
 
+    /** The sources holding the same namespace as [source] in every other locale, matched as [counterpartOf] does. */
+    fun counterpartsOf(file: PsiFile, source: LocalizationSource): List<LocalizationSource> {
+        val shape = shapeOf(source)
+        return file.project.service<LocalizationSourceService>().findAllSources(file.project)
+            .filter { it !== source && it.localeLabel() != source.localeLabel() && shapeOf(it) == shape }
+    }
+
     /**
      * The other files of [source]'s locale and namespace spelled another way: `locales/zh-CN.json` for
      * `locales/zh_CN.json`. They make one locale, so a key one of them holds is not missing from the other.

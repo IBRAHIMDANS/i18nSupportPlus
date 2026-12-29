@@ -88,6 +88,7 @@
             nameKey="inlay.reference.name"/>
         <!-- Review state of each value of a JSON translation file (JSON5 and ARB included), with its decisions on click. -->
         <codeInsight.lineMarkerProvider language="JSON" implementationClass="com.ibrahimdans.i18n.plugin.review.ui.ReviewLineMarkerProvider"/>
+        <codeInsight.lineMarkerProvider language="JSON" implementationClass="com.ibrahimdans.i18n.plugin.ide.TranslationGapGutterProvider"/>
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.settings.StartupAction"/>
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.settings.SetupWizardStartupActivity"/>
         <postStartupActivity implementation="com.ibrahimdans.i18n.plugin.ide.settings.NuxtLayerStartupActivity"/>
