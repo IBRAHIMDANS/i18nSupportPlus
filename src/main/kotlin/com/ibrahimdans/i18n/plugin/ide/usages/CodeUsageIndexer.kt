@@ -16,6 +16,9 @@ import com.ibrahimdans.i18n.plugin.usages.DynamicReach
 import com.ibrahimdans.i18n.plugin.utils.TextSpan
 import com.ibrahimdans.i18n.plugin.utils.unQuote
 import com.intellij.lang.injection.InjectedLanguageManager
+import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.progress.ProcessCanceledException
+import com.intellij.openapi.project.IndexNotReadyException
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.psi.PsiElement
@@ -103,7 +106,7 @@ internal class CodeUsageIndexer(private val project: Project, private val config
             val generated = root.containingFile?.virtualFile?.let(ParaglideOutdir::contains) == true
             root.accept(object : PsiRecursiveElementWalkingVisitor() {
                 override fun visitElement(element: PsiElement) {
-                    read(element, generated, host, literals, sites)
+                    readOrSkip(element, generated, host, literals, sites)
                     if (element is PsiLanguageInjectionHost) {
                         // A Blade fragment spans several hosts: walked once.
                         injection.enumerate(element) { fragment, _ -> if (injected.add(fragment)) walk(fragment) }
@@ -114,6 +117,22 @@ internal class CodeUsageIndexer(private val project: Project, private val config
         }
         file.viewProvider.allFiles.forEach(::walk)
         return sites
+    }
+
+    /**
+     * [read], leaving out the one element whose reading fails: the error of a single literal stopped the usages
+     * of the whole project, at each question (#1176). The rest of the file is read, or its keys would look unused.
+     */
+    private fun readOrSkip(element: PsiElement, generated: Boolean, host: String, literals: MutableSet<PsiElement>, sites: MutableList<CodeSite>) {
+        try {
+            read(element, generated, host, literals, sites)
+        } catch (e: ProcessCanceledException) {
+            throw e
+        } catch (e: IndexNotReadyException) {
+            throw e
+        } catch (e: Exception) {
+            LOG.error("Reading the key usages of one element failed; it is left out", e)
+        }
     }
 
     private fun read(element: PsiElement, generated: Boolean, host: String, literals: MutableSet<PsiElement>, sites: MutableList<CodeSite>) {
@@ -241,6 +260,8 @@ internal class CodeUsageIndexer(private val project: Project, private val config
     }
 
     companion object {
+
+        private val LOG = logger<CodeUsageIndexer>()
         /** [written] split at the key separator: the path a call writing it names, the paths above it included. */
         fun pathOf(written: String, config: Config): List<String> =
             if (config.keySeparator.isEmpty()) listOf(written) else written.split(config.keySeparator)
