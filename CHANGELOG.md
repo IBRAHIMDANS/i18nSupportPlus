@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 1.25.0 - 2026-12-29
+
 ### Before you update
 
 - **Confirm the address of some translation engines once.** An API key is now sent only to the address it was entered for. For OpenAI, Mistral, a gateway, or a self-hosted server on another computer, open *Settings | Tools | i18n Support Plus | Machine Translation*, confirm the address or the key, then click *Apply*.
