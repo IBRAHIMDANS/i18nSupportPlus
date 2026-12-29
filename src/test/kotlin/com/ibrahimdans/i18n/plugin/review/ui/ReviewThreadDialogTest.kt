@@ -16,6 +16,7 @@ import com.intellij.openapi.vfs.VirtualFile
 import org.junit.jupiter.api.Assertions
 import org.junit.jupiter.api.Test
 import java.time.Instant
+import javax.swing.Action
 
 /** [ReviewThreadDialog] built headless: what it shows, and what its buttons write. */
 class ReviewThreadDialogTest : PlatformBaseTest() {
@@ -249,6 +250,32 @@ class ReviewThreadDialogTest : PlatformBaseTest() {
             Assertions.assertEquals(ShownReview.APPROVED, dialog.shownReview())
         }
         Assertions.assertNull(ReviewStore.getInstance(project).reviews(root, "en")[ReviewKey(ns, "menu.home")]?.source)
+    }
+
+    private fun ReviewThreadDialog.defaultLabel(): Any? = defaultAction().getValue(Action.NAME)
+
+    /** Approving from the keyboard would lose what is typed. */
+    @Test
+    fun approveIsTheDefaultButtonUntilATextIsTyped() = withDialog(enabledRoot()) { dialog ->
+        Assertions.assertEquals("Approve", dialog.defaultLabel())
+        dialog.input.text = "Too long"
+        Assertions.assertEquals("Comment", dialog.defaultLabel())
+        dialog.input.text = ""
+        dialog.suggestionField.text = "Accueil"
+        Assertions.assertEquals("Comment", dialog.defaultLabel())
+        dialog.suggestionField.text = ""
+        Assertions.assertEquals("Approve", dialog.defaultLabel())
+    }
+
+    @Test
+    fun enterInTheSuggestedValueRequestsTheChanges() = withDialog(enabledRoot()) { dialog ->
+        dialog.suggestionField.text = "Accueil"
+        dialog.suggestionField.postActionEvent()
+        Assertions.assertNull(dialog.review(), "refused without a comment")
+        dialog.input.text = "Too long"
+        dialog.suggestionField.postActionEvent()
+        Assertions.assertEquals(ReviewState.CHANGES_REQUESTED, dialog.review()?.state)
+        Assertions.assertEquals("Accueil", dialog.review()?.thread?.last()?.suggestion)
     }
 
     @Test
