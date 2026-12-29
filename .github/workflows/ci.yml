@@ -400,6 +400,10 @@ jobs:
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # Read-only, on the test shards' cache: a cache of its own counts against the repository's 10 GB, and GitHub
+    # then evicts the shards' entries.
+    env:
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: test
     steps:
       - uses: actions/checkout@v7
 
@@ -411,6 +415,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
 
       # Two builds, not one: `changeNotes` reads the changelog when the build is configured, so
       # the patch has to be a build of its own. The daemon the first one starts serves the second.

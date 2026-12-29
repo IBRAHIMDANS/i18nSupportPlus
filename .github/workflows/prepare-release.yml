@@ -104,6 +104,10 @@ jobs:
       contents: write
       pull-requests: write
 
+    # Read-only, on the test shards' cache: a cache of its own counts against the repository's 10 GB, and GitHub
+    # then evicts the shards' entries.
+    env:
+      GRADLE_BUILD_ACTION_CACHE_KEY_JOB: test
     steps:
       - uses: actions/checkout@v7
         with:
@@ -118,6 +122,8 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-read-only: true
 
       # An empty version is the next minor after the latest tag: v1.19.1 → 1.20.0.
       - name: Choose the version
