@@ -99,7 +99,7 @@ The actions on the key under the caret, or on the file; those working on many ke
 
 | Action | Where | What it does |
 |--------|-------|--------------|
-| Edit Translation… | editor context menu › *i18n*, *Edit* link of the Ctrl+hover hint | Edit the values of the key under the caret in every locale, or create it when no file holds it |
+| Edit Translation… | editor context menu › *i18n*, *Edit* link of the Ctrl+hover hint | Edit the values of the key under the caret in every locale, or create it when no file holds it. Works in the code and in translation files, where it also reaches the keys the code builds at runtime |
 | Batch Extract i18n Keys… | **Code** menu | Extract several hard-coded strings of a file as keys in one pass |
 | Internationalize… | Project view context menu, editor context menu › *i18n* | Replace every hard-coded text of the selected JS/TS and Vue files and folders by a key, after a preview where texts are unchecked and keys edited |
 | Move i18n Key to Namespace… | editor context menu › *i18n*, `Ctrl+Alt+Shift+M` | Move a key to another namespace, updating every locale file and code reference |

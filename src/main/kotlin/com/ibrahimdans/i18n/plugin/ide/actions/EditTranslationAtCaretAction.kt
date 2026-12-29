@@ -5,7 +5,9 @@ import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.plugin.ide.dialog.Mode
 import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileKeys
+import com.ibrahimdans.i18n.plugin.ide.inspection.TranslationFileScope
 import com.ibrahimdans.i18n.plugin.ide.preview.EditorRefresh
+import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TranslationDataLoader
 import com.ibrahimdans.i18n.plugin.key.FullKey
@@ -14,6 +16,9 @@ import com.ibrahimdans.i18n.plugin.parser.RawKeyParser
 import com.ibrahimdans.i18n.plugin.tree.CompositeKeyResolver
 import com.ibrahimdans.i18n.plugin.tree.PluralGroup
 import com.ibrahimdans.i18n.plugin.utils.LocalizationSourceService
+import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.TranslationPsi
+import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
@@ -26,7 +31,8 @@ import com.intellij.psi.PsiFile
 import com.intellij.psi.xml.XmlAttributeValue
 
 /**
- * Opens the translation dialog on the i18n key under the caret in the code (`t('menu.home')`).
+ * Opens the translation dialog on the i18n key under the caret, in the code (`t('menu.home')`) or in a
+ * translation file: a key the code builds at runtime has no other way in from the editor (#1174).
  *
  * Correcting a translation meant leaving the code for the JSON file or the tool window. A key that
  * resolves opens in EDIT mode, every locale's value filled in; a key no file holds yet opens in
@@ -37,12 +43,12 @@ import com.intellij.psi.xml.XmlAttributeValue
  */
 class EditTranslationAtCaretAction : AnAction() {
 
-    /** What the dialog opens on: [fullKey] in [mode], scoped to the module of [caller]. */
-    internal data class Target(val fullKey: FullKey, val mode: Mode, val caller: PsiFile?)
+    /** What the dialog opens on: [fullKey] in [mode], scoped to the module of [caller], or to [module] from a translation file. */
+    internal data class Target(val fullKey: FullKey, val mode: Mode, val caller: PsiFile?, val module: ModuleConfig? = null)
 
     override fun getActionUpdateThread() = ActionUpdateThread.BGT
 
-    /** Shown on an i18n key of the code only: elsewhere there is nothing to edit. */
+    /** Shown on an i18n key of the code or of a translation file only: elsewhere there is nothing to edit. */
     override fun update(e: AnActionEvent) {
         e.presentation.isEnabledAndVisible = elementAtCaret(e)?.let(::targetAt) != null
     }
@@ -67,7 +73,7 @@ class EditTranslationAtCaretAction : AnAction() {
          * headless — a `DialogWrapper` cannot be shown in a test container.
          */
         var opener: (Project, Target) -> Boolean = { project, target ->
-            TranslationDialog(project, target.fullKey, target.mode, target.caller).showAndGet()
+            TranslationDialog(project, target.fullKey, target.mode, target.caller, target.module).showAndGet()
         }
 
         /** Opens the dialog on the key [element] belongs to, then refreshes the editors. Runs on the EDT. */
@@ -94,16 +100,34 @@ class EditTranslationAtCaretAction : AnAction() {
 
         /**
          * What the dialog opens on for [element], or null when it is on no key the dialog can
-         * write: outside an i18n call, or on a key only known at runtime (`` t(`status.${kind}`) ``).
+         * write: outside an i18n call and a translation file, or on a key only known at runtime
+         * (`` t(`status.${kind}`) ``).
          * Needs a read action.
          */
         fun targetAt(element: PsiElement): Target? {
-            val (literal, fullKey) = keyAt(element) ?: return null
+            val (literal, fullKey) = keyAt(element) ?: return translationTargetAt(element)
             if (fullKey.isDynamic || fullKey.compositeKey.isEmpty()) return null
             val caller = literal.containingFile
             val resolved = resolvedTranslation(literal, fullKey)
                 ?: return Target(fullKey, Mode.CREATE, caller)
             return Target(editedKey(fullKey, resolved.first, resolved.second), Mode.EDIT, caller)
+        }
+
+        /**
+         * The key [element] sits on in a translation file, as the tool window opens it: in the module of the
+         * file. Null on a group of keys, on a list and on what the file holds besides its translations.
+         */
+        private fun translationTargetAt(element: PsiElement): Target? {
+            val file = element.containingFile ?: return null
+            val source = TranslationFileScope.sourceOf(file) ?: return null
+            val path = (TranslationPsi.ownPathOf(element) ?: TranslationFileKeys.pathOf(element)).takeIf { it.isNotEmpty() }?.map(::Literal) ?: return null
+            val value = resolveCompositeKey(path, source)?.takeIf { it.unresolved.isEmpty() }?.element?.value() ?: return null
+            if (!TranslationPsi.isText(value) && !TranslationPsi.isNull(value)) return null
+            val config = Settings.getInstance(file.project).config()
+            val spelled = DeleteI18nKeyAction.spelledKey(element, config) ?: return null
+            // The path as the file holds it: a name holding the separator would be split again.
+            val fullKey = KeysSynchronizer().buildFullKey(spelled, config).copy(compositeKey = path)
+            return Target(fullKey, Mode.EDIT, null, ModuleSources.ownerOf(file.project, file.originalFile.virtualFile))
         }
 
         /** The translation the hint shows for [fullKey], with the file holding it; null when none does. */
