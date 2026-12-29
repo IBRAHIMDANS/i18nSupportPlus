@@ -79,7 +79,8 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
 
     /**
      * [loadTranslations] for the dialog about to open, read off the EDT with what its first rows ask next:
-     * the namespaces, and the files of the one a CREATE dialog opens on. They are then found in cache.
+     * the namespaces, the files of the one a CREATE dialog opens on, and the whole project's translations,
+     * which tell the locale to copy from. They are then found in cache.
      */
     fun loadForOpening(fullKey: FullKey, mode: Mode, caller: PsiElement? = null, module: ModuleConfig? = null): Map<LocalizationSource, String?> =
         readTranslationFiles(project) {
@@ -87,6 +88,7 @@ class DialogViewModel(private val project: Project) : CompositeKeyResolver<PsiEl
                 val namespaces = loadNamespaces()
                 (fullKey.ns?.text ?: namespaces.firstOrNull())?.let { loadSourcesForNamespace(it, caller, module) }
             }
+            allTranslations
             loadTranslations(fullKey, caller, module)
         }
 
