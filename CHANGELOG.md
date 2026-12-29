@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- [Translations] ***Edit Translation…* in translation files**: right-click a key in a translation file, then *i18n*, to edit or translate it in every language. Keys your code builds at runtime can now be edited from the editor too ([#1174](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1174)).
+
 ## 1.25.1 - 2026-12-29
 
 ### Fixed

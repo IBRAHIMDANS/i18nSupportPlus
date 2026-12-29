@@ -7,6 +7,7 @@ import com.ibrahimdans.i18n.plugin.ide.dialog.TranslationDialog
 import com.ibrahimdans.i18n.plugin.ide.hint.HintProvider
 import com.ibrahimdans.i18n.plugin.ide.runWithConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Config
+import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.waitForAsyncWork
 import com.intellij.json.psi.JsonFile
 import com.intellij.json.psi.JsonObject
@@ -46,7 +47,7 @@ class EditTranslationAtCaretActionTest : PlatformBaseTest() {
     @AfterEach
     fun restoreDialog() {
         EditTranslationAtCaretAction.opener = { project, target ->
-            TranslationDialog(project, target.fullKey, target.mode, target.caller).showAndGet()
+            TranslationDialog(project, target.fullKey, target.mode, target.caller, target.module).showAndGet()
         }
     }
 
@@ -103,10 +104,87 @@ class EditTranslationAtCaretActionTest : PlatformBaseTest() {
         assertTrue(opened.isEmpty())
     }
 
+    private fun assertEdited(target: EditTranslationAtCaretAction.Target?, namespace: String?, vararg path: String) {
+        assertEquals(Mode.EDIT, target?.mode)
+        assertEquals(namespace, target!!.fullKey.ns?.text)
+        assertEquals(path.toList(), target.fullKey.compositeKey.map { it.text })
+    }
+
+    /** A key built at runtime is on no call the action can read: its translation file is the way in (#1174). */
     @Test
-    fun theActionIsAbsentInATranslationFile() = myFixture.runWithConfig(config) {
+    fun aKeyOfATranslationFileIsEditedInEveryLocale() = myFixture.runWithConfig(config) {
         addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}}""")
+        addFileToProject("locales/fr/common.json", """{"menu": {"home": "Accueil"}}""")
+        answerDialogWith("Start")
         caretOn("locales/en/common.json", "home")
+        assertTrue(myFixture.testAction(EditTranslationAtCaretAction()).isEnabledAndVisible)
+        waitForAsyncWork()
+        assertEdited(opened.single(), "common", "menu", "home")
+        assertEquals("Start", valueAt("locales/en/common.json", "menu", "home"))
+        assertEquals("Start", valueAt("locales/fr/common.json", "menu", "home"))
+    }
+
+    @Test
+    fun theValueStandsForItsKeyAsItsNameDoes() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/translation.json", """{"menu": {"home": "Start here"}, "item_one": "One item"}""")
+        caretOn("locales/en/translation.json", "Start here")
+        assertEdited(targetAtCaret(), null, "menu", "home")
+        caretOn("locales/en/translation.json", "item_one")
+        assertEdited(targetAtCaret(), null, "item_one")
+    }
+
+    @Test
+    fun aNameHoldingTheSeparatorIsOneSegment() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"menu.home": "Home"}""")
+        caretOn("locales/en/common.json", "menu.home")
+        assertEdited(targetAtCaret(), "common", "menu.home")
+    }
+
+    @Test
+    fun aKeyOfAYamlFileIsEdited() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.yml", "menu:\n  home: Home\n")
+        caretOn("locales/en/common.yml", "home")
+        assertEdited(targetAtCaret(), "common", "menu", "home")
+    }
+
+    @Test
+    fun aKeyNotTranslatedYetIsEdited() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"menu": {"home": null}}""")
+        caretOn("locales/en/common.json", "home")
+        assertEdited(targetAtCaret(), "common", "menu", "home")
+    }
+
+    @Test
+    fun aKeyOfALaravelFileIsEdited() = myFixture.runWithConfig(config) {
+        addFileToProject("lang/en/common.php", "<?php\nreturn ['menu' => ['home' => 'Start here']];\n")
+        caretOn("lang/en/common.php", "Start here")
+        assertEdited(targetAtCaret(), "common", "menu", "home")
+        caretOn("lang/en/common.php", "home'")
+        assertEdited(targetAtCaret(), "common", "menu", "home")
+        caretOn("lang/en/common.php", "menu")
+        assertNull(targetAtCaret())
+    }
+
+    /** In a monorepo, the other application's files are not this key's. */
+    @Test
+    fun aKeyOfATranslationFileIsEditedInItsModule() = myFixture.runWithConfig(
+        config.copy(modules = listOf(ModuleConfig(name = "web", rootDirectory = "web"), ModuleConfig(name = "admin", rootDirectory = "admin")))
+    ) {
+        addFileToProject("web/locales/en/common.json", """{"title": "Web"}""")
+        addFileToProject("admin/locales/en/common.json", """{"title": "Admin"}""")
+        caretOn("admin/locales/en/common.json", "title")
+        assertEquals("admin", targetAtCaret()?.module?.name)
+    }
+
+    @Test
+    fun aGroupAListAndAnotherJsonFileOfferNothing() = myFixture.runWithConfig(config) {
+        addFileToProject("locales/en/common.json", """{"menu": {"home": "Home"}, "days": ["Mon", "Tue"]}""")
+        addFileToProject("package.json", """{"name": "app"}""")
+        caretOn("locales/en/common.json", "menu")
+        assertNull(targetAtCaret())
+        caretOn("locales/en/common.json", "Mon")
+        assertNull(targetAtCaret())
+        caretOn("package.json", "name")
         assertNull(targetAtCaret())
     }
 
