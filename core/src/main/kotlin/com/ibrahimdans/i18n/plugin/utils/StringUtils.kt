@@ -11,15 +11,15 @@ fun String.isQuoted(): Boolean =
  */
 fun String.unQuote(): String = if (this.isQuoted()) this.substring(1, this.length - 1) else this
 
+private val LINE_BREAKS = Regex("\\s*\\R\\s*")
+
 /**
- * String ellipsis
+ * String ellipsis, on one line: an inlay hint drops a line break, gluing the words around it.
  */
-fun String.ellipsis(maxLen:Int): String =
-    if (this.length > maxLen) {
-        this.substring(0, maxLen) + "..."
-    } else {
-        this
-    }
+fun String.ellipsis(maxLen:Int): String {
+    val line = replace(LINE_BREAKS, " ")
+    return if (line.length > maxLen) line.substring(0, maxLen) + "..." else line
+}
 
 /** How many characters [displayValue] keeps before cutting a value off. */
 const val DISPLAY_VALUE_MAX_LENGTH = 200

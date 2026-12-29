@@ -14,6 +14,9 @@ enum class BundleProblemKind(private val messageKey: String, val isProblem: Bool
     MISSING("bundle.kind.missing"),
     VARIABLES("bundle.kind.variables"),
     PLURALS("bundle.kind.plurals"),
+
+    /** A text the export, or a spreadsheet on the way, damaged: see [ValueText.repaired]. */
+    DAMAGED("bundle.kind.damaged"),
     UNTRANSLATED("bundle.kind.untranslated"),
 
     /** A single word left as the source: an oversight (`Save`) or the same word in both languages (`Email`). */
@@ -156,6 +159,12 @@ object TranslationBundleCheck {
             if (locale == REFERENCE) continue
             found.groupBy({ it.key }, { it.message }).mapTo(problems) { (key, messages) ->
                 problem(BundleProblemKind.VARIABLES, locale, key, messages.joinToString("; "))
+            }
+        }
+        for ((key, values) in bundle.translations) {
+            values.filterValues { ValueText.hasLostCharacter(it) || ValueText.repaired(it) != null }.mapTo(problems) { (locale, value) ->
+                val detail = ValueText.repaired(value)?.let { CoreMessages.message("bundle.detail.shouldRead", it) }.orEmpty()
+                problem(BundleProblemKind.DAMAGED, locale, key, detail)
             }
         }
         for (locale in bundle.locales.filter { languageOf(it) != languageOf(reference) }) {

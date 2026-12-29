@@ -37,4 +37,10 @@ internal class StringUtilsTest {
             assertEquals(wrapped.unQuote(), "${it}'`subs`'${it}")
         }
     }
+
+    @Test
+    fun `an ellipsis keeps the words of two lines apart`() {
+        org.junit.jupiter.api.Assertions.assertEquals("One Two", "One\n  Two".ellipsis(20))
+        org.junit.jupiter.api.Assertions.assertEquals("One T...", "One\r\nTwo".ellipsis(5))
+    }
 }

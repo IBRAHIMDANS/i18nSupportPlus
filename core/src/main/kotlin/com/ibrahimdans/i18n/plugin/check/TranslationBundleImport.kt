@@ -72,7 +72,7 @@ object TranslationBundleImport {
                 }
             }
         }
-        val sourceChanges = report.problems.filter { it.kind == BundleProblemKind.SOURCE_CHANGED }
+        val sourceChanges = report.problems.filter { it.kind == BundleProblemKind.SOURCE_CHANGED && (it.key to it.locale) !in unsound }
             .map { ImportEntry(it.key, reference, it.value, it.source) }
         val renames = renamed.toSortedMap().map { (to, from) -> BundleRename(from, to, renameValues[to].orEmpty()) }
 

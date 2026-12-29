@@ -250,4 +250,16 @@ class TranslationBundleCheckTest {
         assertEquals(emptyList<BundleNewLocale>(), plan.newLocales)
         assertEquals(listOf("fr_CA", "fr_FR"), plan.ignoredColumns)
     }
+
+    @Test
+    fun `a damaged text is named with what it should read, and left out of the import`() {
+        write("fr.json", """{"save": "TÃ©lÃ©charger", "title": "Compte"}""")
+        val exported = read()
+        val report = TranslationBundleCheck.run(exported, mapOf("save" to mapOf("en" to "Save", "fr" to ""), "title" to mapOf("en" to "Account")), "en", { emptySet() })
+
+        val damaged = report.problems.single { it.kind == BundleProblemKind.DAMAGED }
+        assertEquals("save" to "Should read 'Télécharger'", damaged.key to damaged.detail)
+        val plan = TranslationBundleImport.plan(exported, mapOf("save" to mapOf("en" to "Save", "fr" to ""), "title" to mapOf("en" to "Account")), report)
+        assertEquals(listOf("title"), plan.updates.map { it.key })
+    }
 }
