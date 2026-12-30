@@ -17,6 +17,7 @@
 ### Fixed
 
 - [Editor] **Hints in a translation file, and YAML texts shown in the code, keep a space between two lines**: `One` and `Two` read `OneTwo`.
+- [Usages] **A translation the plugin cannot read no longer stops usage counts**, nor the analysis of the file you are editing: only its own links to other keys (`@:key`, `$t(key)`) are left out.
 
 ### Changed
 

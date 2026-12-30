@@ -106,7 +106,7 @@ internal class CodeUsageIndexer(private val project: Project, private val config
             val generated = root.containingFile?.virtualFile?.let(ParaglideOutdir::contains) == true
             root.accept(object : PsiRecursiveElementWalkingVisitor() {
                 override fun visitElement(element: PsiElement) {
-                    readOrSkip(element, generated, host, literals, sites)
+                    readOrSkip { read(element, generated, host, literals, sites) }
                     if (element is PsiLanguageInjectionHost) {
                         // A Blade fragment spans several hosts: walked once.
                         injection.enumerate(element) { fragment, _ -> if (injected.add(fragment)) walk(fragment) }
@@ -120,12 +120,13 @@ internal class CodeUsageIndexer(private val project: Project, private val config
     }
 
     /**
-     * [read], leaving out the one element whose reading fails: the error of a single literal stopped the usages
-     * of the whole project, at each question (#1176). The rest of the file is read, or its keys would look unused.
+     * Runs [readElement], leaving out the one element whose reading fails: the error of a single literal stopped the
+     * usages of the whole project, at each question (#1176). The rest of the file is read, or its keys would look
+     * unused. An error leaving here from a highlighting pass also cancels the analysis of the open file.
      */
-    private fun readOrSkip(element: PsiElement, generated: Boolean, host: String, literals: MutableSet<PsiElement>, sites: MutableList<CodeSite>) {
+    private inline fun readOrSkip(readElement: () -> Unit) {
         try {
-            read(element, generated, host, literals, sites)
+            readElement()
         } catch (e: ProcessCanceledException) {
             throw e
         } catch (e: IndexNotReadyException) {
@@ -242,21 +243,21 @@ internal class CodeUsageIndexer(private val project: Project, private val config
         val sites = mutableListOf<LinkedSite>()
         file.accept(object : PsiRecursiveElementWalkingVisitor() {
             override fun visitElement(element: PsiElement) {
-                val links = LinkedMessages.linksOf(element)
-                if (links.isNotEmpty()) {
-                    val usage = usageOf(element)
-                    if (usage != null) {
-                        // Its targets in every locale: `fr.json`'s link uses the key of `en.json` too.
-                        links.flatMap { LinkedMessages.allTargetsOf(element, it.key) }
-                            .map { TranslationKeyUsages.keyOf(it, config) }
-                            .distinct()
-                            .forEach { sites += LinkedSite(it, element.text, usage, file.viewProvider.virtualFile) }
-                    }
-                }
+                readOrSkip { readLinks(element, file, sites) }
                 super.visitElement(element)
             }
         })
         return sites
+    }
+
+    private fun readLinks(element: PsiElement, file: PsiFile, sites: MutableList<LinkedSite>) {
+        val links = LinkedMessages.linksOf(element).ifEmpty { return }
+        val usage = usageOf(element) ?: return
+        // Its targets in every locale: `fr.json`'s link uses the key of `en.json` too.
+        links.flatMap { LinkedMessages.allTargetsOf(element, it.key) }
+            .map { TranslationKeyUsages.keyOf(it, config) }
+            .distinct()
+            .forEach { sites += LinkedSite(it, element.text, usage, file.viewProvider.virtualFile) }
     }
 
     companion object {

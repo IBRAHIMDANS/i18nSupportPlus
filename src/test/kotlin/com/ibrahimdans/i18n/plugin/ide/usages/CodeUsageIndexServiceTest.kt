@@ -1,7 +1,9 @@
 package com.ibrahimdans.i18n.plugin.ide.usages
 
+import com.ibrahimdans.i18n.ComponentSourceProvider
 import com.ibrahimdans.i18n.Extensions
 import com.ibrahimdans.i18n.Lang
+import com.ibrahimdans.i18n.LocalizationSource
 import com.ibrahimdans.i18n.extensions.lang.js.JsLang
 import com.ibrahimdans.i18n.plugin.PlatformBaseTest
 import com.ibrahimdans.i18n.plugin.ide.IdeKeyUsageIndex
@@ -289,6 +291,25 @@ class CodeUsageIndexServiceTest : PlatformBaseTest() {
 
         Assertions.assertEquals("cannot read", logged.message)
         Assertions.assertEquals(0, readsDuring { Assertions.assertEquals(1, count("profile.name")) }, "the file is not read again")
+    }
+
+    /** The same of a translation value linking to a key: its error left through every question too. */
+    @Test
+    fun `a linking value whose reading fails leaves the other links and the code counted`() {
+        menu()
+        translation("en", """{"save": "Save", "broken": "Unreadable @:save", "button": "@:save"}""")
+        val failing = object : ComponentSourceProvider {
+            override fun sourcesFor(caller: PsiElement): List<LocalizationSource> =
+                if (caller.text.contains("Unreadable")) throw IllegalStateException("cannot read") else emptyList()
+        }
+        Extensions.COMPONENT_SOURCES.point.registerExtension(failing, testRootDisposable)
+        service.forget()
+
+        val logged = LoggedErrorProcessor.executeAndReturnLoggedError { Assertions.assertEquals(1, count("save")) }
+
+        Assertions.assertEquals("cannot read", logged.message)
+        val reads = translationReadsDuring { Assertions.assertEquals(1, count("menu.home")) }
+        Assertions.assertEquals(0, reads, "the file is not read again")
     }
 
     /**
