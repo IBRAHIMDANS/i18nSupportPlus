@@ -23,7 +23,7 @@ import com.intellij.openapi.project.Project
  * Copies a key with its text in every language under another name of its namespace: a new screen often starts
  * from the texts of another one. A plural is copied with all its forms.
  *
- * Keys are spelled as the table spells them (`common:menu.home`).
+ * Keys are spelled as the table spells them (`common:menu.home`). Made off the EDT, in a read action.
  */
 internal class KeyDuplication(private val project: Project, private val module: ModuleConfig?, private val key: String) {
 
@@ -36,7 +36,8 @@ internal class KeyDuplication(private val project: Project, private val module: 
     /** The name copied, without its namespace: a plural's own, `item` for `item_one`. */
     val name: String = PluralKey.stripSuffix(KeySpelling.pathOf(key), config.pluralSeparator)
 
-    private val existing: Set<String> by lazy { TranslationDataLoader.loadAllTranslations(project, module).keys }
+    /** Read at once: the instance is made off the EDT, where [refusal] then runs on every character typed. */
+    private val existing: Set<String> = TranslationDataLoader.loadAllTranslations(project, module).keys
 
     /** The keys copied: [key], or every form of the plural it is one of. */
     private fun forms(): List<String> =

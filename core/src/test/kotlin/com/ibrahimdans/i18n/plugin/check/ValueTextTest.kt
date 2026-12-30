@@ -65,4 +65,57 @@ class ValueTextTest {
         assertEquals("Отменa", ValueText.mixedWord("Отменa"), "a Latin a")
         listOf("Cancel", "Отмена", "API Отмена", "VIP-клиент", "SMSка").forEach { assertNull(ValueText.mixedWord(it), it) }
     }
+
+    @Test
+    fun `capitals before a punctuation mark are not damaged text`() {
+        listOf("VELG NIVÅ…", "«GÅ»", "NIVÅ – 2", "MANHÃ”", "NÅ\u00A05", "NIVÅ’", "Å…", "HYVÄ»", "AMANHÃ…").forEach { assertNull(ValueText.repaired(it), it) }
+        assertEquals("są", ValueText.repaired("sÄ…"))
+        assertEquals("à la carte", ValueText.repaired("Ã\u00A0 la carte"))
+        assertEquals("RÉGLAGES", ValueText.repaired("RÃ‰GLAGES"))
+    }
+
+    @Test
+    fun `the space nobody sees belongs to the scripts written without spaces`() {
+        listOf("ការ\u200Bកំណត់", "การ\u200Bตั้งค่า", "ການ\u200Bຕັ້ງຄ່າ", "ဆက်\u200Bတင်").forEach { assertNull(ValueText.repaired(it), it) }
+    }
+
+    @Test
+    fun `a date pattern is not a sentence`() {
+        listOf("yyyy/MM/dd HH:mm:ss", "hh:mm:ss a", "dd mm yyyy").forEach { assertFalse(ValueText.isInAnotherScript(it, "ja"), it) }
+    }
+
+    /** A value may hold an image or a key: read on every keystroke, it must not take more than its length. */
+    @Test
+    fun `a very long value is read at once`() {
+        val long = listOf("a", "a.", " ", "<", "{", "%", "é", "1 ", "Ã", "&", "\n ", "@a", ":a").map { it.repeat(200_000 / it.length) }
+        long.forEach { text ->
+            val start = System.nanoTime()
+            readAll(text, "en 1 $text")
+            val millis = (System.nanoTime() - start) / 1_000_000
+            assertTrue(millis < 5_000, "${text.take(4)}: $millis ms")
+        }
+    }
+
+    /** No text, however broken, may raise: an inspection that does is an IDE error. */
+    @Test
+    fun `any text is read without an error`() {
+        val pieces = listOf(
+            "\uD83D", "\uDE00", "\u0000", "\uFFFD", "\uFEFF", "𝟙", "٣", "Ã", "©", "{", "}", "{{", "%", "%1\$", "$", "\$t(", "(", "<", ">", "&", ";",
+            "@", ".", "a", "С", "Ω", "1", ",", " ", "\n", "\\", "\"", "https://", ":", "é", "日本", "\u200B", "\u202E",
+        )
+        val random = kotlin.random.Random(1)
+        repeat(40_000) {
+            val (value, reference) = List(2) { List(random.nextInt(12)) { pieces.random(random) }.joinToString("") }
+            readAll(value, reference)
+        }
+    }
+
+    private fun readAll(value: String, reference: String) {
+        ValueText.differentNumbers(value, reference)
+        ValueText.lostAddresses(value, reference)
+        ValueText.repaired(value)
+        ValueText.hasLostCharacter(value)
+        ValueText.mixedWord(value)
+        listOf("ja", "", "-", "ru_RU").forEach { ValueText.isInAnotherScript(value, it) }
+    }
 }

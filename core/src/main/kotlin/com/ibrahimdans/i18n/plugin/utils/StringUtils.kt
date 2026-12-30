@@ -11,13 +11,11 @@ fun String.isQuoted(): Boolean =
  */
 fun String.unQuote(): String = if (this.isQuoted()) this.substring(1, this.length - 1) else this
 
-private val LINE_BREAKS = Regex("\\s*\\R\\s*")
-
 /**
  * String ellipsis, on one line: an inlay hint drops a line break, gluing the words around it.
  */
 fun String.ellipsis(maxLen:Int): String {
-    val line = replace(LINE_BREAKS, " ")
+    val line = if ('\n' in this || '\r' in this) lineSequence().map(String::trim).filter(String::isNotEmpty).joinToString(" ") else this
     return if (line.length > maxLen) line.substring(0, maxLen) + "..." else line
 }
 

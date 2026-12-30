@@ -35,12 +35,22 @@ object ValueText {
     /**
      * [value] without its damaged characters, or null when it has none: UTF-8 read as Windows-1252 (`rÃ©glages`),
      * and characters nobody sees (zero-width space, byte order mark, control characters). The joiners Persian and
-     * Hindi write with, and the soft hyphen, are left alone.
+     * Hindi write with, the soft hyphen, and the zero-width space telling Thai or Khmer words apart are left alone.
      */
     fun repaired(value: String): String? {
-        val visible = value.filterNot { it in INVISIBLE || it.isISOControl() && it !in "\n\r\t" }
-        val decoded = MOJIBAKE.replace(visible) { decode(it.value) ?: it.value }
+        val spaceless = value.any { UnicodeScript.of(it.code) in SPACELESS }
+        val visible = value.filterNot { it == BYTE_ORDER_MARK || it == ZERO_WIDTH_SPACE && !spaceless || it.isISOControl() && it !in "\n\r\t" }
+        val decoded = MOJIBAKE.replace(visible) { match ->
+            if (isCapitalBeforePunctuation(visible, match.range)) match.value else decode(match.value) ?: match.value
+        }
         return decoded.takeIf { it != value }
+    }
+
+    /** Whether the characters at [range] are a capital ending a word and its punctuation, `NIVÅ…`, which also read as damaged ones. */
+    private fun isCapitalBeforePunctuation(text: String, range: IntRange): Boolean {
+        if (text[range.last] !in PUNCTUATION || range.last - range.first > 1) return false
+        val before = text.getOrNull(range.first - 1)
+        return if (before?.isLetter() == true) before.isUpperCase() else text[range.first] in "ÅÄ"
     }
 
     /** Whether [value] holds the character standing for one that was lost (`�`): what it was, nobody can tell. */
@@ -48,13 +58,13 @@ object ValueText {
 
     /**
      * Whether [value] is a sentence in Latin letters where [locale] is written in another alphabet: three words at
-     * least, and no letter of its own. A brand or a technical term alone is not reported.
+     * least, and no letter of its own. A brand, a technical term or a date pattern (`yyyy/MM/dd`) is not reported.
      */
     fun isInAnotherScript(value: String, locale: String): Boolean {
         val expected = scriptsOf(locale) ?: return false
         val text = prose(value)
         if (text.any { it.isLetter() && UnicodeScript.of(it.code) in expected }) return false
-        return LATIN_WORD.findAll(text).count { it.value.any(Char::isLowerCase) } >= SENTENCE_WORDS
+        return LATIN_WORD.findAll(text).count { word -> word.value.any(Char::isLowerCase) && word.value.toSet().size > 1 } >= SENTENCE_WORDS
     }
 
     /** The first word of [value] mixing Latin letters with Cyrillic or Greek ones that look the same (`Сancel`), or null. */
@@ -106,14 +116,22 @@ object ValueText {
 
     private const val SENTENCE_WORDS = 3
     private const val LOST = '\uFFFD'
-    private const val INVISIBLE = "\u200B\u2060\uFEFF"
+    private const val ZERO_WIDTH_SPACE = '\u200B'
+    private const val BYTE_ORDER_MARK = '\uFEFF'
+
+    /** The scripts written without spaces, where a zero-width one tells where a line may break. */
+    private val SPACELESS = setOf(UnicodeScript.THAI, UnicodeScript.LAO, UnicodeScript.KHMER, UnicodeScript.MYANMAR)
+
+    /** The marks that may follow a word, among the second halves of a damaged letter. */
+    private const val PUNCTUATION = "\u00A0»«…–—’‘“”„‚‹›"
     private val WINDOWS_1252 = Charset.forName("windows-1252")
 
     /** Letters UTF-8 starts with, read as Windows-1252, then those it goes on with. */
     private val MOJIBAKE = Regex("[ÂÃÅÄ][\u0080-\u00BFŒœŠšŽžŸƒˆ˜–—‘’‚“”„†‡•…‰‹›€™]|â[€‚„][\u0080-\u00BFŒœŠšŽžŸƒˆ˜–—‘’‚“”„†‡•…‰‹›€™]")
     private val TWELVE_HOURS = Regex("\\d\\s?[ap]\\.?m\\b", RegexOption.IGNORE_CASE)
-    private val NUMBER = Regex("\\p{Nd}+(?:[.,'’\\u00A0\\u202F ]\\p{Nd}+)*")
-    private val EMAIL = Regex("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+")
+    // The patterns are bounded: a value may hold a whole image, and is read on every keystroke.
+    private val NUMBER = Regex("\\p{Nd}+(?:[.,'’\\u00A0\\u202F ]\\p{Nd}+){0,9}")
+    private val EMAIL = Regex("(?<![\\w.+-])[\\w.+-]++@[\\w-]+(?:\\.[\\w-]+){1,9}")
     private val LINK = Regex("https?://[^\\s\"'<>)]+")
     private val WORD = Regex("\\p{L}{3,}")
     private val LATIN_WORD = Regex("\\p{IsLatin}{2,}")
@@ -121,8 +139,8 @@ object ValueText {
     private const val LATIN_TWINS = "ABCEHIJKMOPSTXYaceijopsxy"
 
     private val NOT_PROSE = listOf(
-        EMAIL, LINK, Regex("<[^>]*>"), Regex("&#?\\w+;"), Regex("%(?:\\d+\\$)?[-+ 0#]*[\\d.]*[a-zA-Z@]"),
-        Regex("\\\$t\\([^)]*\\)"), Regex("(?<![\\w:]):[A-Za-z_]\\w*"),
+        EMAIL, LINK, Regex("<[^<>]*>"), Regex("&#?\\w+;"), Regex("%(?:\\d+\\$)?[-+ 0#]{0,5}[\\d.]{0,9}[a-zA-Z@]"),
+        Regex("\\\$t\\([^)]{0,200}\\)"), Regex("(?<![\\w:]):[A-Za-z_]\\w*"),
     )
 
     private val CYRILLIC = setOf(UnicodeScript.CYRILLIC)

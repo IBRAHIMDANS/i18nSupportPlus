@@ -135,7 +135,7 @@ internal class TableKeyActions(private val project: Project, private val module:
     /** Copies [key], or the group it is a plural form of, with its translations, under the name the user types. */
     fun duplicate(key: String) {
         val title = PluginBundle.message("action.duplicate.key.title")
-        val duplication = reading(title) { KeyDuplication(project, module, key).also { it.refusal(it.name) } }
+        val duplication = reading(title) { KeyDuplication(project, module, key) }
         val name = Messages.showInputDialog(
             project, PluginBundle.message("action.duplicate.key.prompt", duplication.name), title, null, duplication.name, duplication.validator()
         )?.trim() ?: return

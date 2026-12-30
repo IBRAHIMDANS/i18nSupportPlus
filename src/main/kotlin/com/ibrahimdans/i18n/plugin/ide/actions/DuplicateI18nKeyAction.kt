@@ -1,14 +1,17 @@
 package com.ibrahimdans.i18n.plugin.ide.actions
 
+import com.ibrahimdans.i18n.plugin.ide.settings.ModuleConfig
 import com.ibrahimdans.i18n.plugin.ide.settings.Settings
 import com.ibrahimdans.i18n.plugin.ide.toolwindow.TableKeyActions
 import com.ibrahimdans.i18n.plugin.utils.ModuleSources
+import com.ibrahimdans.i18n.plugin.utils.PluginBundle
 import com.ibrahimdans.i18n.plugin.utils.ownerOf
 import com.intellij.openapi.actionSystem.ActionUpdateThread
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.CommonDataKeys
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.progress.ProgressManager
 import com.intellij.psi.PsiElement
 
 /**
@@ -26,13 +29,19 @@ class DuplicateI18nKeyAction : AnAction() {
     override fun actionPerformed(e: AnActionEvent) {
         val project = e.project ?: return
         val element = elementAtCaret(e) ?: return
-        val (key, module) = ReadAction.compute<_, RuntimeException> {
-            translationAt(element)?.let { translation ->
-                val key = DeleteI18nKeyAction.spelledKey(translation, Settings.getInstance(project).config()) ?: return@let null
-                key to ModuleSources.ownerOf(project, translation.containingFile?.originalFile?.virtualFile)
-            }
-        } ?: return
+        // Off the EDT: leading a call to its translation reads the translation files.
+        val (key, module) = ProgressManager.getInstance().runProcessWithProgressSynchronously<Pair<String, ModuleConfig?>?, RuntimeException>(
+            { ReadAction.compute<Pair<String, ModuleConfig?>?, RuntimeException> { keyAt(element) } },
+            PluginBundle.message("action.duplicate.key.title"), true, project,
+        ) ?: return
         TableKeyActions(project, module) {}.duplicate(key)
+    }
+
+    /** The key at [element], spelled as the table spells it, and the module of its translations. */
+    private fun keyAt(element: PsiElement): Pair<String, ModuleConfig?>? {
+        val translation = element.takeIf { it.isValid }?.let(::translationAt) ?: return null
+        val key = DeleteI18nKeyAction.spelledKey(translation, Settings.getInstance(element.project).config()) ?: return null
+        return key to ModuleSources.ownerOf(element.project, translation.containingFile?.originalFile?.virtualFile)
     }
 
     private fun elementAtCaret(e: AnActionEvent): PsiElement? {
