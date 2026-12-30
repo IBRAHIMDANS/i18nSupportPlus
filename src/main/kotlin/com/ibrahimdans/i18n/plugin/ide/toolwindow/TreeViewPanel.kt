@@ -383,6 +383,7 @@ class TreeViewPanel(private val project: Project, private val moduleConfig: Modu
             else item("toolwindow.table.rename.key", isKey) { keyActions.rename(data.fullPath) }
         return listOf(
             rename,
+            item("toolwindow.table.duplicate.key", isKey) { keyActions.duplicate(data.fullPath) },
             item("toolwindow.table.move.key", isKey) { keyActions.move(data.fullPath) },
             item("toolwindow.table.delete.key", isKey) { keyActions.delete(data.fullPath) },
         )

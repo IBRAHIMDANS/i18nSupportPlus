@@ -354,7 +354,7 @@ internal class BundleReportPanel(
         /** An error stops a translation from working, a warning is likely wrong, an information is to look at. */
         fun iconOf(kind: BundleProblemKind): Icon = when (kind) {
             BundleProblemKind.MISSING, BundleProblemKind.VARIABLES -> AllIcons.General.Error
-            BundleProblemKind.PLURALS, BundleProblemKind.UNTRANSLATED -> AllIcons.General.Warning
+            BundleProblemKind.PLURALS, BundleProblemKind.DAMAGED, BundleProblemKind.UNTRANSLATED -> AllIcons.General.Warning
             BundleProblemKind.SOURCE_CHANGED -> AllIcons.Actions.Edit
             BundleProblemKind.RENAMED -> AllIcons.Actions.Replace
             BundleProblemKind.NEW -> AllIcons.General.Add

@@ -6,7 +6,7 @@ The checks the IDE runs on translations and code, and how to run them in CI, wit
 
 ## Inspections
 
-The thirty-two inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
+The thirty-six inspections, under *Settings | Editor | Inspections | i18n Support Plus*; those marked *off* are to be turned on there (the setup wizard offers the first two). A row naming several languages is one inspection per language:
 
 | Inspection | Reports |
 |------------|---------|
@@ -30,7 +30,11 @@ The thirty-two inspections, under *Settings | Editor | Inspections | i18n Suppor
 | Translation much longer than the reference | A value likely to overflow what the reference was sized for; ratio and minimal length are options (off); quick fix: translate it again |
 | Translation longer than the key's maximum length | A value longer than the *Maximum length* set for its key in *Edit Translation* ([describing a key](translation.md#describing-a-key)), in any locale; variables are not counted, an ICU plural or select is not checked; quick fix: translate it again |
 | Translation not following the glossary | A value that drops a term the [glossary](translation.md) keeps as written (`Acme`), or translates a term its reference holds otherwise than the glossary says for the locale (`cart = fr: panier`); whole words, ignoring case, inflected forms not recognised (off); quick fix: translate it again |
-| Final punctuation and whitespace across locales | A final `.`, `:` or `?`, or surrounding whitespace, present in one locale and not in the reference (off) |
+| Final punctuation and whitespace across locales | A final `.`, `:` or `?`, or surrounding whitespace, present in one locale and not in the reference, repeated spaces, line breaks all lost; the initial capital too when its option is on (off) |
+| Different numbers across locales | `30 days` translated `3 jours`, or an e-mail address or link of the reference that the translation lost; `1,000.5` and `1 000,5` are the same number (off) |
+| Damaged text in a translation | Text saved in the wrong encoding (`RÃ©glages`), invisible characters, a Cyrillic letter inside a Latin word; quick fix: repair the text |
+| Text in the wrong alphabet for the locale | A sentence of three words or more in Latin letters in a language written otherwise: English left in the Japanese file; quick fix: translate it again |
+| Same text translated in two ways | `Save` translated `Enregistrer` under one key and `Sauvegarder` under another in the same file (off); quick fix: use the usual translation |
 | Empty translation value | A key whose value is blank in a translation file (off) |
 | Duplicate translation value | Two keys of a file holding the same value (off); quick fix, when the two keys say the same thing in every locale: merge them, the calls rewritten to the key kept. Refused when a call cannot be rewritten (key prefix, key built at runtime) |
 | Translation key defined in two files of one locale | A key another file of the same locale and namespace holds too (`src/a/locales/en.json` and `src/b/locales/en.json`, or `en.json` beside `en.yaml`): only one of the two values is used; the warning names the other file. Files of two modules are never compared |

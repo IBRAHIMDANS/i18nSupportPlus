@@ -134,6 +134,14 @@ class TranslationStatsPanelTest {
     private fun total(vararg locales: LocaleStats) = NamespaceStats(null, 50, locales.toList())
 
     @Test
+    fun `the table is copied as Markdown`() {
+        assertEquals(
+            "| Namespace | en | fr |\n| --- | --- | --- |\n| a\\|b | 100% | 50% |",
+            markdownTable(listOf("Namespace", "en", "fr"), listOf(listOf("a|b", "100%", "50%"))),
+        )
+    }
+
+    @Test
     fun `summaryOf names the only incomplete locale`() {
         assertEquals("fr is 92% translated" to "4 of 50 keys left to translate · reference: en", summaryOf(total(en, fr), "en"))
     }

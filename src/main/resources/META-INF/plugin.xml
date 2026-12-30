@@ -184,6 +184,34 @@
             implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.ValueStyleInspection"/>
         <localInspection
             groupName="i18n Support Plus"
+            key="inspection.numbers.display.name"
+            shortName="I18nNumberConsistency"
+            enabledByDefault="false"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.NumberConsistencyInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
+            key="inspection.damaged.display.name"
+            shortName="I18nDamagedText"
+            enabledByDefault="true"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.DamagedTextInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
+            key="inspection.alphabet.display.name"
+            shortName="I18nWrongAlphabet"
+            enabledByDefault="true"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.WrongAlphabetInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
+            key="inspection.inconsistent.display.name"
+            shortName="I18nInconsistentTranslation"
+            enabledByDefault="false"
+            level="WEAK WARNING"
+            implementationClass="com.ibrahimdans.i18n.plugin.ide.inspection.InconsistentTranslationInspection"/>
+        <localInspection
+            groupName="i18n Support Plus"
             key="inspection.keyNaming.display.name"
             shortName="I18nKeyNaming"
             enabledByDefault="false"
@@ -335,6 +363,8 @@
         <action id="com.ibrahimdans.i18n.CopyI18nKey"
                 class="com.ibrahimdans.i18n.plugin.ide.actions.CopyI18nKeyAction"
                 icon="AllIcons.Actions.Copy"/>
+        <action id="com.ibrahimdans.i18n.DuplicateI18nKey"
+                class="com.ibrahimdans.i18n.plugin.ide.actions.DuplicateI18nKeyAction"/>
         <action id="com.ibrahimdans.i18n.DeleteI18nKey"
                 class="com.ibrahimdans.i18n.plugin.ide.actions.DeleteI18nKeyAction"
                 icon="AllIcons.Actions.GC"/>
@@ -351,6 +381,7 @@
             <add-to-group group-id="EditorPopupMenu" anchor="last"/>
             <reference ref="com.ibrahimdans.i18n.EditTranslationAtCaret"/>
             <reference ref="com.ibrahimdans.i18n.CopyI18nKey"/>
+            <reference ref="com.ibrahimdans.i18n.DuplicateI18nKey"/>
             <reference ref="com.ibrahimdans.i18n.MoveI18nKey"/>
             <reference ref="com.ibrahimdans.i18n.DeleteI18nKey"/>
             <separator/>

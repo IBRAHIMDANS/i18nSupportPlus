@@ -14,6 +14,7 @@ import com.intellij.openapi.ui.DialogWrapper
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFile
+import com.intellij.ui.DocumentAdapter
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
@@ -31,6 +32,7 @@ import javax.swing.Action
 import javax.swing.JComponent
 import javax.swing.JEditorPane
 import javax.swing.JPanel
+import javax.swing.event.DocumentEvent
 import javax.swing.event.HyperlinkEvent
 
 /**
@@ -45,6 +47,8 @@ import javax.swing.event.HyperlinkEvent
  * Each entry of the thread offers *Reply* — the next comment then answers it, shown indented under
  * the entry its discussion starts from — and an entry with a text *Resolve*: it is then shown as one
  * greyed line, its replies hidden, until *Reopen*. Resolving decides nothing: the state stays.
+ * *Approve* is the default button while nothing is typed; with a text, *Comment* is, which sends it: a
+ * decision taken from the keyboard would lose it. Enter in the suggested value requests the changes.
  * Every write is one command (see [ReviewActions]). Nothing can be decided on a locale without a value: the buttons are disabled.
  *
  * Opened from the table's *Comments…* and, through [open], from wherever a key and a locale are
@@ -109,7 +113,7 @@ class ReviewThreadDialog(
     private val hasValue = cell.value.isNotEmpty()
 
     private val approveAction = decision("review.action.approve") { approve() }
-    private val requestAction = decision("review.action.request.changes") { requestChanges() }
+    private val requestAction = decision("review.dialog.request.changes") { requestChanges() }
     private val markAction = decision("review.action.mark") {
         written(ReviewActions.markToReview(project, root, listOf(cell), defaultNamespace, referenceLocale))
     }
@@ -123,6 +127,13 @@ class ReviewThreadDialog(
         title = PluginBundle.message("review.dialog.title", cell.key, cell.locale)
         setCancelButtonText(PluginBundle.message("review.dialog.close"))
         listOf(approveAction, requestAction, markAction, commentAction).forEach { it.isEnabled = hasValue }
+        approveAction.putValue(DEFAULT_ACTION, true)
+        // Without a listener of its own, a field leaves Enter to the default button.
+        suggestionField.addActionListener { requestAction.actionPerformed(it) }
+        val typing = object : DocumentAdapter() {
+            override fun textChanged(e: DocumentEvent) = updateDefaultButton()
+        }
+        listOf(input, suggestionField).forEach { it.document.addDocumentListener(typing) }
         threadPane.addHyperlinkListener { e ->
             if (e.eventType == HyperlinkEvent.EventType.ACTIVATED) follow(e.description)
         }
@@ -169,10 +180,18 @@ class ReviewThreadDialog(
 
     override fun getPreferredFocusedComponent(): JComponent = input
 
+    private fun typed(): Boolean = input.text.isNotBlank() || suggestionField.text.isNotBlank()
+
+    /** What Enter, outside a field, and Ctrl+Enter run. */
+    internal fun defaultAction(): Action = if (typed()) commentAction else approveAction
+
+    private fun updateDefaultButton() {
+        rootPane?.defaultButton = getButton(defaultAction())
+    }
+
     /** Escape, *Close* and the window's cross all come here. */
     override fun doCancelAction() {
-        val typed = input.text.isNotBlank() || suggestionField.text.isNotBlank()
-        if (!typed || confirmDiscard()) super.doCancelAction()
+        if (!typed() || confirmDiscard()) super.doCancelAction()
     }
 
     override fun createActions(): Array<Action> = arrayOf(approveAction, requestAction, markAction, commentAction, cancelAction)

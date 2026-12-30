@@ -88,6 +88,7 @@ class I18nEditorMenuTest : PlatformBaseTest() {
         val EDITOR_ENTRIES = listOf(
             "com.ibrahimdans.i18n.EditTranslationAtCaret",
             "com.ibrahimdans.i18n.CopyI18nKey",
+            "com.ibrahimdans.i18n.DuplicateI18nKey",
             "com.ibrahimdans.i18n.MoveI18nKey",
             "com.ibrahimdans.i18n.DeleteI18nKey",
             "com.ibrahimdans.i18n.Internationalize",

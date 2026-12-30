@@ -71,6 +71,9 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          # The IDE it runs is another one than the tests': 6 GB of entries on main, which evicted the test shards'.
+          cache-disabled: true
 
       - name: Open the tool window in IntelliJ IDEA Community, without the JavaScript plugin
         run: |

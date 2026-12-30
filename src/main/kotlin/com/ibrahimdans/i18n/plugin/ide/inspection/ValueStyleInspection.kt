@@ -1,18 +1,9 @@
 package com.ibrahimdans.i18n.plugin.ide.inspection
 
-import com.ibrahimdans.i18n.plugin.ide.actions.KeysSynchronizer
-import com.ibrahimdans.i18n.plugin.ide.dialog.DialogViewModel
-import com.ibrahimdans.i18n.plugin.ide.settings.Settings
-import com.ibrahimdans.i18n.plugin.ide.toolwindow.KeySpelling
 import com.ibrahimdans.i18n.plugin.utils.PluginBundle
-import com.ibrahimdans.i18n.plugin.utils.PluginNotifications
-import com.intellij.codeInsight.intention.preview.IntentionPreviewInfo
 import com.intellij.codeInspection.LocalInspectionTool
-import com.intellij.codeInspection.LocalQuickFix
-import com.intellij.codeInspection.ProblemDescriptor
 import com.intellij.codeInspection.ProblemsHolder
 import com.intellij.codeInspection.options.OptPane
-import com.intellij.openapi.project.Project
 import com.intellij.psi.PsiElementVisitor
 
 /**
@@ -25,6 +16,8 @@ import com.intellij.psi.PsiElementVisitor
  * Arabic `؟`, `.` and the CJK `。`, full-width `！` `？` `：` are the same mark, `...` is `…`, and
  * French typography (`Nom :`, with a space before the colon) ends with the same `:`. A mark present
  * on both sides is never reported, even when it differs (`!` for `.`): a translator's choice.
+ *
+ * A run of spaces inside the value, line breaks all lost and, when asked for, a missing initial capital are told the same way.
  *
  * Off by default, as such rules are noisy on some projects; each check can be turned off in the
  * inspection options. *Align with the reference locale* rewrites the value the way *Sync Keys*
@@ -41,6 +34,15 @@ class ValueStyleInspection : LocalInspectionTool() {
     @JvmField
     var checkTrailingWhitespace: Boolean = true
 
+    @JvmField
+    var checkRepeatedSpaces: Boolean = true
+
+    @JvmField
+    var checkLineBreaks: Boolean = true
+
+    @JvmField
+    var checkCapital: Boolean = false
+
     override fun getGroupDisplayName(): String = "i18n Support Plus"
     override fun getShortName(): String = "I18nValueStyle"
 
@@ -48,6 +50,9 @@ class ValueStyleInspection : LocalInspectionTool() {
         OptPane.checkbox("checkPunctuation", PluginBundle.message("inspection.style.option.punctuation")),
         OptPane.checkbox("checkLeadingWhitespace", PluginBundle.message("inspection.style.option.leading")),
         OptPane.checkbox("checkTrailingWhitespace", PluginBundle.message("inspection.style.option.trailing")),
+        OptPane.checkbox("checkRepeatedSpaces", PluginBundle.message("inspection.style.option.repeated")),
+        OptPane.checkbox("checkLineBreaks", PluginBundle.message("inspection.style.option.lines")),
+        OptPane.checkbox("checkCapital", PluginBundle.message("inspection.style.option.capital")),
     )
 
     override fun buildVisitor(holder: ProblemsHolder, isOnTheFly: Boolean): PsiElementVisitor =
@@ -59,21 +64,38 @@ class ValueStyleInspection : LocalInspectionTool() {
                 if (expected != null && actual == null) {
                     holder.registerProblem(
                         literal, PluginBundle.message("inspection.style.punctuation.missing", expected),
-                        AlignWithReferenceFix(withFinalMark(value, reference))
+                        WriteValueFix(PluginBundle.message("inspection.style.fix.name"), withFinalMark(value, reference))
                     )
                 } else if (expected == null && actual != null) {
                     holder.registerProblem(
                         literal, PluginBundle.message("inspection.style.punctuation.extra", actual),
-                        AlignWithReferenceFix(withoutFinalMark(value))
+                        WriteValueFix(PluginBundle.message("inspection.style.fix.name"), withoutFinalMark(value))
                     )
                 }
+            }
+            if (checkRepeatedSpaces && REPEATED_SPACES.containsMatchIn(value) && !REPEATED_SPACES.containsMatchIn(reference)) {
+                holder.registerProblem(
+                    literal, PluginBundle.message("inspection.style.repeated"),
+                    WriteValueFix(PluginBundle.message("inspection.style.fix.name"), REPEATED_SPACES.replace(value, " "))
+                )
+            }
+            // Those at either end are whitespace, compared below.
+            if (checkLineBreaks && '\n' in reference.trim() && '\n' !in value.trim()) {
+                holder.registerProblem(literal, PluginBundle.message("inspection.style.lines"))
+            }
+            val capital = if (checkCapital) withReferenceCapital(value, reference) else null
+            if (capital != null) {
+                holder.registerProblem(
+                    literal, PluginBundle.message("inspection.style.capital"),
+                    WriteValueFix(PluginBundle.message("inspection.style.fix.name"), capital)
+                )
             }
             val leading = checkLeadingWhitespace && leadingSpace(value) != leadingSpace(reference)
             val trailing = checkTrailingWhitespace && trailingSpace(value) != trailingSpace(reference)
             if (leading || trailing) {
                 holder.registerProblem(
                     literal, PluginBundle.message("inspection.style.whitespace"),
-                    AlignWithReferenceFix(leadingSpace(reference) + value.trim(::isSpace) + trailingSpace(reference))
+                    WriteValueFix(PluginBundle.message("inspection.style.fix.name"), leadingSpace(reference) + value.trim(::isSpace) + trailingSpace(reference))
                 )
             }
         }
@@ -88,6 +110,19 @@ class ValueStyleInspection : LocalInspectionTool() {
             ':' to ":", '：' to ":",
             '…' to "…",
         )
+
+        /** Two spaces or more inside a line, not the indentation of one. */
+        private val REPEATED_SPACES = Regex("(?<=\\S) {2,}(?=\\S)")
+
+        /**
+         * [value] starting with a capital as [reference] does, or null when it already does or cannot. A capital
+         * the reference lacks is not reported, since German writes its nouns with one; nor is `iPhone`.
+         */
+        fun withReferenceCapital(value: String, reference: String): String? {
+            if (reference.firstOrNull()?.isUpperCase() != true || value.firstOrNull()?.isLowerCase() != true) return null
+            if (value.getOrNull(1)?.isUpperCase() == true) return null
+            return value.replaceFirstChar { it.titlecase() }.takeIf { it != value }
+        }
 
         /** Whitespace, the no-break spaces French typography puts before `:?!;` included. */
         fun isSpace(char: Char): Boolean = char.isWhitespace() || char == ' ' || char == ' '
@@ -116,28 +151,5 @@ class ValueStyleInspection : LocalInspectionTool() {
             val withoutMark = if (body.endsWith("...")) body.dropLast(3) else body.dropLast(1)
             return withoutMark.trimEnd(::isSpace) + value.substring(body.length)
         }
-    }
-}
-
-/**
- * Writes [newValue] in place of the reported value, through the path *Sync Keys* and *Add missing
- * key* write with ([DialogViewModel.saveTranslation]), so JSON and YAML are handled alike.
- */
-private class AlignWithReferenceFix(private val newValue: String) : LocalQuickFix {
-
-    override fun getName(): String = PluginBundle.message("inspection.style.fix.name")
-    override fun getFamilyName(): String = name
-
-    /** The fix writes through the localization source, i.e. the physical file: no preview on a copy. */
-    override fun generatePreview(project: Project, previewDescriptor: ProblemDescriptor): IntentionPreviewInfo =
-        IntentionPreviewInfo.EMPTY
-
-    override fun applyFix(project: Project, descriptor: ProblemDescriptor) {
-        val literal = descriptor.psiElement ?: return
-        val source = TranslationFileScope.sourceOf(literal.containingFile ?: return) ?: return
-        val config = Settings.getInstance(project).config()
-        val key = TranslationFileKeys.pathOf(literal).fold("") { spelled, segment -> KeySpelling.child(config, spelled, segment) }
-        val result = DialogViewModel(project).saveTranslation(source, KeysSynchronizer().buildFullKey(key, config), newValue)
-        PluginNotifications.notifyRefused(project, listOf(source.displayPath to result))
     }
 }

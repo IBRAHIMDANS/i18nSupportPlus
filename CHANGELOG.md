@@ -6,6 +6,21 @@
 
 - [Translations] ***Edit Translation…* in translation files**: right-click a key in a translation file, then *i18n*, to edit or translate it in every language. Keys your code builds at runtime can now be edited from the editor too ([#1174](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1174)).
 - [Translations] **An icon in the margin of a translation file marks the keys another language lacks or leaves empty**, in JSON and YAML. Hover it to see which languages, click it to edit the key ([#1174](https://github.com/IBRAHIMDANS/i18nSupportPlus/issues/1174)).
+- [Checks] **Damaged text is found and repaired**: `RÃ©glages` saved in the wrong encoding, invisible characters pasted from a spreadsheet, a Cyrillic letter inside a Latin word. *Check Translation Bundle…* finds it too, and leaves it out of the import.
+- [Checks] **English left in a Japanese, Russian or Arabic file is reported**, even once the source text has changed.
+- [Checks] **Two new checks to turn on** in *Settings | Editor | Inspections*: a number that differs from the reference language (`30 days`, `3 jours`), and the same text translated in two ways, with a quick fix to use the usual one.
+- [Checks] *Final punctuation and whitespace* also finds repeated spaces, lost line breaks and, if you tick its option, a missing initial capital.
+- [Tool window] ***Duplicate Key…***: right-click a key, in the tool window or in the editor, to copy it, with its text in every language, under a new name.
+- [Tool window] ***Copy with Translations***: right-click keys in the Table, then paste them into Excel or Google Sheets, one column per language.
+- [Tool window] *Stats* has *Copy as Markdown*, to share the state of the translations in a pull request or a message.
+
+### Fixed
+
+- [Editor] **Hints in a translation file, and YAML texts shown in the code, keep a space between two lines**: `One` and `Two` read `OneTwo`.
+
+### Changed
+
+- [Reviews] **The review window has a main button**: *Approve*, or *Comment* once you have typed something, so that the keyboard never drops your text. Enter in *Suggested value* requests the changes.
 
 ## 1.25.1 - 2026-12-29
 

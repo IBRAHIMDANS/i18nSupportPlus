@@ -55,6 +55,52 @@ class TableKeyActionsTest : PlatformBaseTest() {
     }
 
     @Test
+    fun `keys are copied with their translations as a sheet`() = myFixture.runWithConfig(config) {
+        val rows = listOf(
+            TranslationRow("a", mapOf("en" to "Save", "fr" to "Enregistrer")),
+            TranslationRow("b", mapOf("en" to "Say \"hi\"\nnow")),
+        )
+        actions().copyWithTranslations(rows, listOf("en", "fr"))
+        Assertions.assertEquals(
+            "key\ten\tfr\na\tSave\tEnregistrer\nb\t\"Say \"\"hi\"\"\nnow\"\t",
+            CopyPasteManager.getInstance().getContents<String>(DataFlavor.stringFlavor),
+        )
+    }
+
+    @Test
+    fun `a duplicated key takes its text in every locale, a plural all its forms`() = myFixture.runWithConfig(config) {
+        val en = addFileToProject("locales/en/common.json", """{"save": "Save", "item_one": "Item", "item_other": "Items"}""")
+        val fr = addFileToProject("locales/fr/common.json", """{"save": "Enregistrer"}""")
+        val other = addFileToProject("locales/en/admin.json", """{"save": "Keep"}""")
+
+        answer("store")
+        actions().duplicate("common:save")
+        answer("product")
+        actions().duplicate("common:item_other")
+
+        val spaces = Regex("\\s+")
+        Assertions.assertEquals(
+            """{"save":"Save","item_one":"Item","item_other":"Items","store":"Save","product_one":"Item","product_other":"Items"}""",
+            textOf(en).replace(spaces, ""),
+        )
+        Assertions.assertEquals("""{"save":"Enregistrer","store":"Enregistrer"}""", textOf(fr).replace(spaces, ""))
+        Assertions.assertEquals("""{"save": "Keep"}""", textOf(other))
+        Assertions.assertEquals(2, refreshed)
+    }
+
+    @Test
+    fun `a key is not duplicated over another one`() = myFixture.runWithConfig(config) {
+        val text = """{"save": "Save", "menu": {"home": "Home"}, "item_one": "Item"}"""
+        val en = addFileToProject("locales/en/common.json", text)
+        listOf("menu", "menu.home", "save.all", "item", "a..b", "").forEach {
+            answer(it)
+            actions().duplicate("common:save")
+        }
+        Assertions.assertEquals(text, textOf(en))
+        Assertions.assertEquals(0, refreshed)
+    }
+
+    @Test
     fun `a rename follows every locale and call, a plural form taking its group`() = myFixture.runWithConfig(config) {
         val en = addFileToProject("locales/en/common.json", """{"save": "Save", "item_one": "Item", "item_other": "Items"}""")
         val fr = addFileToProject("locales/fr/common.json", """{"save": "Enregistrer"}""")

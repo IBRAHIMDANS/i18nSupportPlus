@@ -15,11 +15,13 @@ import com.intellij.openapi.actionSystem.ActionPlaces
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ReadAction
 import com.intellij.openapi.fileEditor.OpenFileDescriptor
+import com.intellij.openapi.ide.CopyPasteManager
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.popup.JBPopupFactory
 import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.ui.JBColor
 import com.intellij.ui.awt.RelativePoint
+import com.intellij.ui.components.ActionLink
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.components.JBScrollPane
 import com.intellij.ui.table.JBTable
@@ -29,10 +31,12 @@ import com.intellij.util.ui.JBUI
 import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Cursor
+import java.awt.FlowLayout
 import java.awt.Font
 import java.awt.Graphics
 import java.awt.KeyboardFocusManager
 import java.awt.Point
+import java.awt.datatransfer.StringSelection
 import java.awt.event.ActionEvent
 import java.awt.event.FocusAdapter
 import java.awt.event.FocusEvent
@@ -88,6 +92,12 @@ internal fun toDoText(missing: Int, empty: Int): String = when {
     missing > 0 -> PluginBundle.message("toolwindow.stats.todo.missing", missing)
     empty > 0 -> PluginBundle.message("toolwindow.stats.todo.empty", empty)
     else -> PluginBundle.message("toolwindow.stats.todo.none")
+}
+
+/** [columns] and [rows] as a Markdown table, to paste in a pull request or a message. */
+internal fun markdownTable(columns: List<String>, rows: List<List<String>>): String {
+    fun line(cells: List<String>) = cells.joinToString(" | ", "| ", " |") { it.replace("|", "\\|") }
+    return (listOf(line(columns), line(columns.map { "---" })) + rows.map(::line)).joinToString("\n")
 }
 
 /** The answer the tab opens on, as a headline and its detail: which locale lacks something, and how much. */
@@ -199,6 +209,9 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         isVisible = false
         addActionListener { fillMissing() }
     }
+    private val copyLink = ActionLink(PluginBundle.message("diff.translation.copy.markdown")) {
+        CopyPasteManager.getInstance().setContents(StringSelection(asMarkdown()))
+    }.apply { isVisible = false }
     private var report: CoverageReport? = null
 
     /** The locales laid out as columns: the reference first, then the others in the report's order. */
@@ -249,7 +262,10 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
             border = JBUI.Borders.empty(4, CELL_INSET)
             add(headline, BorderLayout.WEST)
             add(detail, BorderLayout.CENTER)
-            add(fillButton, BorderLayout.EAST)
+            add(JPanel(FlowLayout(FlowLayout.TRAILING, JBUI.scale(CELL_INSET), 0)).apply {
+                add(copyLink)
+                add(fillButton)
+            }, BorderLayout.EAST)
         }, BorderLayout.NORTH)
         add(JBScrollPane(table), BorderLayout.CENTER)
     }
@@ -338,8 +354,15 @@ class TranslationStatsPanel(private val project: Project, private val moduleConf
         headline.text = title
         detail.text = rest
         fillButton.text = ActionManager.getInstance().getAction(FILL_ACTION_ID)?.templateText
+        copyLink.isVisible = report.locales.isNotEmpty()
         fillButton.isVisible = report.total.byLocale.any { it.untranslated > 0 }
     }
+
+    /** The table as it shows. */
+    internal fun asMarkdown(): String = markdownTable(
+        (0 until tableModel.columnCount).map(tableModel::getColumnName),
+        (0 until tableModel.rowCount).map { row -> (0 until tableModel.columnCount).map { tableModel.getValueAt(row, it)?.toString().orEmpty() } },
+    )
 
     /** Runs *Fill Missing Translations…*, which asks for the locale and shows its own preview. */
     private fun fillMissing() {

@@ -37,4 +37,18 @@ internal class StringUtilsTest {
             assertEquals(wrapped.unQuote(), "${it}'`subs`'${it}")
         }
     }
+
+    @Test
+    fun `an ellipsis keeps the words of two lines apart`() {
+        org.junit.jupiter.api.Assertions.assertEquals("One Two", "One\n  Two".ellipsis(20))
+        org.junit.jupiter.api.Assertions.assertEquals("One T...", "One\r\nTwo".ellipsis(5))
+    }
+
+    @Test
+    fun `an ellipsis is quick on a long value`() {
+        val start = System.nanoTime()
+        " ".repeat(200_000).ellipsis(20)
+        "a \n".repeat(60_000).ellipsis(20)
+        org.junit.jupiter.api.Assertions.assertTrue((System.nanoTime() - start) / 1_000_000 < 5_000)
+    }
 }

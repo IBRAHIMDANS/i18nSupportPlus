@@ -211,7 +211,7 @@ internal class TableContextMenu(
 
     private val keyActions = TableKeyActions(project, moduleConfig, host::refresh)
 
-    /** *Copy Key*, *Rename Key…* and *Move Key to Namespace…* on the selected [keys]: the last two on one key only. */
+    /** What the selected [keys] can be asked: the copies take several, *Duplicate*, *Rename* and *Move* one only. */
     internal fun keyMenuItems(keys: List<String>): List<JMenuItem> {
         val single = keys.singleOrNull()
         fun item(label: String, enabled: Boolean, tooltip: String, run: () -> Unit) = JMenuItem(label).apply {
@@ -222,6 +222,11 @@ internal class TableContextMenu(
         val copy = if (keys.size > 1) PluginBundle.message("toolwindow.table.copy.keys", keys.size) else PluginBundle.message("toolwindow.table.copy.key")
         return listOf(
             item(copy, keys.isNotEmpty(), "toolwindow.table.one.key") { keyActions.copy(keys) },
+            item(PluginBundle.message("toolwindow.table.copy.translations"), keys.isNotEmpty(), "toolwindow.table.one.key") {
+                val rows = host.rows.associateBy { it.key }
+                keyActions.copyWithTranslations(keys.mapNotNull(rows::get), host.shownLocales)
+            },
+            item(PluginBundle.message("toolwindow.table.duplicate.key"), single != null, "toolwindow.table.one.key") { single?.let(keyActions::duplicate) },
             item(PluginBundle.message("toolwindow.table.rename.key"), single != null, "toolwindow.table.one.key") { single?.let(keyActions::rename) },
             item(PluginBundle.message("toolwindow.table.move.key"), single != null, "toolwindow.table.one.key") { single?.let(keyActions::move) },
         )
