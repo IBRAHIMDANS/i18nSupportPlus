@@ -16,7 +16,7 @@
 
 ### Fixed
 
-- [Editor] **Folded keys and inline hints keep the space between two lines** of a text: `One` and `Two` read `OneTwo`.
+- [Editor] **Hints in a translation file, and YAML texts shown in the code, keep a space between two lines**: `One` and `Two` read `OneTwo`.
 
 ### Changed
 
