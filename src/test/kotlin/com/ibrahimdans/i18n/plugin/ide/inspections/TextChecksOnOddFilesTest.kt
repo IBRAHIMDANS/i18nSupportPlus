@@ -6,12 +6,11 @@ import com.ibrahimdans.i18n.plugin.ide.inspection.InconsistentTranslationInspect
 import com.ibrahimdans.i18n.plugin.ide.inspection.NumberConsistencyInspection
 import com.ibrahimdans.i18n.plugin.ide.inspection.ValueStyleInspection
 import com.ibrahimdans.i18n.plugin.ide.inspection.WrongAlphabetInspection
+import com.intellij.codeInsight.daemon.DaemonCodeAnalyzer
 import com.intellij.openapi.actionSystem.ActionManager
 import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.ex.ActionUtil
 import com.intellij.openapi.command.WriteCommandAction
-import com.intellij.openapi.vfs.VfsUtil
-import com.intellij.openapi.vfs.encoding.EncodingProjectManager
 import com.intellij.testFramework.DumbModeTestUtils
 import com.intellij.testFramework.TestActionEvent
 import org.junit.jupiter.api.Assertions
@@ -104,21 +103,23 @@ class TextChecksOnOddFilesTest : PlatformBaseTest() {
         }
     }
 
-    /** The application reads the file in UTF-8, the IDE in Latin-1: the text only looks damaged, and rewriting it would break it. */
+    /**
+     * The application reads the file in UTF-8, the IDE in Latin-1: the text only looks damaged, and rewriting it would
+     * break it. The charset is set on the file itself: asking the IDE for it rereads the text, and guesses UTF-8 again.
+     */
     @Test
     fun aFileReadInAnotherCharsetIsLeftAlone() {
         myFixture.enableInspections(DamagedTextInspection())
-        addFileToProject("src/main/resources/messages.properties", "a=Settings\n")
-        val file = addFileToProject("src/main/resources/messages_fr.properties", "a=RÃ©glages\n").virtualFile
-        fun damaged(): Boolean {
-            myFixture.configureFromExistingVirtualFile(file)
-            return myFixture.doHighlighting().any { it.description?.startsWith("Damaged") == true }
-        }
-        EncodingProjectManager.getInstance(project).setEncoding(file, StandardCharsets.UTF_8)
-        Assertions.assertTrue(damaged(), "read in UTF-8: ${file.charset}")
-        WriteCommandAction.runWriteCommandAction(project) { VfsUtil.saveText(file, "a=Réglages\n") }
-        EncodingProjectManager.getInstance(project).setEncoding(file, StandardCharsets.ISO_8859_1)
-        Assertions.assertEquals(StandardCharsets.ISO_8859_1, file.charset)
+        addFileToProject("locales/en/common.yml", "a: Settings\n")
+        val file = addFileToProject("locales/fr/common.yml", "a: RÃ©glages\n").virtualFile
+        myFixture.configureFromExistingVirtualFile(file)
+        fun damaged() = myFixture.doHighlighting().any { it.description?.startsWith("Damaged") == true }
+        Assertions.assertTrue(damaged(), "read in ${file.charset}")
+
+        file.charset = StandardCharsets.ISO_8859_1
+        DaemonCodeAnalyzer.getInstance(project).restart(myFixture.file)
         Assertions.assertFalse(damaged())
+        Assertions.assertEquals("a: RÃ©glages\n", myFixture.editor.document.text)
+        Assertions.assertEquals(StandardCharsets.ISO_8859_1, file.charset)
     }
 }
